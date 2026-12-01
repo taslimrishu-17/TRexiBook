@@ -701,6 +701,11 @@
       var open = $("profileBox").classList.toggle("expanded");
       $("profileToggle").setAttribute("aria-expanded", open ? "true" : "false");
     });
+    $("usersToggleBtn").addEventListener("click", function () {
+      var wasOpen = !$("peopleCard").classList.contains("hidden");
+      $("peopleCard").classList.toggle("hidden", wasOpen);
+      $("usersToggleBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
+    });
     $("tabSearchBtn").addEventListener("click", function () { switchDictTab("search"); });
     $("tabVocabBtn").addEventListener("click", function () { switchDictTab("vocab"); });
     $("tabRecentBtn").addEventListener("click", function () { switchDictTab("recent"); });
