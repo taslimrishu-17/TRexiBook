@@ -275,6 +275,32 @@
     addRecent(entry.word);
   }
 
+  // Sentence translation (online): any multi-word input is translated
+  // with the free Google endpoint (client=dict-chrome-ex — the gtx
+  // client is blocked, MyMemory quota is exhausted, Lingva is down).
+  // Verified live 2026-12-01, both directions.
+  function fetchOnlineSentence(q) {
+    var sl = direction === "en-bn" ? "en" : "bn";
+    var tl = direction === "en-bn" ? "bn" : "en";
+    $("wordResult").innerHTML = '<p class="muted">Translating…</p>';
+    fetch("https://translate.googleapis.com/translate_a/single?client=dict-chrome-ex&sl=" + sl + "&tl=" + tl + "&dt=t&q=" + encodeURIComponent(q))
+      .then(function (r) { if (!r.ok) throw new Error("translate failed"); return r.json(); })
+      .then(function (data) {
+        var out = "";
+        if (data && data[0]) {
+          data[0].forEach(function (seg) { if (seg && seg[0]) out += seg[0]; });
+        }
+        if (!out) throw new Error("empty");
+        $("wordResult").innerHTML =
+          '<p class="small muted" style="margin:0 0 6px">Translation (' + (direction === "en-bn" ? "English → Bangla" : "Bangla → English") + ')</p>' +
+          '<p class="example">“' + esc(q) + '”</p>' +
+          '<p style="font-size:19px;font-weight:700;margin:6px 0 0">' + esc(out) + '</p>';
+      })
+      .catch(function () {
+        $("wordResult").innerHTML = '<p class="no-result">Online translation is not available right now. Check your internet and try again.</p>';
+      });
+  }
+
   function fetchOnlineWord(q) {
     // English words only — the online dictionary has no Bangla entries.
     if (!/^[a-z][a-z\- ]*$/i.test(q)) {
@@ -756,6 +782,9 @@
         switchView("msg");
         return;
       }
+      // A sentence (more than one word) is translated online instead of
+      // looked up as a word.
+      if (/\s/.test(q)) { renderLiveResults(q); fetchOnlineSentence(q); return; }
       var results = searchDict(q);
       var exact = BY_EN[q.toLowerCase()];
       if (exact) { showWord(exact); renderLiveResults(q); return; }

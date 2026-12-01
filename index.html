@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
 <header class="app-header">
   <div>
     <h1>TRexiBook</h1>
+    <p class="tagline">Dictionary</p>
   </div>
   <div class="header-user">
     <span id="headerUserName" class="small"></span>
@@ -45,7 +46,7 @@
           <input id="searchInput" type="search" placeholder="Type a word… e.g. happy / সুখী" autocomplete="off" aria-label="Search word">
           <button id="searchBtn" class="btn" type="button">Search</button>
         </div>
-        <p class="small">Live search as you type — English and Bangla both work.</p>
+        <p class="small">Live search as you type — English and Bangla both work. Type a full sentence to translate it online.</p>
         <ul id="liveResults" class="suggest-list" aria-live="polite"></ul>
       </div>
       <div id="wordResult" class="card" aria-live="polite">
@@ -187,7 +188,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=12"></script>
-<script src="app.js?v=12" defer></script>
+<script src="firebase-config.js?v=13"></script>
+<script src="app.js?v=13" defer></script>
 </body>
 </html>
