@@ -534,9 +534,6 @@
           '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + '</span>' +
           '<span class="chat-preview">' + esc(statusText(u) || u.email) + '</span></span></button></li>';
       }).join("");
-      $("groupMemberList").innerHTML = users.map(function (u) {
-        return '<label class="small"><input type="checkbox" value="' + esc(u.uid) + '"> ' + esc(u.displayName || u.email) + '</label>';
-      }).join("");
       Array.prototype.forEach.call($("userList").querySelectorAll("button"), function (b) {
         b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
       });
@@ -580,13 +577,6 @@
           '<span class="avatar-wrap"><span class="list-avatar">' + esc(initialOf(other)) + '</span>' + presenceDot(usersByUid[otherUid]) + '</span>' +
           '<span class="chat-text"><span class="chat-name">' + esc(other) + '</span>' +
           '<span class="chat-preview">' + esc(c.lastMessage || "Personal chat") + '</span></span></button></li>';
-      });
-      groups.forEach(function (g) {
-        noteChange("group", g.id, g.name, g.lastMessage || "");
-        html += '<li><button type="button" class="chat-item" data-kind="group" data-id="' + esc(g.id) + '" data-members="' + ((g.members || []).length) + '" data-title="' + esc(g.name) + '">' +
-          '<span class="list-avatar group">' + esc(initialOf(g.name)) + '</span>' +
-          '<span class="chat-text"><span class="chat-name">' + esc(g.name) + '</span>' +
-          '<span class="chat-preview">' + esc(g.lastMessage || "Group chat") + '</span></span></button></li>';
       });
       updateBadge();
       $("chatList").innerHTML = html || '<li class="muted">No chats yet.</li>';
@@ -774,18 +764,6 @@
       Notification.requestPermission().then(function (p) {
         $("profileMsg").textContent = p === "granted" ? "Notifications enabled." : "Notifications: " + p;
       });
-    });
-    $("newGroupBtn").addEventListener("click", function () {
-      if (!fb || !currentUser) return;
-      var name = $("newGroupName").value.trim();
-      var members = [currentUser.uid];
-      Array.prototype.forEach.call($("groupMemberList").querySelectorAll("input:checked"), function (c) { members.push(c.value); });
-      if (!name) { $("groupMsg").textContent = "Enter a group name."; return; }
-      if (members.length < 2) { $("groupMsg").textContent = "Pick at least one member."; return; }
-      fb.addDoc(fb.collection(fb.db, "groups"), {
-        type: "group", name: name, members: members, createdBy: currentUser.uid,
-        createdAt: fb.serverTimestamp(), lastMessage: "", lastMessageAt: fb.serverTimestamp()
-      }).then(function () { $("groupMsg").textContent = "Group created."; $("newGroupName").value = ""; });
     });
     $("sendMsgBtn").addEventListener("click", function () {
       var t = $("chatInput").value.trim();
