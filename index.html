@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRexiBook — Dictionary &amp; Messaging</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="app-header">
+  <div>
+    <h1>TRexiBook</h1>
+    <p class="tagline">Dictionary &amp; Messaging</p>
+  </div>
+  <div class="header-user">
+    <span id="headerUserName" class="small"></span>
+    <span id="headerAvatar" class="avatar hidden" aria-hidden="true">?</span>
+  </div>
+</header>
+
+<div id="setupBanner" class="setup-banner hidden" role="alert">
+  <strong>Firebase config missing — follow README</strong>
+  <span>Dictionary works fully offline. Messaging needs your Firebase config: paste it into <code>firebase-config.js</code> (see README.md, steps 1–7).</span>
+</div>
+
+<main>
+  <!-- ============ INTERFACE 1: DICTIONARY ============ -->
+  <section id="dictView" class="view" aria-label="Dictionary">
+    <h2>Dictionary</h2>
+    <p class="lede">English ↔ Bangla dictionary. Works offline.</p>
+
+    <div class="tabs" role="tablist" aria-label="Dictionary sections">
+      <button id="tabSearchBtn" class="tab-btn active" type="button">Word Search</button>
+      <button id="tabVocabBtn" class="tab-btn" type="button">Vocabulary</button>
+      <button id="tabRecentBtn" class="tab-btn" type="button">Recent Searches</button>
+    </div>
+
+    <!-- Word Search / Translate -->
+    <div id="tabSearch" class="tab-panel">
+      <div class="card">
+        <div class="direction-toggle" role="group" aria-label="Translation direction">
+          <button id="dirEnBnBtn" class="tab-btn active" type="button">English to Bangla</button>
+          <button id="dirBnEnBtn" class="tab-btn" type="button">Bangla to English</button>
+        </div>
+        <div class="search-row">
+          <input id="searchInput" type="search" placeholder="Type a word… e.g. happy / সুখী" autocomplete="off" aria-label="Search word">
+          <button id="searchBtn" class="btn" type="button">Search</button>
+        </div>
+        <p class="small">Live search as you type — English and Bangla both work.</p>
+        <ul id="liveResults" class="suggest-list" aria-live="polite"></ul>
+      </div>
+      <div id="wordResult" class="card" aria-live="polite">
+        <p class="no-result">Search a word to see its Bangla meaning, synonyms and antonyms.</p>
+      </div>
+    </div>
+
+    <!-- Vocabulary -->
+    <div id="tabVocab" class="tab-panel hidden">
+      <div id="dailyWordBox" class="card daily-word">
+        <h3>Word of the Day</h3>
+        <div class="word-head">
+          <span id="dailyWordEn" class="en">—</span>
+          <span id="dailyWordBn" class="bn">—</span>
+        </div>
+        <p id="dailyWordExample" class="example"></p>
+        <button id="dailyWordOpenBtn" class="btn small secondary" type="button">Open this word</button>
+      </div>
+      <div class="card">
+        <h3>Vocabulary — A to Z</h3>
+        <p class="muted"><span id="vocabCount"></span> words in the built-in list.</p>
+        <div id="letterJump" class="letter-jump" aria-label="Jump to letter"></div>
+        <ul id="vocabList" class="word-list"></ul>
+      </div>
+    </div>
+
+    <!-- Recent Searches -->
+    <div id="tabRecent" class="tab-panel hidden">
+      <div class="card">
+        <div class="row between">
+          <h3>Recent Searches</h3>
+          <button id="clearRecentBtn" class="btn small secondary" type="button">Clear all</button>
+        </div>
+        <p id="recentEmpty" class="muted">No recent searches yet. Search a word and it will appear here.</p>
+        <ul id="recentList" class="recent-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ INTERFACE 2: MESSAGING ============ -->
+  <section id="msgView" class="view hidden" aria-label="Messaging">
+    <h2>Messaging</h2>
+    <p class="lede">Personal Chat · One-to-One · Group Chat · Voice · Files</p>
+
+    <!-- Shown when Firebase is not configured -->
+    <div id="msgSetup" class="card hidden">
+      <h3>Messaging needs Firebase setup</h3>
+      <p class="muted">Firebase config missing — follow README. Create a Firebase project, enable Email/Password sign-in, Firestore and Storage, then paste your web-app config into <code>firebase-config.js</code>.</p>
+    </div>
+
+    <!-- Auth (shown when signed out and Firebase is configured) -->
+    <div id="authCard" class="card auth-form hidden">
+      <h3 id="authTitle">Sign in to Messaging</h3>
+      <p class="muted">Create an account or sign in with email and password. Passwords are handled only by Firebase Auth — they are never stored, sent or emailed by this app.</p>
+      <label for="authName">Display name (for sign-up)</label>
+      <input id="authName" type="text" placeholder="Your name" autocomplete="name">
+      <label for="authEmail">Email</label>
+      <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
+      <label for="authPassword">Password</label>
+      <input id="authPassword" type="password" placeholder="At least 6 characters" autocomplete="current-password">
+      <p id="authError" class="form-error" role="alert"></p>
+      <div class="row">
+        <button id="loginBtn" class="btn" type="button">Log in</button>
+        <button id="signupBtn" class="btn secondary" type="button">Sign up</button>
+      </div>
+    </div>
+
+    <!-- Messaging main (shown when signed in) -->
+    <div id="msgMain" class="hidden">
+      <div class="card profile-box">
+        <span id="profileAvatar" class="avatar large">?</span>
+        <div>
+          <h3 id="profileName" style="margin:0">—</h3>
+          <p id="profileEmail" class="muted" style="margin:2px 0 8px">—</p>
+          <div class="row">
+            <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
+            <button id="saveNameBtn" class="btn small" type="button">Save name</button>
+            <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
+            <button id="logoutBtn" class="btn small danger" type="button">Log out</button>
+          </div>
+          <p id="profileMsg" class="form-ok"></p>
+        </div>
+      </div>
+
+      <div class="chat-layout">
+        <div>
+          <div class="card">
+            <h3>People — One-to-One</h3>
+            <p class="muted">Tap a person to start a personal chat.</p>
+            <ul id="userList" class="user-list"></ul>
+            <p id="userListEmpty" class="muted hidden">No other users yet. Ask a friend to sign up.</p>
+          </div>
+
+          <div class="card">
+            <h3>Group Chat</h3>
+            <label for="newGroupName" class="small">Group name</label>
+            <input id="newGroupName" type="text" placeholder="e.g. Study Group">
+            <p class="small">Members (tick to add):</p>
+            <div id="groupMemberList" class="row"></div>
+            <div class="row" style="margin-top:10px">
+              <button id="newGroupBtn" class="btn small" type="button">Create group</button>
+            </div>
+            <p id="groupMsg" class="small"></p>
+            <h3 style="margin-top:16px">Your chats &amp; groups</h3>
+            <ul id="chatList" class="chat-list"></ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 id="chatTitle">Select a chat</h3>
+          <p id="chatHint" class="muted">Pick a person or a group on the left to start messaging.</p>
+          <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
+          <div id="composer" class="composer hidden">
+            <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
+            <button id="sendMsgBtn" class="btn" type="button">Send</button>
+            <button id="attachBtn" class="btn secondary" type="button">📎 File / Image</button>
+            <input id="fileInput" type="file" class="hidden" accept="image/*,.pdf,.doc,.docx,.txt">
+            <button id="recordBtn" class="btn secondary" type="button">🎙️ Voice</button>
+            <button id="stopRecordBtn" class="btn danger hidden" type="button">Stop</button>
+            <span id="recordStatus" class="recording hidden">Recording…</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav" aria-label="Main navigation">
+  <button id="navDictBtn" class="active" type="button" aria-current="page">
+    <span class="nav-icon" aria-hidden="true">📖</span><span>Dictionary</span>
+  </button>
+  <button id="navMsgBtn" type="button">
+    <span class="nav-icon" aria-hidden="true">💬</span><span>Messaging</span>
+    <span id="navMsgBadge" class="badge hidden">0</span>
+  </button>
+</nav>
+
+<script src="firebase-config.js"></script>
+<script src="app.js" defer></script>
+</body>
+</html>

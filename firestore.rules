@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: the caller is signed in.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // ---- User profiles ---------------------------------------------------
+    // Anyone signed in can read profiles (needed for the user list).
+    // A user can create/update only their own profile document.
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // ---- One-to-one chats -------------------------------------------------
+    // Chat doc: { type: "direct", participants: [uidA, uidB], createdAt, lastMessage, lastMessageAt }
+    match /chats/{chatId} {
+      // Reading an existing chat: the reader must be a participant.
+      allow read: if isSignedIn()
+        && request.auth.uid in resource.data.participants;
+      // Creating a direct chat: the creator must be a participant.
+      allow create: if isSignedIn()
+        && request.auth.uid in request.resource.data.participants;
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.participants;
+      allow delete: if false;
+
+      // Messages inside a chat: only participants may read/write.
+      match /messages/{messageId} {
+        allow read: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+        allow create: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- Group chats ------------------------------------------------------
+    // Group doc: { type: "group", name, members: [uid, ...], createdBy, createdAt, lastMessage, lastMessageAt }
+    match /groups/{groupId} {
+      allow read: if isSignedIn()
+        && request.auth.uid in resource.data.members;
+      allow create: if isSignedIn()
+        && request.auth.uid in request.resource.data.members;
+      // Members may add members / update last-message fields; only the
+      // creator may rename. Keep it simple: members can update, not delete.
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.members;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+        allow create: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members
+          && request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

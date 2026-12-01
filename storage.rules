@@ -1,0 +1,32 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Chat attachments (images, documents, voice messages).
+    // Path: chat-files/{uid}/{chatOrGroupId}/{fileName}
+    // Only signed-in users may read; only the owner (uid in the path)
+    // may upload to their own folder. Files are max 25 MB.
+    match /chat-files/{uid}/{chatId}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 25 * 1024 * 1024;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Profile avatars (reserved for future use).
+    // Path: avatars/{uid}/{fileName}
+    match /avatars/{uid}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 5 * 1024 * 1024;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Nothing else is writable.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

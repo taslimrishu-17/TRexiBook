@@ -1,0 +1,677 @@
+/* TRexiBook v1 — Dictionary (offline) + Messaging (Firebase, guarded)
+   SECURITY: passwords are handled ONLY by Firebase Auth. This app never
+   stores, logs, sends or emails any password. User profiles in Firestore
+   hold only uid, displayName, email, photoURL, createdAt. */
+(function () {
+  "use strict";
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function initialOf(name) { return (name || "?").trim().charAt(0).toUpperCase() || "?"; }
+
+  /* ================= DICTIONARY DATASET (160 words) =================
+     Format: [english, bangla, partOfSpeech, example, "syn1, syn2, syn3", "ant1, ant2, ant3"]
+     Synonyms/antonyms are given where they exist; "" means none available. */
+  var DICT_RAW = [
+    ["able","সক্ষম","adjective","She is able to swim.","capable, competent, skilled","unable, incapable, incompetent"],
+    ["about","সম্পর্কে","preposition","This book is about history.","concerning, regarding, on",""],
+    ["above","উপরে","preposition","The picture is above the table.","over, atop, higher than","below, under, beneath"],
+    ["accept","গ্রহণ করা","verb","Please accept my gift.","receive, take, admit","refuse, reject, decline"],
+    ["achieve","অর্জন করা","verb","He achieved his goal.","accomplish, attain, reach","fail, miss, lose"],
+    ["act","কাজ করা","verb","He acted quickly.","behave, perform, do","hesitate, delay, wait"],
+    ["active","সক্রিয়","adjective","She is an active student.","energetic, lively, busy","inactive, lazy, passive"],
+    ["add","যোগ করা","verb","Add two and three.","sum, total, include","subtract, remove, deduct"],
+    ["address","ঠিকানা","noun","What is your address?","location, residence, home",""],
+    ["admit","স্বীকার করা","verb","He admitted his mistake.","confess, acknowledge, accept","deny, refuse, reject"],
+    ["adult","প্রাপ্তবয়স্ক","noun","Adults can vote.","grown-up, mature person, elder","child, minor, infant"],
+    ["advance","অগ্রসর হওয়া","verb","Science advances every day.","progress, move forward, improve","retreat, decline, go back"],
+    ["advice","উপদেশ","noun","Take my advice.","suggestion, guidance, counsel",""],
+    ["afraid","ভীত","adjective","The child is afraid of the dark.","scared, frightened, fearful","brave, fearless, confident"],
+    ["after","পরে","preposition","Come after lunch.","following, later than, next to","before, prior to, earlier than"],
+    ["baby","শিশু","noun","The baby is sleeping.","infant, newborn, child","adult, grown-up, elder"],
+    ["back","পেছনে","adverb","Go back home.","behind, rear, return","front, forward, ahead"],
+    ["bad","খারাপ","adjective","Smoking is bad for health.","poor, harmful, evil","good, fine, excellent"],
+    ["bag","ব্যাগ","noun","Carry your bag.","sack, pack, purse",""],
+    ["ball","বল","noun","The boy plays with a ball.","sphere, globe, orb",""],
+    ["bank","ব্যাংক","noun","I keep money in the bank.","financial institution, treasury, vault",""],
+    ["base","ভিত্তি","noun","Honesty is the base of trust.","foundation, basis, ground","top, peak, roof"],
+    ["basic","মৌলিক","adjective","Learn the basic rules.","fundamental, essential, primary","advanced, complex, secondary"],
+    ["beautiful","সুন্দর","adjective","Dhaka is a beautiful city.","lovely, pretty, attractive","ugly, plain, unattractive"],
+    ["become","হওয়া","verb","He became a doctor.","turn into, grow, get","remain, stay, cease"],
+    ["bed","বিছানা","noun","Go to bed early.","cot, couch, bunk",""],
+    ["before","আগে","preposition","Come before ten.","earlier than, prior to, ahead of","after, later than, following"],
+    ["call","ডাকা","verb","Call me tomorrow.","phone, summon, invite","ignore, silence, dismiss"],
+    ["calm","শান্ত","adjective","Stay calm in danger.","peaceful, quiet, relaxed","anxious, excited, nervous"],
+    ["camera","ক্যামেরা","noun","She has a new camera.","photographic device, cam, lens",""],
+    ["can","পারা","verb","I can swim.","be able to, be capable of, may","cannot, unable, incapable"],
+    ["capital","রাজধানী","noun","Dhaka is the capital of Bangladesh.","head city, metropolis, seat","village, countryside, hamlet"],
+    ["care","যত্ন","noun","Take care of your health.","attention, concern, caution","neglect, disregard, carelessness"],
+    ["careful","সতর্ক","adjective","Be careful on the road.","cautious, alert, watchful","careless, reckless, negligent"],
+    ["carry","বহন করা","verb","Carry the bag.","bring, transport, bear","drop, leave, abandon"],
+    ["case","মামলা","noun","The case is in court.","lawsuit, trial, matter",""],
+    ["catch","ধরা","verb","Catch the ball.","grab, seize, capture","miss, drop, release"],
+    ["cause","কারণ","noun","What is the cause of it?","reason, origin, source","effect, result, outcome"],
+    ["centre","কেন্দ্র","noun","The market is in the centre.","middle, hub, core","edge, border, outskirts"],
+    ["certain","নিশ্চিত","adjective","I am certain about it.","sure, confident, definite","uncertain, unsure, doubtful"],
+    ["chair","চেয়ার","noun","Sit on the chair.","seat, stool, bench",""],
+    ["change","পরিবর্তন","noun","Change is good.","alteration, shift, variation","stability, sameness, constancy"],
+    ["daily","দৈনিক","adjective","Read daily news.","everyday, day-to-day, regular","rarely, seldom, occasionally"],
+    ["dance","নাচ","verb","She can dance well.","perform, move, twirl","stand still, sit, rest"],
+    ["danger","বিপদ","noun","There is danger ahead.","risk, hazard, threat","safety, security, protection"],
+    ["dark","অন্ধকার","adjective","The room is dark.","dim, black, gloomy","bright, light, clear"],
+    ["date","তারিখ","noun","What is the date today?","day, time, appointment",""],
+    ["daughter","কন্যা","noun","She is my daughter.","girl child, female child, lass","son, boy, male child"],
+    ["day","দিন","noun","Today is a sunny day.","daytime, date, period","night, evening, darkness"],
+    ["dead","মৃত","adjective","The plant is dead.","lifeless, deceased, gone","alive, living, lively"],
+    ["deal","চুক্তি","noun","It was a good deal.","agreement, bargain, pact",""],
+    ["dear","প্রিয়","adjective","My dear friend.","beloved, loved, precious","hated, disliked, unloved"],
+    ["each","প্রতিটি","adjective","Each student has a book.","every, per, all","none, neither, no one"],
+    ["early","তাড়াতাড়ি","adverb","Come early tomorrow.","soon, promptly, in advance","late, tardy, delayed"],
+    ["earth","পৃথিবী","noun","We live on earth.","world, planet, globe","sky, heaven, space"],
+    ["easy","সহজ","adjective","This sum is easy.","simple, effortless, plain","difficult, hard, tough"],
+    ["eat","খাওয়া","verb","Eat your food.","consume, dine, chew","fast, starve, skip"],
+    ["education","শিক্ষা","noun","Education is important.","learning, schooling, knowledge","ignorance, illiteracy, unawareness"],
+    ["effect","প্রভাব","noun","Smoking has a bad effect.","result, impact, influence","cause, origin, source"],
+    ["effort","প্রচেষ্টা","noun","Make an effort.","attempt, try, endeavour","laziness, idleness, inaction"],
+    ["egg","ডিম","noun","The hen lays an egg.","ovum, spawn, embryo",""],
+    ["either","হয়","conjunction","Either tea or coffee.","one or the other, whether, each","neither, nor, none"],
+    ["face","মুখ","noun","Wash your face.","countenance, visage, expression","back, rear, reverse"],
+    ["fact","তথ্য","noun","It is a fact.","truth, reality, certainty","fiction, lie, falsehood"],
+    ["fail","ব্যর্থ হওয়া","verb","Do not fail the exam.","lose, miss, flop","succeed, pass, win"],
+    ["fair","ন্যায্য","adjective","Be fair to all.","just, honest, impartial","unfair, unjust, biased"],
+    ["faith","বিশ্বাস","noun","Have faith in God.","trust, belief, confidence","doubt, disbelief, distrust"],
+    ["fall","পড়া","verb","Leaves fall in autumn.","drop, tumble, descend","rise, climb, ascend"],
+    ["family","পরিবার","noun","My family is large.","household, kin, relatives",""],
+    ["famous","বিখ্যাত","adjective","He is a famous singer.","well-known, renowned, celebrated","unknown, obscure, unnoticed"],
+    ["far","দূরে","adverb","The school is far.","distant, remote, away","near, close, nearby"],
+    ["fast","দ্রুত","adjective","He is a fast runner.","quick, swift, rapid","slow, sluggish, gradual"],
+    ["game","খেলা","noun","Football is a good game.","sport, play, match","work, duty, labour"],
+    ["garden","বাগান","noun","Flowers grow in the garden.","yard, park, orchard",""],
+    ["gas","গ্যাস","noun","Use gas carefully.","vapour, fume, fuel","liquid, solid, water"],
+    ["gather","জড়ো করা","verb","Gather the students.","collect, assemble, accumulate","scatter, disperse, separate"],
+    ["general","সাধারণ","adjective","It is a general rule.","common, usual, universal","specific, special, particular"],
+    ["gentle","নম্র","adjective","She is gentle.","kind, soft, mild","rough, harsh, cruel"],
+    ["get","পাওয়া","verb","Get your book.","obtain, receive, acquire","lose, give, miss"],
+    ["gift","উপহার","noun","This is a gift for you.","present, offering, donation",""],
+    ["girl","মেয়ে","noun","The girl is happy.","female child, lass, maiden","boy, male child, lad"],
+    ["give","দেওয়া","verb","Give me water.","offer, present, grant","take, receive, keep"],
+    ["habit","অভ্যাস","noun","Reading is a good habit.","practice, custom, routine",""],
+    ["hair","চুল","noun","She has long hair.","locks, tresses, mane",""],
+    ["half","অর্ধেক","noun","Give me half of it.","part, portion, fifty percent","whole, full, complete"],
+    ["hand","হাত","noun","Raise your hand.","palm, fist, arm","foot, leg, toe"],
+    ["happy","সুখী","adjective","I am happy today.","glad, joyful, cheerful","sad, unhappy, gloomy"],
+    ["hard","কঠিন","adjective","This work is hard.","difficult, tough, solid","easy, soft, simple"],
+    ["harm","ক্ষতি","noun","Smoking does harm.","damage, injury, hurt","benefit, help, good"],
+    ["hat","টুপি","noun","Wear a hat.","cap, headwear, bonnet",""],
+    ["have","থাকা","verb","I have a pen.","own, possess, hold","lack, lose, need"],
+    ["head","মাথা","noun","My head aches.","skull, brain, mind","foot, toe, heel"],
+    ["idea","ধারণা","noun","I have an idea.","thought, plan, concept",""],
+    ["identify","শনাক্ত করা","verb","Identify the thief.","recognise, detect, spot","ignore, miss, overlook"],
+    ["ignore","উপেক্ষা করা","verb","Ignore the noise.","disregard, neglect, overlook","notice, heed, attend"],
+    ["ill","অসুস্থ","adjective","He is ill today.","sick, unwell, diseased","healthy, well, fit"],
+    ["image","ছবি","noun","Look at the image.","picture, photo, portrait",""],
+    ["imagine","কল্পনা করা","verb","Imagine a big house.","picture, dream, suppose","know, realise, see"],
+    ["important","গুরুত্বপূর্ণ","adjective","This is important.","significant, vital, crucial","unimportant, trivial, minor"],
+    ["improve","উন্নতি করা","verb","Improve your English.","enhance, better, develop","worsen, decline, damage"],
+    ["job","চাকরি","noun","He has a good job.","work, employment, occupation","unemployment, leisure, rest"],
+    ["join","যোগ দেওয়া","verb","Join the club.","enter, unite, participate","leave, quit, separate"],
+    ["joy","আনন্দ","noun","Her joy was clear.","happiness, delight, pleasure","sorrow, sadness, grief"],
+    ["judge","বিচারক","noun","The judge is fair.","magistrate, arbiter, referee",""],
+    ["jump","লাফ দেওয়া","verb","The frog can jump.","leap, hop, spring","fall, drop, sit"],
+    ["keep","রাখা","verb","Keep the book safe.","hold, retain, preserve","lose, give, discard"],
+    ["key","চাবি","noun","This is the key.","lock opener, solution, clue","lock, barrier, obstacle"],
+    ["kind","দয়ালু","adjective","She is kind.","gentle, generous, caring","cruel, unkind, harsh"],
+    ["king","রাজা","noun","The king is wise.","ruler, monarch, sovereign","subject, servant, commoner"],
+    ["know","জানা","verb","I know the answer.","understand, realise, recognise","ignore, forget, doubt"],
+    ["labour","শ্রম","noun","Hard labour pays.","work, toil, effort","rest, leisure, idleness"],
+    ["lack","অভাব","noun","There is a lack of water.","shortage, scarcity, absence","abundance, plenty, surplus"],
+    ["lady","ভদ্রমহিলা","noun","The lady is kind.","woman, gentlewoman, madam","gentleman, man, sir"],
+    ["lake","হ্রদ","noun","Fish live in the lake.","pond, reservoir, tarn","land, shore, desert"],
+    ["land","ভূমি","noun","Farmers work on land.","ground, soil, earth","sea, water, ocean"],
+    ["language","ভাষা","noun","Bangla is my language.","tongue, speech, dialect","silence, muteness, quiet"],
+    ["large","বড়","adjective","It is a large house.","big, huge, vast","small, tiny, little"],
+    ["last","শেষ","adjective","This is the last page.","final, ultimate, concluding","first, initial, beginning"],
+    ["late","দেরি","adjective","He is late today.","delayed, tardy, overdue","early, punctual, timely"],
+    ["laugh","হাসা","verb","We laugh together.","smile, chuckle, giggle","cry, weep, sob"],
+    ["machine","যন্ত্র","noun","The machine works well.","device, engine, apparatus",""],
+    ["magic","জাদু","noun","Magic is fun.","sorcery, trick, enchantment","reality, science, truth"],
+    ["main","প্রধান","adjective","This is the main road.","chief, primary, central","minor, secondary, side"],
+    ["make","তৈরি করা","verb","Make a cake.","create, build, produce","destroy, break, ruin"],
+    ["man","মানুষ","noun","He is a good man.","male, person, human","woman, female, lady"],
+    ["many","অনেক","adjective","Many students came.","numerous, several, plenty","few, little, scarce"],
+    ["map","মানচিত্র","noun","Look at the map.","chart, plan, atlas",""],
+    ["mark","চিহ্ন","noun","Put a mark here.","sign, spot, symbol",""],
+    ["market","বাজার","noun","Go to the market.","bazaar, shop, store",""],
+    ["name","নাম","noun","What is your name?","title, label, designation",""],
+    ["nation","জাতি","noun","We love our nation.","country, people, state",""],
+    ["natural","প্রাকৃতিক","adjective","It is natural.","normal, organic, genuine","artificial, unnatural, fake"],
+    ["nature","প্রকৃতি","noun","Nature is beautiful.","environment, creation, world",""],
+    ["near","কাছে","preposition","Come near me.","close to, beside, adjacent","far from, distant, away"],
+    ["necessary","প্রয়োজনীয়","adjective","Water is necessary.","essential, required, needed","unnecessary, optional, needless"],
+    ["need","প্রয়োজন","verb","I need help.","require, want, demand","have, possess, own"],
+    ["never","কখনো না","adverb","Never tell a lie.","not ever, at no time, by no means","always, ever, constantly"],
+    ["object","বস্তু","noun","It is a small object.","thing, item, article","subject, person, being"],
+    ["observe","পর্যবেক্ষণ করা","verb","Observe the stars.","watch, notice, see","ignore, miss, overlook"],
+    ["obtain","পাওয়া","verb","Obtain a ticket.","get, acquire, gain","lose, give, forfeit"],
+    ["obvious","স্পষ্ট","adjective","It is obvious.","clear, evident, plain","hidden, unclear, obscure"],
+    ["occasion","উপলক্ষ","noun","It is a happy occasion.","event, celebration, moment",""],
+    ["ocean","মহাসাগর","noun","Fish live in the ocean.","sea, deep, waters","land, shore, ground"],
+    ["offer","প্রস্তাব","noun","Accept the offer.","proposal, bid, suggestion","refusal, rejection, denial"],
+    ["office","অফিস","noun","He works in an office.","workplace, bureau, chamber","home, field, outdoors"],
+    ["page","পৃষ্ঠা","noun","Turn the page.","leaf, sheet, side","cover, binding, spine"],
+    ["pain","ব্যথা","noun","I feel pain.","ache, hurt, suffering","relief, comfort, pleasure"],
+    ["paint","রং করা","verb","Paint the wall.","colour, coat, dye","erase, strip, remove"],
+    ["pair","জোড়া","noun","A pair of shoes.","couple, duo, set","single, one, alone"],
+    ["paper","কাগজ","noun","Write on paper.","sheet, document, page",""],
+    ["parent","বাবা-মা","noun","Respect your parents.","father, mother, guardian","child, offspring, son"],
+    ["park","পার্ক","noun","Children play in the park.","garden, playground, ground",""],
+    ["part","অংশ","noun","This is a part of it.","piece, portion, segment","whole, total, complete"],
+    ["party","অনুষ্ঠান","noun","We had a party.","celebration, gathering, feast",""],
+    ["pass","পাস করা","verb","Pass the exam.","succeed, clear, qualify","fail, miss, lose"],
+    ["quality","গুণ","noun","Good quality matters.","standard, merit, excellence","inferiority, defect, flaw"],
+    ["question","প্রশ্ন","noun","Ask a question.","query, inquiry, doubt","answer, reply, solution"],
+    ["quick","দ্রুত","adjective","Be quick.","fast, rapid, swift","slow, gradual, sluggish"],
+    ["quiet","শান্ত","adjective","Keep quiet.","silent, calm, still","noisy, loud, restless"],
+    ["race","দৌড়","noun","He won the race.","contest, sprint, competition","walk, stroll, crawl"]
+  ];
+
+  var DICT = DICT_RAW.map(function (r) {
+    return {
+      en: r[0], bn: r[1], pos: r[2], example: r[3],
+      syn: r[4] ? r[4].split(", ") : [],
+      ant: r[5] ? r[5].split(", ") : []
+    };
+  });
+  var BY_EN = {};
+  DICT.forEach(function (w) { BY_EN[w.en] = w; });
+
+  var RECENT_KEY = "trexibook_recent";
+  var direction = "en-bn"; // or "bn-en"
+  var currentUser = null;
+  var fb = null; // { auth, db, storage, fns... } once Firebase loads
+  var activeChat = null; // { kind: 'direct'|'group', id, title, path }
+  var unsubMessages = null, unsubChats = null, unsubGroups = null, unsubUsers = null;
+  var unreadCount = 0;
+  var usersByUid = {};   // uid -> { displayName, email } (filled by loadUsers)
+  var lastSeenMsg = {};  // "direct:<id>" / "group:<id>" -> lastMessage (for unread badge)
+  var mediaRecorder = null, recordedChunks = [];
+
+  /* ---------- Dictionary ---------- */
+  function searchDict(q) {
+    q = (q || "").trim().toLowerCase();
+    if (!q) return [];
+    var isBangla = /[\u0980-\u09FF]/.test(q);
+    return DICT.filter(function (w) {
+      if (isBangla) return w.bn.indexOf(q) !== -1;
+      return w.en.indexOf(q) !== -1 || w.bn.indexOf(q) !== -1;
+    }).slice(0, 12);
+  }
+
+  function renderLiveResults(q) {
+    var box = $("liveResults");
+    var results = searchDict(q);
+    if (!q || !results.length) { box.innerHTML = ""; return; }
+    box.innerHTML = results.map(function (w) {
+      return '<li><button type="button" data-en="' + esc(w.en) + '">' +
+        esc(w.en) + ' <span class="bn">— ' + esc(w.bn) + '</span></button></li>';
+    }).join("");
+    Array.prototype.forEach.call(box.querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () { showWord(BY_EN[b.getAttribute("data-en")]); });
+    });
+  }
+
+  function showWord(w) {
+    if (!w) {
+      $("wordResult").innerHTML = '<p class="no-result">No word found. Try another spelling.</p>';
+      return;
+    }
+    var syn = w.syn.length ? "<ul>" + w.syn.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>" : "<p class=\"muted\">—</p>";
+    var ant = w.ant.length ? "<ul>" + w.ant.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>" : "<p class=\"muted\">—</p>";
+    $("wordResult").innerHTML =
+      '<div class="word-head"><span class="en">' + esc(w.en) + '</span>' +
+      '<span class="bn">' + esc(w.bn) + '</span>' +
+      '<span class="pos">' + esc(w.pos) + '</span></div>' +
+      '<p class="example">“' + esc(w.example) + '”</p>' +
+      '<div class="syn-ant"><div><h4>Synonyms</h4>' + syn + '</div>' +
+      '<div><h4>Antonyms</h4>' + ant + '</div></div>';
+    addRecent(w.en);
+  }
+
+  function getRecent() {
+    try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch (e) { return []; }
+  }
+  function addRecent(en) {
+    var list = getRecent().filter(function (x) { return x !== en; });
+    list.unshift(en);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 20))); } catch (e) {}
+    renderRecent();
+  }
+  function renderRecent() {
+    var list = getRecent();
+    $("recentEmpty").classList.toggle("hidden", list.length > 0);
+    $("recentList").innerHTML = list.map(function (en) {
+      var w = BY_EN[en];
+      return '<li><button type="button" data-en="' + esc(en) + '">' + esc(en) +
+        (w ? ' <span class="bn">— ' + esc(w.bn) + '</span>' : '') + '</button></li>';
+    }).join("");
+    Array.prototype.forEach.call($("recentList").querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () {
+        var w = BY_EN[b.getAttribute("data-en")];
+        if (w) { showWord(w); switchDictTab("search"); }
+      });
+    });
+  }
+
+  function renderVocab() {
+    $("vocabCount").textContent = DICT.length;
+    var letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    $("letterJump").innerHTML = letters.map(function (L) {
+      return '<a href="#letter-' + L + '">' + L + '</a>';
+    }).join("");
+    var html = "";
+    letters.forEach(function (L) {
+      var words = DICT.filter(function (w) { return w.en.charAt(0).toUpperCase() === L; });
+      if (!words.length) return;
+      html += '<li class="letter-head" id="letter-' + L + '">' + L + '</li>';
+      words.forEach(function (w) {
+        html += '<li><button type="button" data-en="' + esc(w.en) + '">' + esc(w.en) +
+          ' <span class="bn">— ' + esc(w.bn) + '</span></button></li>';
+      });
+    });
+    $("vocabList").innerHTML = html;
+    Array.prototype.forEach.call($("vocabList").querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () {
+        var w = BY_EN[b.getAttribute("data-en")];
+        if (w) { showWord(w); switchDictTab("search"); }
+      });
+    });
+  }
+
+  function renderDailyWord() {
+    var now = new Date();
+    var dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+    var w = DICT[dayOfYear % DICT.length];
+    $("dailyWordEn").textContent = w.en;
+    $("dailyWordBn").textContent = w.bn;
+    $("dailyWordExample").textContent = "“" + w.example + "”";
+    $("dailyWordOpenBtn").onclick = function () { showWord(w); switchDictTab("search"); };
+  }
+
+  function switchDictTab(name) {
+    var map = { search: ["tabSearchBtn", "tabSearch"], vocab: ["tabVocabBtn", "tabVocab"], recent: ["tabRecentBtn", "tabRecent"] };
+    Object.keys(map).forEach(function (k) {
+      $(map[k][0]).classList.toggle("active", k === name);
+      $(map[k][1]).classList.toggle("hidden", k !== name);
+    });
+    if (name === "recent") renderRecent();
+  }
+
+  function switchView(name) {
+    var dict = name === "dict";
+    $("dictView").classList.toggle("hidden", !dict);
+    $("msgView").classList.toggle("hidden", dict);
+    $("navDictBtn").classList.toggle("active", dict);
+    $("navMsgBtn").classList.toggle("active", !dict);
+    if (!dict) { unreadCount = 0; updateBadge(); }
+  }
+  function updateBadge() {
+    var b = $("navMsgBadge");
+    b.textContent = String(unreadCount);
+    b.classList.toggle("hidden", unreadCount <= 0);
+  }
+
+  /* ---------- Messaging (Firebase, guarded) ---------- */
+  function firebaseConfigured() {
+    return !!(window.TREXIBOOK_FIREBASE_CONFIGURED);
+  }
+
+  function showSetupState() {
+    $("setupBanner").classList.remove("hidden");
+    $("msgSetup").classList.remove("hidden");
+    $("authCard").classList.add("hidden");
+    $("msgMain").classList.add("hidden");
+  }
+
+  function initMessaging() {
+    if (!firebaseConfigured()) { showSetupState(); return; }
+    // Dynamic import: only when a real config exists, so a missing config
+    // can never crash the Dictionary.
+    Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js")
+    ]).then(function (mods) {
+      var appMod = mods[0], authMod = mods[1], fsMod = mods[2], stMod = mods[3];
+      var app = appMod.initializeApp(window.TREXIBOOK_FIREBASE_CONFIG);
+      fb = {
+        auth: authMod.getAuth(app), db: fsMod.getFirestore(app), storage: stMod.getStorage(app),
+        // auth fns
+        signIn: authMod.signInWithEmailAndPassword, createUser: authMod.createUserWithEmailAndPassword,
+        signOutFn: authMod.signOut, onAuth: authMod.onAuthStateChanged, updateProfile: authMod.updateProfile,
+        // firestore fns
+        collection: fsMod.collection, doc: fsMod.doc, setDoc: fsMod.setDoc, getDoc: fsMod.getDoc,
+        addDoc: fsMod.addDoc, updateDoc: fsMod.updateDoc, query: fsMod.query, where: fsMod.where,
+        orderBy: fsMod.orderBy, onSnapshot: fsMod.onSnapshot, serverTimestamp: fsMod.serverTimestamp,
+        // storage fns
+        ref: stMod.ref, uploadBytes: stMod.uploadBytes, getDownloadURL: stMod.getDownloadURL
+      };
+      $("msgSetup").classList.add("hidden");
+      fb.onAuth(fb.auth, onAuthChanged);
+    }).catch(function (err) {
+      $("msgSetup").classList.remove("hidden");
+      $("msgSetup").innerHTML = "<h3>Messaging could not start</h3><p class=\"muted\">Firebase failed to load (" +
+        esc(err && err.message ? err.message : "network error") + "). Check your connection and firebase-config.js, then reload. Dictionary still works offline.</p>";
+    });
+  }
+
+  function setAuthError(msg) { $("authError").textContent = msg || ""; }
+
+  function onAuthChanged(user) {
+    currentUser = user;
+    if (!user) {
+      $("authCard").classList.remove("hidden");
+      $("msgMain").classList.add("hidden");
+      $("headerUserName").textContent = "";
+      $("headerAvatar").classList.add("hidden");
+      return;
+    }
+    $("authCard").classList.add("hidden");
+    $("msgMain").classList.remove("hidden");
+    var name = user.displayName || user.email.split("@")[0];
+    $("headerUserName").textContent = name;
+    $("headerAvatar").textContent = initialOf(name);
+    $("headerAvatar").classList.remove("hidden");
+    $("profileAvatar").textContent = initialOf(name);
+    $("profileName").textContent = name;
+    $("profileEmail").textContent = user.email;
+    loadUsers(); loadChatsAndGroups();
+  }
+
+  function authAction(mode) {
+    setAuthError("");
+    var email = $("authEmail").value.trim();
+    var password = $("authPassword").value; // used only for this Firebase Auth call, never stored
+    var name = $("authName").value.trim();
+    if (!email || !password) { setAuthError("Enter email and password."); return; }
+    if (password.length < 6) { setAuthError("Password must be at least 6 characters."); return; }
+    if (mode === "signup") {
+      fb.createUser(fb.auth, email, password).then(function (cred) {
+        var u = cred.user;
+        var jobs = [];
+        if (name) jobs.push(fb.updateProfile(u, { displayName: name }));
+        // Profile doc: uid, displayName, email, photoURL, createdAt — NO password.
+        jobs.push(fb.setDoc(fb.doc(fb.db, "users", u.uid), {
+          uid: u.uid, displayName: name || email.split("@")[0], email: email,
+          photoURL: u.photoURL || "", createdAt: fb.serverTimestamp()
+        }));
+        return Promise.all(jobs);
+      }).catch(function (e) { setAuthError(e.message || "Sign-up failed."); });
+    } else {
+      fb.signIn(fb.auth, email, password).catch(function (e) { setAuthError(e.message || "Login failed."); });
+    }
+  }
+
+  function loadUsers() {
+    if (unsubUsers) unsubUsers();
+    unsubUsers = fb.onSnapshot(fb.collection(fb.db, "users"), function (snap) {
+      var users = [];
+      snap.forEach(function (d) {
+        var u = d.data();
+        usersByUid[u.uid] = u;
+        if (u.uid !== currentUser.uid) users.push(u);
+      });
+      $("userListEmpty").classList.toggle("hidden", users.length > 0);
+      $("userList").innerHTML = users.map(function (u) {
+        return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
+          '<span class="chat-name">' + esc(u.displayName || u.email) + '</span><br>' +
+          '<span class="chat-preview">' + esc(u.email) + '</span></button></li>';
+      }).join("");
+      $("groupMemberList").innerHTML = users.map(function (u) {
+        return '<label class="small"><input type="checkbox" value="' + esc(u.uid) + '"> ' + esc(u.displayName || u.email) + '</label>';
+      }).join("");
+      Array.prototype.forEach.call($("userList").querySelectorAll("button"), function (b) {
+        b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
+      });
+    });
+  }
+
+  function directChatId(a, b) { return [a, b].sort().join("_"); }
+
+  function openDirectChat(otherUid, otherName) {
+    var id = directChatId(currentUser.uid, otherUid);
+    fb.setDoc(fb.doc(fb.db, "chats", id), {
+      type: "direct", participants: [currentUser.uid, otherUid],
+      createdAt: fb.serverTimestamp(), lastMessage: "", lastMessageAt: fb.serverTimestamp()
+    }, { merge: true }).then(function () {
+      openChat({ kind: "direct", id: id, title: otherName, path: "chats/" + id + "/messages" });
+    });
+  }
+
+  function loadChatsAndGroups() {
+    if (unsubChats) unsubChats();
+    if (unsubGroups) unsubGroups();
+    var render = function (chats, groups) {
+      var html = "";
+      // Unread badge: a chat's lastMessage changed since we last saw it
+      // and that chat is not the one open right now -> count it unread
+      // and fire a browser notification (if permitted and tab hidden).
+      function noteChange(kind, id, title, last) {
+        var key = kind + ":" + id;
+        if (lastSeenMsg[key] !== undefined && lastSeenMsg[key] !== last &&
+            (!activeChat || activeChat.id !== id)) {
+          unreadCount++;
+          notifyIfHidden("TRexiBook — " + title, last || "New message");
+        }
+        lastSeenMsg[key] = last;
+      }
+      chats.forEach(function (c) {
+        var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
+        var other = (usersByUid[otherUid] && usersByUid[otherUid].displayName) || otherUid;
+        noteChange("direct", c.id, other, c.lastMessage || "");
+        html += '<li><button type="button" class="chat-item" data-kind="direct" data-id="' + esc(c.id) + '" data-title="' + esc(other) + '">' +
+          '<span class="chat-name">💬 ' + esc(other) + '</span><br><span class="chat-preview">' + esc(c.lastMessage || "Personal chat") + '</span></button></li>';
+      });
+      groups.forEach(function (g) {
+        noteChange("group", g.id, g.name, g.lastMessage || "");
+        html += '<li><button type="button" class="chat-item" data-kind="group" data-id="' + esc(g.id) + '" data-title="' + esc(g.name) + '">' +
+          '<span class="chat-name">👥 ' + esc(g.name) + '</span><br><span class="chat-preview">' + esc(g.lastMessage || "Group chat") + '</span></button></li>';
+      });
+      updateBadge();
+      $("chatList").innerHTML = html || '<li class="muted">No chats yet.</li>';
+      Array.prototype.forEach.call($("chatList").querySelectorAll("button"), function (b) {
+        b.addEventListener("click", function () {
+          var kind = b.getAttribute("data-kind");
+          openChat({ kind: kind, id: b.getAttribute("data-id"), title: b.getAttribute("data-title"),
+            path: (kind === "group" ? "groups/" : "chats/") + b.getAttribute("data-id") + "/messages" });
+        });
+      });
+    };
+    var chats = [], groups = [];
+    unsubChats = fb.onSnapshot(
+      fb.query(fb.collection(fb.db, "chats"), fb.where("participants", "array-contains", currentUser.uid)),
+      function (snap) { chats = []; snap.forEach(function (d) { var c = d.data(); c.id = d.id; chats.push(c); }); render(chats, groups); });
+    unsubGroups = fb.onSnapshot(
+      fb.query(fb.collection(fb.db, "groups"), fb.where("members", "array-contains", currentUser.uid)),
+      function (snap) { groups = []; snap.forEach(function (d) { var g = d.data(); g.id = d.id; groups.push(g); }); render(chats, groups); });
+  }
+
+  function openChat(chat) {
+    activeChat = chat;
+    $("chatTitle").textContent = chat.title;
+    $("chatHint").classList.add("hidden");
+    $("composer").classList.remove("hidden");
+    unreadCount = 0; updateBadge();
+    if (unsubMessages) unsubMessages();
+    var q = fb.query(fb.collection(fb.db, chat.path.split("/")[0], chat.id, "messages"), fb.orderBy("createdAt", "asc"));
+    unsubMessages = fb.onSnapshot(q, function (snap) {
+      var html = "";
+      snap.forEach(function (d) {
+        var m = d.data();
+        var own = m.senderId === currentUser.uid;
+        var time = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleTimeString() : "";
+        var body = "";
+        if (m.type === "image") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener"><img class="msg-img" src="' + esc(m.fileURL) + '" alt="' + esc(m.fileName || "image") + '"></a>';
+        else if (m.type === "voice") body = '<audio controls src="' + esc(m.fileURL) + '"></audio>';
+        else if (m.type === "file") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener">📎 ' + esc(m.fileName || "file") + '</a>';
+        else body = esc(m.text || "");
+        html += '<li class="' + (own ? "msg-own" : "") + '"><div class="msg-meta"><span>' + esc(m.senderName || "") + '</span><span>' + esc(time) + '</span></div><p class="msg-text">' + body + '</p></li>';
+      });
+      $("chatMessages").innerHTML = html || '<li class="muted">No messages yet. Say hello!</li>';
+      $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
+      // Notification for messages arriving in another chat is handled by
+      // the chats listener via unread badge; in-chat arrival needs no badge.
+    });
+  }
+
+  function sendMessage(text, extra) {
+    if (!activeChat || !currentUser) return;
+    var data = {
+      senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
+      text: text || "", type: (extra && extra.type) || "text",
+      fileURL: (extra && extra.fileURL) || "", fileName: (extra && extra.fileName) || "",
+      createdAt: fb.serverTimestamp()
+    };
+    fb.addDoc(fb.collection(fb.db, activeChat.path.split("/")[0], activeChat.id, "messages"), data).then(function () {
+      var parent = fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id);
+      return fb.updateDoc(parent, { lastMessage: text || ("[" + data.type + "]"), lastMessageAt: fb.serverTimestamp() });
+    }).catch(function () {});
+  }
+
+  function uploadFile(file, type) {
+    if (!activeChat || !file) return;
+    var path = "chat-files/" + currentUser.uid + "/" + activeChat.id + "/" + Date.now() + "_" + file.name;
+    fb.uploadBytes(fb.ref(fb.storage, path), file).then(function () {
+      return fb.getDownloadURL(fb.ref(fb.storage, path));
+    }).then(function (url) {
+      sendMessage("", { type: type, fileURL: url, fileName: file.name });
+    }).catch(function (e) { alert("Upload failed: " + (e.message || e)); });
+  }
+
+  function notifyIfHidden(title, body) {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) {
+      try { new Notification(title, { body: body }); } catch (e) {}
+    }
+  }
+
+  /* ---------- Init ---------- */
+  function init() {
+    if (!firebaseConfigured()) $("setupBanner").classList.remove("hidden");
+
+    $("navDictBtn").addEventListener("click", function () { switchView("dict"); });
+    $("navMsgBtn").addEventListener("click", function () { switchView("msg"); });
+    $("tabSearchBtn").addEventListener("click", function () { switchDictTab("search"); });
+    $("tabVocabBtn").addEventListener("click", function () { switchDictTab("vocab"); });
+    $("tabRecentBtn").addEventListener("click", function () { switchDictTab("recent"); });
+    $("dirEnBnBtn").addEventListener("click", function () {
+      direction = "en-bn";
+      $("dirEnBnBtn").classList.add("active"); $("dirBnEnBtn").classList.remove("active");
+      $("searchInput").placeholder = "Type an English word… e.g. happy";
+    });
+    $("dirBnEnBtn").addEventListener("click", function () {
+      direction = "bn-en";
+      $("dirBnEnBtn").classList.add("active"); $("dirEnBnBtn").classList.remove("active");
+      $("searchInput").placeholder = "বাংলা শব্দ লিখুন… যেমন সুখী";
+    });
+    $("searchInput").addEventListener("input", function () { renderLiveResults($("searchInput").value); });
+    $("searchInput").addEventListener("keydown", function (e) { if (e.key === "Enter") doSearch(); });
+    $("searchBtn").addEventListener("click", doSearch);
+    $("clearRecentBtn").addEventListener("click", function () {
+      try { localStorage.removeItem(RECENT_KEY); } catch (e) {}
+      renderRecent();
+    });
+
+    function doSearch() {
+      var q = $("searchInput").value.trim();
+      if (!q) return;
+      var results = searchDict(q);
+      var exact = BY_EN[q.toLowerCase()];
+      showWord(exact || results[0] || null);
+      renderLiveResults(q);
+    }
+
+    renderVocab(); renderDailyWord(); renderRecent();
+
+    // Messaging wiring (safe even before Firebase loads)
+    $("loginBtn").addEventListener("click", function () { if (fb) authAction("login"); });
+    $("signupBtn").addEventListener("click", function () { if (fb) authAction("signup"); });
+    $("logoutBtn").addEventListener("click", function () { if (fb) fb.signOutFn(fb.auth); });
+    $("saveNameBtn").addEventListener("click", function () {
+      if (!fb || !currentUser) return;
+      var name = $("editNameInput").value.trim();
+      if (!name) return;
+      fb.updateProfile(currentUser, { displayName: name }).then(function () {
+        return fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { displayName: name }, { merge: true });
+      }).then(function () {
+        $("profileMsg").textContent = "Name updated.";
+        $("profileName").textContent = name;
+        $("headerUserName").textContent = name;
+        $("headerAvatar").textContent = initialOf(name);
+      });
+    });
+    $("notifBtn").addEventListener("click", function () {
+      if (typeof Notification === "undefined") { $("profileMsg").textContent = "Notifications are not supported in this browser."; return; }
+      Notification.requestPermission().then(function (p) {
+        $("profileMsg").textContent = p === "granted" ? "Notifications enabled." : "Notifications: " + p;
+      });
+    });
+    $("newGroupBtn").addEventListener("click", function () {
+      if (!fb || !currentUser) return;
+      var name = $("newGroupName").value.trim();
+      var members = [currentUser.uid];
+      Array.prototype.forEach.call($("groupMemberList").querySelectorAll("input:checked"), function (c) { members.push(c.value); });
+      if (!name) { $("groupMsg").textContent = "Enter a group name."; return; }
+      if (members.length < 2) { $("groupMsg").textContent = "Pick at least one member."; return; }
+      fb.addDoc(fb.collection(fb.db, "groups"), {
+        type: "group", name: name, members: members, createdBy: currentUser.uid,
+        createdAt: fb.serverTimestamp(), lastMessage: "", lastMessageAt: fb.serverTimestamp()
+      }).then(function () { $("groupMsg").textContent = "Group created."; $("newGroupName").value = ""; });
+    });
+    $("sendMsgBtn").addEventListener("click", function () {
+      var t = $("chatInput").value.trim();
+      if (!t) return;
+      sendMessage(t); $("chatInput").value = "";
+    });
+    $("chatInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; } }
+    });
+    $("attachBtn").addEventListener("click", function () { $("fileInput").click(); });
+    $("fileInput").addEventListener("change", function () {
+      var f = $("fileInput").files[0];
+      if (f) uploadFile(f, f.type.indexOf("image/") === 0 ? "image" : "file");
+      $("fileInput").value = "";
+    });
+    $("recordBtn").addEventListener("click", function () {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert("Voice recording is not supported in this browser."); return; }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        recordedChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = function (e) { if (e.data.size) recordedChunks.push(e.data); };
+        mediaRecorder.onstop = function () {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          var blob = new Blob(recordedChunks, { type: "audio/webm" });
+          uploadFile(new File([blob], "voice-" + Date.now() + ".webm", { type: "audio/webm" }), "voice");
+        };
+        mediaRecorder.start();
+        $("recordBtn").classList.add("hidden");
+        $("stopRecordBtn").classList.remove("hidden");
+        $("recordStatus").classList.remove("hidden");
+      }).catch(function () { alert("Microphone permission was denied."); });
+    });
+    $("stopRecordBtn").addEventListener("click", function () {
+      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      $("recordBtn").classList.remove("hidden");
+      $("stopRecordBtn").classList.add("hidden");
+      $("recordStatus").classList.add("hidden");
+    });
+
+    initMessaging();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
