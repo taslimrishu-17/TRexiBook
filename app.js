@@ -697,6 +697,10 @@
     $("navMsgBtn").addEventListener("click", function () { switchView("msg"); });
     $("chatBackBtn").addEventListener("click", closeChat);
     $("msgBackBtn").addEventListener("click", function () { switchView("dict"); });
+    $("profileToggle").addEventListener("click", function () {
+      var open = $("profileBox").classList.toggle("expanded");
+      $("profileToggle").setAttribute("aria-expanded", open ? "true" : "false");
+    });
     $("tabSearchBtn").addEventListener("click", function () { switchDictTab("search"); });
     $("tabVocabBtn").addEventListener("click", function () { switchDictTab("vocab"); });
     $("tabRecentBtn").addEventListener("click", function () { switchDictTab("recent"); });

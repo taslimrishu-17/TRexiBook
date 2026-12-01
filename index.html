@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook — Dictionary &amp; Messaging</title>
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 <header class="app-header">
@@ -124,10 +124,13 @@
 
     <!-- Messaging main (shown when signed in) -->
     <div id="msgMain" class="hidden">
-      <div class="card profile-box">
-        <span id="profileAvatar" class="avatar large">?</span>
-        <div>
-          <h3 id="profileName" style="margin:0">—</h3>
+      <div class="card profile-box" id="profileBox">
+        <button id="profileToggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="profileDetails">
+          <span id="profileAvatar" class="avatar large">?</span>
+          <span class="profile-name" id="profileName">—</span>
+          <span class="profile-chevron" aria-hidden="true">›</span>
+        </button>
+        <div class="profile-details" id="profileDetails">
           <p id="profileEmail" class="muted" style="margin:2px 0 8px">—</p>
           <div class="row">
             <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
@@ -186,7 +189,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=8"></script>
-<script src="app.js?v=8" defer></script>
+<script src="firebase-config.js?v=9"></script>
+<script src="app.js?v=9" defer></script>
 </body>
 </html>
