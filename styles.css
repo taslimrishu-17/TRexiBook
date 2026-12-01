@@ -445,6 +445,23 @@ body.chat-open .composer { margin-top: auto; }
    no read receipts exist in the data, so none is shown) */
 .tick { font-weight: 800; letter-spacing: -1px; }
 .msg-own .tick { color: rgba(255, 255, 255, .85); }
+/* Messaging upgrades (2026-12-02): read receipts, reactions, edit/delete */
+.tick.read { color: #bae6fd; }
+.msg-actions { margin-left: auto; display: inline-flex; gap: 2px; align-items: center; }
+.msg-act { background: transparent; border: none; color: inherit; font-size: 13px; line-height: 1; padding: 2px 4px; border-radius: 8px; opacity: .75; }
+.msg-act:hover { opacity: 1; background: rgba(255, 255, 255, .18); }
+.msg-own .msg-act { color: #fff; }
+.react-row { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
+.react-chip { background: rgba(255, 255, 255, .92); color: var(--ink); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+.msg-own .react-chip { background: rgba(255, 255, 255, .22); color: #fff; }
+.react-chip.mine { outline: 2px solid var(--accent); }
+.msg-menu, .react-picker { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.msg-menu button, .react-picker button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+.react-picker button { font-size: 18px; padding: 2px 8px; }
+.msg-edit-input { width: 100%; border-radius: 10px; padding: 8px 10px; margin-top: 4px; }
+.msg-edit-btns { display: flex; gap: 6px; margin-top: 6px; }
+.edited { font-weight: 400; opacity: .8; }
+.typing-text { color: var(--accent-deep); font-weight: 700; }
 
 /* Audio messages */
 .msg-list audio { max-width: 100%; margin-top: 6px; display: block; }

@@ -195,6 +195,16 @@
   var fb = null; // { auth, db, storage, fns... } once Firebase loads
   var activeChat = null; // { kind: 'direct'|'group', id, title, path, otherUid, membersCount }
   var unsubMessages = null, unsubChats = null, unsubGroups = null, unsubUsers = null, unsubPresence = null;
+  // Messaging upgrades (2026-12-02): read receipts, typing, reactions, edit/delete.
+  var chatMsgs = [];          // [{id, data}] of the open chat, in order
+  var chatSeenBy = {};        // uid -> Timestamp of the last message they read
+  var chatTyping = {};        // uid -> Timestamp of their last keystroke
+  var unsubChatDoc = null;    // listener on the open chat doc (seenBy/typing)
+  var presenceUser = null;    // other user's profile for the open direct chat
+  var lastTypingSent = 0;
+  var lastMarkAt = 0;
+  var typingTimer = null;
+  var renderedCount = 0;
   var presenceTimer = null;
   var presencePagehideBound = false;
   function onPresencePagehide() { markOfflineUid(currentUser && currentUser.uid); }
@@ -442,7 +452,7 @@
         signOutFn: authMod.signOut, onAuth: authMod.onAuthStateChanged, updateProfile: authMod.updateProfile,
         // firestore fns
         collection: fsMod.collection, doc: fsMod.doc, setDoc: fsMod.setDoc, getDoc: fsMod.getDoc,
-        addDoc: fsMod.addDoc, updateDoc: fsMod.updateDoc, query: fsMod.query, where: fsMod.where,
+        addDoc: fsMod.addDoc, updateDoc: fsMod.updateDoc, deleteDoc: fsMod.deleteDoc, query: fsMod.query, where: fsMod.where,
         orderBy: fsMod.orderBy, onSnapshot: fsMod.onSnapshot, serverTimestamp: fsMod.serverTimestamp
       };
       $("msgSetup").classList.add("hidden");
@@ -641,6 +651,168 @@
       function (snap) { groups = []; snap.forEach(function (d) { var g = d.data(); g.id = d.id; groups.push(g); }); render(chats, groups); });
   }
 
+  /* ---------- Messaging upgrades (2026-12-02) ----------
+     Read receipts (✓ sent / ✓✓ read), typing indicator, emoji reactions,
+     and edit/delete of own messages. Read receipts + typing live on the
+     chat doc (participants may update it — no rules change needed);
+     reactions/edit/delete touch message docs (rules updated in
+     firestore.rules). Notification bodies still never carry message text. */
+  function fmtTime(ts) {
+    if (!ts || !ts.toDate) return "";
+    var d = ts.toDate(), h = d.getHours(), m = d.getMinutes();
+    var ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+    return h + ":" + (m < 10 ? "0" : "") + m + " " + ap;
+  }
+  function isRead(m) {
+    if (!activeChat || activeChat.kind !== "direct" || !activeChat.otherUid) return false;
+    var seen = chatSeenBy[activeChat.otherUid];
+    if (!seen || !seen.toMillis || !m.createdAt || !m.createdAt.toMillis) return false;
+    return m.createdAt.toMillis() <= seen.toMillis();
+  }
+  function msgRef(id) {
+    return fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id, "messages", id);
+  }
+  function markRead() {
+    if (!activeChat || activeChat.kind !== "direct" || !currentUser) return;
+    var now = Date.now();
+    if (now - lastMarkAt < 5000) return;
+    lastMarkAt = now;
+    var patch = {}; patch["seenBy." + currentUser.uid] = fb.serverTimestamp();
+    fb.updateDoc(fb.doc(fb.db, "chats", activeChat.id), patch).catch(function () {});
+  }
+  function sendTyping() {
+    if (!activeChat || activeChat.kind !== "direct" || !currentUser) return;
+    var now = Date.now();
+    if (now - lastTypingSent < 2000) return;
+    lastTypingSent = now;
+    var patch = {}; patch["typing." + currentUser.uid] = fb.serverTimestamp();
+    fb.updateDoc(fb.doc(fb.db, "chats", activeChat.id), patch).catch(function () {});
+  }
+  function clearTyping() {
+    if (!activeChat || activeChat.kind !== "direct" || !currentUser) return;
+    var patch = {}; patch["typing." + currentUser.uid] = null;
+    fb.updateDoc(fb.doc(fb.db, "chats", activeChat.id), patch).catch(function () {});
+  }
+  function updateChatStatus() {
+    var st = $("chatStatus");
+    if (!activeChat) { st.textContent = ""; return; }
+    if (typingTimer) { clearTimeout(typingTimer); typingTimer = null; }
+    if (activeChat.kind === "direct" && activeChat.otherUid) {
+      var t = chatTyping[activeChat.otherUid];
+      if (t && t.toDate && (Date.now() - t.toDate().getTime() < 6000)) {
+        st.innerHTML = '<span class="typing-text">typing…</span>';
+        typingTimer = setTimeout(updateChatStatus, 6000);
+        return;
+      }
+      var u = presenceUser;
+      if (isOnline(u)) st.innerHTML = '<span class="online-dot"></span> <span class="online-text">Online</span>';
+      else st.textContent = statusText(u);
+    } else if (activeChat.kind === "group") {
+      var n = activeChat.membersCount || 0;
+      st.textContent = n ? ("Group · " + n + " member" + (n === 1 ? "" : "s")) : "Group";
+    } else {
+      st.textContent = "";
+    }
+  }
+  function renderMessages() {
+    // Never wipe an inline editor the user is typing in.
+    if (document.querySelector(".msg-edit-input")) return;
+    var el = $("chatMessages");
+    var nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    var grew = chatMsgs.length > renderedCount;
+    var html = "";
+    chatMsgs.forEach(function (item) {
+      var m = item.data, id = item.id;
+      var own = m.senderId === currentUser.uid;
+      var time = fmtTime(m.createdAt);
+      var body = "";
+      if (m.type === "image") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener"><img class="msg-img" src="' + esc(m.fileURL) + '" alt="' + esc(m.fileName || "image") + '"></a>';
+      else if (m.type === "voice") body = '<audio controls src="' + esc(m.fileURL) + '"></audio>';
+      else if (m.type === "file") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener">📎 ' + esc(m.fileName || "file") + '</a>';
+      else body = esc(m.text || "");
+      var read = isRead(m);
+      var tick = own ? '<span class="tick' + (read ? " read" : "") + '" title="' + (read ? "Read" : "Sent") + '">' + (read ? "✓✓" : "✓") + '</span>' : "";
+      var edited = m.edited ? ' <span class="edited">(edited)</span>' : "";
+      var reacts = m.reactions || {};
+      var groups = {};
+      Object.keys(reacts).forEach(function (uid) { var e = reacts[uid]; if (e) groups[e] = (groups[e] || 0) + 1; });
+      var chips = Object.keys(groups).map(function (e) {
+        return '<span class="react-chip' + (reacts[currentUser.uid] === e ? " mine" : "") + '">' + esc(e) + " " + groups[e] + "</span>";
+      }).join("");
+      var reactHtml = chips ? '<div class="react-row">' + chips + "</div>" : "";
+      var actions = '<span class="msg-actions"><button type="button" class="msg-act" data-act="react" data-id="' + id + '" aria-label="React">😊</button>' +
+        (own ? '<button type="button" class="msg-act" data-act="menu" data-id="' + id + '" aria-label="Message options">⋯</button>' : "") + "</span>";
+      var picker = '<div class="react-picker hidden" data-picker="' + id + '">' +
+        ["❤️", "😂", "😮", "😢", "👍", "🙏"].map(function (e) {
+          return '<button type="button" data-act="pick" data-id="' + id + '" data-emoji="' + e + '">' + e + "</button>";
+        }).join("") + "</div>";
+      var menu = own ? '<div class="msg-menu hidden" data-menu="' + id + '">' +
+        '<button type="button" data-act="edit" data-id="' + id + '">Edit</button>' +
+        '<button type="button" data-act="del" data-id="' + id + '">Delete</button></div>' : "";
+      html += '<li class="' + (own ? "msg-own" : "") + '" data-id="' + id + '">' +
+        '<div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(time) + "</span>" + edited + tick + actions + "</div>" +
+        '<p class="msg-text">' + body + "</p>" + reactHtml + picker + menu + "</li>";
+    });
+    el.innerHTML = html || '<li class="muted">No messages yet. Say hello!</li>';
+    renderedCount = chatMsgs.length;
+    if (nearBottom || grew) el.scrollTop = el.scrollHeight;
+  }
+  function handleMsgAction(btn) {
+    var act = btn.getAttribute("data-act");
+    var id = btn.getAttribute("data-id");
+    if (!activeChat || !currentUser || !id) return;
+    var item = null;
+    chatMsgs.forEach(function (m) { if (m.id === id) item = m; });
+    if (act === "react" || act === "menu") {
+      var sel = act === "react" ? '[data-picker="' + id + '"]' : '[data-menu="' + id + '"]';
+      var other = act === "react" ? '[data-menu="' + id + '"]' : '[data-picker="' + id + '"]';
+      var box = $("chatMessages").querySelector(sel);
+      var otherBox = $("chatMessages").querySelector(other);
+      if (otherBox) otherBox.classList.add("hidden");
+      if (box) box.classList.toggle("hidden");
+      return;
+    }
+    if (!item) return;
+    if (act === "pick") {
+      var emoji = btn.getAttribute("data-emoji");
+      var current = (item.data.reactions || {})[currentUser.uid];
+      var patch = {}; patch["reactions." + currentUser.uid] = (current === emoji) ? null : emoji;
+      fb.updateDoc(msgRef(id), patch).catch(function () {});
+    } else if (act === "edit") {
+      if (item.data.senderId !== currentUser.uid) return;
+      startEditMessage(id, item.data.text || "");
+    } else if (act === "del") {
+      if (item.data.senderId !== currentUser.uid) return;
+      if (!window.confirm("Delete this message?")) return;
+      var wasLast = chatMsgs.length && chatMsgs[chatMsgs.length - 1].id === id;
+      var prevText = (wasLast && chatMsgs.length > 1) ? (chatMsgs[chatMsgs.length - 2].data.text || "") : "";
+      fb.deleteDoc(msgRef(id)).then(function () {
+        if (!wasLast) return;
+        var parent = fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id);
+        return fb.updateDoc(parent, { lastMessage: prevText, lastMessageAt: fb.serverTimestamp() });
+      }).catch(function () {});
+    }
+  }
+  function startEditMessage(id, text) {
+    var li = $("chatMessages").querySelector('li[data-id="' + id + '"]');
+    if (!li) return;
+    var p = li.querySelector(".msg-text");
+    if (!p) return;
+    p.innerHTML = '<input class="msg-edit-input" type="text" value="' + esc(text) + '">' +
+      '<span class="msg-edit-btns"><button type="button" class="btn small" data-edit-save="' + id + '">Save</button>' +
+      '<button type="button" class="btn small secondary" data-edit-cancel="1">Cancel</button></span>';
+    var input = p.querySelector(".msg-edit-input");
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+    p.querySelector("[data-edit-save]").addEventListener("click", function () {
+      var v = input.value.trim();
+      if (!v) return;
+      fb.updateDoc(msgRef(id), { text: v, edited: true, editedAt: fb.serverTimestamp() })
+        .then(function () { renderMessages(); }).catch(function () {});
+    });
+    p.querySelector("[data-edit-cancel]").addEventListener("click", function () { renderMessages(); });
+  }
+
   function openChat(chat) {
     activeChat = chat;
     document.body.classList.add("chat-open"); // full-screen chat
@@ -651,17 +823,26 @@
     unreadCount = 0; updateBadge();
     if (unsubMessages) unsubMessages();
     if (unsubPresence) { unsubPresence(); unsubPresence = null; }
-    // Online status in the chat header.
+    // Online status + typing in the chat header; read receipts from the chat doc.
+    presenceUser = null;
     if (chat.kind === "direct" && chat.otherUid) {
-      var setStatus = function (u) {
-        var st = $("chatStatus");
-        if (isOnline(u)) st.innerHTML = '<span class="online-dot"></span> <span class="online-text">Online</span>';
-        else st.textContent = statusText(u);
-      };
-      setStatus(usersByUid[chat.otherUid]);
+      presenceUser = usersByUid[chat.otherUid] || null;
+      updateChatStatus();
       unsubPresence = fb.onSnapshot(fb.doc(fb.db, "users", chat.otherUid), function (d) {
-        if (d.exists()) { usersByUid[chat.otherUid] = d.data(); setStatus(d.data()); }
+        if (d.exists()) { usersByUid[chat.otherUid] = d.data(); presenceUser = d.data(); updateChatStatus(); }
       });
+      // Read receipts + typing live on the chat doc (participants may
+      // update it — no rules change needed for these two).
+      if (unsubChatDoc) { unsubChatDoc(); unsubChatDoc = null; }
+      unsubChatDoc = fb.onSnapshot(fb.doc(fb.db, "chats", chat.id), function (d) {
+        if (!d.exists() || !activeChat || activeChat.id !== chat.id) return;
+        var data = d.data();
+        chatSeenBy = data.seenBy || {};
+        chatTyping = data.typing || {};
+        updateChatStatus();
+        renderMessages();
+      });
+      markRead();
     } else if (chat.kind === "group") {
       var n = chat.membersCount || 0;
       $("chatStatus").textContent = n ? ("Group · " + n + " member" + (n === 1 ? "" : "s")) : "Group";
@@ -670,31 +851,25 @@
     }
     var q = fb.query(fb.collection(fb.db, chat.path.split("/")[0], chat.id, "messages"), fb.orderBy("createdAt", "asc"));
     unsubMessages = fb.onSnapshot(q, function (snap) {
-      var html = "";
-      snap.forEach(function (d) {
-        var m = d.data();
-        var own = m.senderId === currentUser.uid;
-        var time = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleTimeString() : "";
-        var body = "";
-        if (m.type === "image") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener"><img class="msg-img" src="' + esc(m.fileURL) + '" alt="' + esc(m.fileName || "image") + '"></a>';
-        else if (m.type === "voice") body = '<audio controls src="' + esc(m.fileURL) + '"></audio>';
-        else if (m.type === "file") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener">📎 ' + esc(m.fileName || "file") + '</a>';
-        else body = esc(m.text || "");
-        html += '<li class="' + (own ? "msg-own" : "") + '"><div class="msg-meta"><span>' + esc(m.senderName || "") + '</span><span>' + esc(time) + '</span>' + (own ? '<span class="tick" title="Sent">✓</span>' : '') + '</div><p class="msg-text">' + body + '</p></li>';
-      });
-      $("chatMessages").innerHTML = html || '<li class="muted">No messages yet. Say hello!</li>';
-      $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
+      chatMsgs = [];
+      snap.forEach(function (d) { chatMsgs.push({ id: d.id, data: d.data() }); });
+      renderMessages();
       // Notification for messages arriving in another chat is handled by
       // the chats listener via unread badge; in-chat arrival needs no badge.
+      markRead();
     });
   }
 
   function closeChat() {
+    clearTyping();
     document.body.classList.remove("chat-open");
     $("chatCard").classList.add("hidden");
     if (unsubMessages) { unsubMessages(); unsubMessages = null; }
     if (unsubPresence) { unsubPresence(); unsubPresence = null; }
+    if (unsubChatDoc) { unsubChatDoc(); unsubChatDoc = null; }
+    if (typingTimer) { clearTimeout(typingTimer); typingTimer = null; }
     activeChat = null;
+    chatMsgs = []; chatSeenBy = {}; chatTyping = {}; presenceUser = null; renderedCount = 0;
     $("composer").classList.add("hidden");
     $("chatHint").classList.remove("hidden");
     $("chatTitle").textContent = "Select a chat";
@@ -711,6 +886,7 @@
       createdAt: fb.serverTimestamp()
     };
     fb.addDoc(fb.collection(fb.db, activeChat.path.split("/")[0], activeChat.id, "messages"), data).then(function () {
+      clearTyping();
       var parent = fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id);
       return fb.updateDoc(parent, { lastMessage: text || ("[" + data.type + "]"), lastMessageAt: fb.serverTimestamp() });
     }).catch(function () {});
@@ -827,6 +1003,16 @@
     });
     $("chatInput").addEventListener("keydown", function (e) {
       if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; $("emojiPanel").classList.add("hidden"); } }
+    });
+    $("chatInput").addEventListener("input", sendTyping);
+    // Message actions (react / edit / delete) — one delegated listener,
+    // so it survives re-renders of the message list.
+    $("chatMessages").addEventListener("click", function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest("[data-act]") : null;
+      if (btn) { handleMsgAction(btn); return; }
+      Array.prototype.forEach.call($("chatMessages").querySelectorAll(".react-picker, .msg-menu"), function (box) {
+        box.classList.add("hidden");
+      });
     });
     // Emoji picker (presentation only — message sending logic untouched).
     // Phone-keyboard emoji still works: the input is a plain text field.
