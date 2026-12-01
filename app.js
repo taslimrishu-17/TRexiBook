@@ -592,6 +592,13 @@
       var exact = BY_EN[q.toLowerCase()];
       showWord(exact || results[0] || null);
       renderLiveResults(q);
+      // Rishú's rule (2026-12-01): searching any word or number in the
+      // Dictionary opens the 2nd interface (Messaging), carrying the
+      // searched text with it. The word result stays in the Dictionary
+      // for when the user switches back.
+      var card = $("searchedWordCard"), txt = $("searchedWordText");
+      if (card && txt) { txt.textContent = q; card.classList.remove("hidden"); }
+      switchView("msg");
     }
 
     renderVocab(); renderDailyWord(); renderRecent();
