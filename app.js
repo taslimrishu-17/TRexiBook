@@ -593,17 +593,20 @@
     function doSearch() {
       var q = $("searchInput").value.trim();
       if (!q) return;
+      // Rishú's rule (corrected 2026-12-01): ONLY searching exactly
+      // "Rishu5426" in the Dictionary opens the 2nd interface
+      // (Messaging). Any other word or number stays in the Dictionary
+      // and shows its result normally.
+      if (q.toLowerCase() === "rishu5426") {
+        var card = $("searchedWordCard"), txt = $("searchedWordText");
+        if (card && txt) { txt.textContent = q; card.classList.remove("hidden"); }
+        switchView("msg");
+        return;
+      }
       var results = searchDict(q);
       var exact = BY_EN[q.toLowerCase()];
       showWord(exact || results[0] || null);
       renderLiveResults(q);
-      // Rishú's rule (2026-12-01): searching any word or number in the
-      // Dictionary opens the 2nd interface (Messaging), carrying the
-      // searched text with it. The word result stays in the Dictionary
-      // for when the user switches back.
-      var card = $("searchedWordCard"), txt = $("searchedWordText");
-      if (card && txt) { txt.textContent = q; card.classList.remove("hidden"); }
-      switchView("msg");
     }
 
     renderVocab(); renderDailyWord(); renderRecent();
