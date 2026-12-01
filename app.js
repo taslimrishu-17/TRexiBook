@@ -565,6 +565,10 @@
 
   /* ---------- Init ---------- */
   function init() {
+    // Rishú's rule (2026-12-01): the app ALWAYS starts on the Dictionary,
+    // like before — even after opening Messaging via Rishu5426 and
+    // exiting the app, reopening shows the Dictionary again.
+    switchView("dict");
     if (!firebaseConfigured()) $("setupBanner").classList.remove("hidden");
 
     $("navDictBtn").addEventListener("click", function () { switchView("dict"); });
