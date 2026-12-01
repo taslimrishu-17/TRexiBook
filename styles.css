@@ -51,7 +51,13 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 @keyframes popIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes slideFromRight { from { opacity: 0; transform: translateX(48px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes slideFromLeft { from { opacity: 0; transform: translateX(-48px); } to { opacity: 1; transform: translateX(0); } }
 .view { animation: viewIn .35s var(--ease) both; }
+/* Rishú's rule (2026-12-01): searching "Rishu5426" SLIDES into Messaging
+   from the right; going back to Dictionary slides in from the left. */
+.view.slide-right { animation: slideFromRight .35s var(--ease) both; }
+.view.slide-left { animation: slideFromLeft .35s var(--ease) both; }
 .card { animation: popIn .3s var(--ease) both; }
 .msg-list li { animation: msgIn .28s var(--ease) both; }
 .suggest-list li, .word-list li, .recent-list li { animation: fadeIn .25s ease both; }

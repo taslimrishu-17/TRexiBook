@@ -362,8 +362,14 @@
 
   function switchView(name) {
     var dict = name === "dict";
-    $("dictView").classList.toggle("hidden", !dict);
-    $("msgView").classList.toggle("hidden", dict);
+    var show = dict ? $("dictView") : $("msgView");
+    var hide = dict ? $("msgView") : $("dictView");
+    hide.classList.add("hidden");
+    show.classList.remove("hidden");
+    // Slide: Messaging slides in from the right, Dictionary from the left.
+    show.classList.remove("slide-right", "slide-left");
+    void show.offsetWidth; // restart the slide animation
+    show.classList.add(dict ? "slide-left" : "slide-right");
     $("navDictBtn").classList.toggle("active", dict);
     $("navMsgBtn").classList.toggle("active", !dict);
     if (!dict) { unreadCount = 0; updateBadge(); }
