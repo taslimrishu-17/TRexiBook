@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook — Dictionary &amp; Messaging</title>
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 <header class="app-header">
@@ -160,19 +160,20 @@
           </div>
         </div>
 
-        <div class="card">
-          <h3 id="chatTitle">Select a chat</h3>
+        <div class="card" id="chatCard">
+          <div class="chat-head">
+            <button id="chatBackBtn" class="back-btn" type="button" aria-label="Back to chats">←</button>
+            <div class="chat-head-text">
+              <h3 id="chatTitle">Select a chat</h3>
+              <p id="chatStatus" class="chat-status"></p>
+            </div>
+          </div>
           <p id="chatHint" class="muted">Pick a person or a group on the left to start messaging.</p>
           <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
           <div id="composer" class="composer hidden">
             <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
             <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
             <button id="sendMsgBtn" class="btn" type="button">Send</button>
-            <button id="attachBtn" class="btn secondary" type="button">📎 File / Image</button>
-            <input id="fileInput" type="file" class="hidden" accept="image/*,.pdf,.doc,.docx,.txt">
-            <button id="recordBtn" class="btn secondary" type="button">🎙️ Voice</button>
-            <button id="stopRecordBtn" class="btn danger hidden" type="button">Stop</button>
-            <span id="recordStatus" class="recording hidden">Recording…</span>
           </div>
           <div id="emojiPanel" class="emoji-panel hidden" aria-label="Emoji picker"></div>
         </div>
@@ -191,7 +192,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=4"></script>
-<script src="app.js?v=4" defer></script>
+<script src="firebase-config.js?v=5"></script>
+<script src="app.js?v=5" defer></script>
 </body>
 </html>

@@ -193,12 +193,14 @@
   var direction = "en-bn"; // or "bn-en"
   var currentUser = null;
   var fb = null; // { auth, db, storage, fns... } once Firebase loads
-  var activeChat = null; // { kind: 'direct'|'group', id, title, path }
-  var unsubMessages = null, unsubChats = null, unsubGroups = null, unsubUsers = null;
+  var activeChat = null; // { kind: 'direct'|'group', id, title, path, otherUid, membersCount }
+  var unsubMessages = null, unsubChats = null, unsubGroups = null, unsubUsers = null, unsubPresence = null;
+  var presenceTimer = null;
+  var presencePagehideBound = false;
+  function onPresencePagehide() { markOfflineUid(currentUser && currentUser.uid); }
   var unreadCount = 0;
   var usersByUid = {};   // uid -> { displayName, email } (filled by loadUsers)
   var lastSeenMsg = {};  // "direct:<id>" / "group:<id>" -> lastMessage (for unread badge)
-  var mediaRecorder = null, recordedChunks = [];
 
   /* ---------- Dictionary ---------- */
   function searchDict(q) {
@@ -362,6 +364,7 @@
 
   function switchView(name) {
     var dict = name === "dict";
+    document.body.classList.remove("chat-open"); // leaving Messaging exits full-screen chat
     var show = dict ? $("dictView") : $("msgView");
     var hide = dict ? $("msgView") : $("dictView");
     hide.classList.add("hidden");
@@ -399,22 +402,19 @@
     Promise.all([
       import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
       import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
-      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
-      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js")
+      import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js")
     ]).then(function (mods) {
-      var appMod = mods[0], authMod = mods[1], fsMod = mods[2], stMod = mods[3];
+      var appMod = mods[0], authMod = mods[1], fsMod = mods[2];
       var app = appMod.initializeApp(window.TREXIBOOK_FIREBASE_CONFIG);
       fb = {
-        auth: authMod.getAuth(app), db: fsMod.getFirestore(app), storage: stMod.getStorage(app),
+        auth: authMod.getAuth(app), db: fsMod.getFirestore(app),
         // auth fns
         signIn: authMod.signInWithEmailAndPassword, createUser: authMod.createUserWithEmailAndPassword,
         signOutFn: authMod.signOut, onAuth: authMod.onAuthStateChanged, updateProfile: authMod.updateProfile,
         // firestore fns
         collection: fsMod.collection, doc: fsMod.doc, setDoc: fsMod.setDoc, getDoc: fsMod.getDoc,
         addDoc: fsMod.addDoc, updateDoc: fsMod.updateDoc, query: fsMod.query, where: fsMod.where,
-        orderBy: fsMod.orderBy, onSnapshot: fsMod.onSnapshot, serverTimestamp: fsMod.serverTimestamp,
-        // storage fns
-        ref: stMod.ref, uploadBytes: stMod.uploadBytes, getDownloadURL: stMod.getDownloadURL
+        orderBy: fsMod.orderBy, onSnapshot: fsMod.onSnapshot, serverTimestamp: fsMod.serverTimestamp
       };
       $("msgSetup").classList.add("hidden");
       fb.onAuth(fb.auth, onAuthChanged);
@@ -427,9 +427,53 @@
 
   function setAuthError(msg) { $("authError").textContent = msg || ""; }
 
+  /* ---------- Online status (Firestore presence, no new services) ----------
+     A user is "online" when their profile says online:true AND lastSeen is
+     less than 90 seconds old — the staleness check covers abrupt closes
+     where the pagehide write never runs. Rules already allow a user to
+     update only their own users/{uid} doc, and any signed-in user to read
+     profiles. */
+  function isOnline(u) {
+    if (!u || u.online !== true || !u.lastSeen || !u.lastSeen.toDate) return false;
+    try { return (Date.now() - u.lastSeen.toDate().getTime()) < 90000; } catch (e) { return false; }
+  }
+  function statusText(u) {
+    if (isOnline(u)) return "Online";
+    if (u && u.lastSeen && u.lastSeen.toDate) {
+      var d = u.lastSeen.toDate();
+      return "last seen " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    }
+    return "";
+  }
+  function presenceDot(u) {
+    return isOnline(u) ? '<span class="online-dot" aria-label="Online"></span>' : "";
+  }
+  function markOnline() {
+    if (!fb || !currentUser) return;
+    fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { online: true, lastSeen: fb.serverTimestamp() }, { merge: true }).catch(function () {});
+  }
+  function markOfflineUid(uid) {
+    if (!fb || !uid) return;
+    fb.setDoc(fb.doc(fb.db, "users", uid), { online: false }, { merge: true }).catch(function () {});
+  }
+  function startPresence() {
+    markOnline();
+    if (presenceTimer) clearInterval(presenceTimer);
+    presenceTimer = setInterval(function () {
+      if (currentUser && !document.hidden) markOnline();
+    }, 30000);
+    if (!presencePagehideBound) { window.addEventListener("pagehide", onPresencePagehide); presencePagehideBound = true; }
+  }
+  function stopPresence() {
+    if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
+  }
+
   function onAuthChanged(user) {
+    var prevUid = currentUser && currentUser.uid;
     currentUser = user;
     if (!user) {
+      stopPresence();
+      markOfflineUid(prevUid);
       $("authCard").classList.remove("hidden");
       $("msgMain").classList.add("hidden");
       $("headerUserName").textContent = "";
@@ -445,6 +489,7 @@
     $("profileAvatar").textContent = initialOf(name);
     $("profileName").textContent = name;
     $("profileEmail").textContent = user.email;
+    startPresence();
     loadUsers(); loadChatsAndGroups();
   }
 
@@ -484,9 +529,9 @@
       $("userListEmpty").classList.toggle("hidden", users.length > 0);
       $("userList").innerHTML = users.map(function (u) {
         return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
-          '<span class="list-avatar">' + esc(initialOf(u.displayName || u.email)) + '</span>' +
+          '<span class="avatar-wrap"><span class="list-avatar">' + esc(initialOf(u.displayName || u.email)) + '</span>' + presenceDot(u) + '</span>' +
           '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + '</span>' +
-          '<span class="chat-preview">' + esc(u.email) + '</span></span></button></li>';
+          '<span class="chat-preview">' + esc(statusText(u) || u.email) + '</span></span></button></li>';
       }).join("");
       $("groupMemberList").innerHTML = users.map(function (u) {
         return '<label class="small"><input type="checkbox" value="' + esc(u.uid) + '"> ' + esc(u.displayName || u.email) + '</label>';
@@ -505,7 +550,7 @@
       type: "direct", participants: [currentUser.uid, otherUid],
       createdAt: fb.serverTimestamp(), lastMessage: "", lastMessageAt: fb.serverTimestamp()
     }, { merge: true }).then(function () {
-      openChat({ kind: "direct", id: id, title: otherName, path: "chats/" + id + "/messages" });
+      openChat({ kind: "direct", id: id, title: otherName, otherUid: otherUid, path: "chats/" + id + "/messages" });
     });
   }
 
@@ -522,7 +567,7 @@
         if (lastSeenMsg[key] !== undefined && lastSeenMsg[key] !== last &&
             (!activeChat || activeChat.id !== id)) {
           unreadCount++;
-          notifyIfHidden("TRexiBook — " + title, last || "New message");
+          notifyIfHidden("TRexiBook — New message", randomWordMeaning());
         }
         lastSeenMsg[key] = last;
       }
@@ -530,14 +575,14 @@
         var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
         var other = (usersByUid[otherUid] && usersByUid[otherUid].displayName) || otherUid;
         noteChange("direct", c.id, other, c.lastMessage || "");
-        html += '<li><button type="button" class="chat-item" data-kind="direct" data-id="' + esc(c.id) + '" data-title="' + esc(other) + '">' +
-          '<span class="list-avatar">' + esc(initialOf(other)) + '</span>' +
+        html += '<li><button type="button" class="chat-item" data-kind="direct" data-id="' + esc(c.id) + '" data-uid="' + esc(otherUid) + '" data-title="' + esc(other) + '">' +
+          '<span class="avatar-wrap"><span class="list-avatar">' + esc(initialOf(other)) + '</span>' + presenceDot(usersByUid[otherUid]) + '</span>' +
           '<span class="chat-text"><span class="chat-name">' + esc(other) + '</span>' +
           '<span class="chat-preview">' + esc(c.lastMessage || "Personal chat") + '</span></span></button></li>';
       });
       groups.forEach(function (g) {
         noteChange("group", g.id, g.name, g.lastMessage || "");
-        html += '<li><button type="button" class="chat-item" data-kind="group" data-id="' + esc(g.id) + '" data-title="' + esc(g.name) + '">' +
+        html += '<li><button type="button" class="chat-item" data-kind="group" data-id="' + esc(g.id) + '" data-members="' + ((g.members || []).length) + '" data-title="' + esc(g.name) + '">' +
           '<span class="list-avatar group">' + esc(initialOf(g.name)) + '</span>' +
           '<span class="chat-text"><span class="chat-name">' + esc(g.name) + '</span>' +
           '<span class="chat-preview">' + esc(g.lastMessage || "Group chat") + '</span></span></button></li>';
@@ -548,6 +593,8 @@
         b.addEventListener("click", function () {
           var kind = b.getAttribute("data-kind");
           openChat({ kind: kind, id: b.getAttribute("data-id"), title: b.getAttribute("data-title"),
+            otherUid: b.getAttribute("data-uid") || null,
+            membersCount: parseInt(b.getAttribute("data-members") || "0", 10) || 0,
             path: (kind === "group" ? "groups/" : "chats/") + b.getAttribute("data-id") + "/messages" });
         });
       });
@@ -563,11 +610,30 @@
 
   function openChat(chat) {
     activeChat = chat;
+    document.body.classList.add("chat-open"); // full-screen chat
     $("chatTitle").textContent = chat.title;
     $("chatHint").classList.add("hidden");
     $("composer").classList.remove("hidden");
     unreadCount = 0; updateBadge();
     if (unsubMessages) unsubMessages();
+    if (unsubPresence) { unsubPresence(); unsubPresence = null; }
+    // Online status in the chat header.
+    if (chat.kind === "direct" && chat.otherUid) {
+      var setStatus = function (u) {
+        var st = $("chatStatus");
+        if (isOnline(u)) st.innerHTML = '<span class="online-dot"></span> <span class="online-text">Online</span>';
+        else st.textContent = statusText(u);
+      };
+      setStatus(usersByUid[chat.otherUid]);
+      unsubPresence = fb.onSnapshot(fb.doc(fb.db, "users", chat.otherUid), function (d) {
+        if (d.exists()) { usersByUid[chat.otherUid] = d.data(); setStatus(d.data()); }
+      });
+    } else if (chat.kind === "group") {
+      var n = chat.membersCount || 0;
+      $("chatStatus").textContent = n ? ("Group · " + n + " member" + (n === 1 ? "" : "s")) : "Group";
+    } else {
+      $("chatStatus").textContent = "";
+    }
     var q = fb.query(fb.collection(fb.db, chat.path.split("/")[0], chat.id, "messages"), fb.orderBy("createdAt", "asc"));
     unsubMessages = fb.onSnapshot(q, function (snap) {
       var html = "";
@@ -589,6 +655,18 @@
     });
   }
 
+  function closeChat() {
+    document.body.classList.remove("chat-open");
+    if (unsubMessages) { unsubMessages(); unsubMessages = null; }
+    if (unsubPresence) { unsubPresence(); unsubPresence = null; }
+    activeChat = null;
+    $("composer").classList.add("hidden");
+    $("chatHint").classList.remove("hidden");
+    $("chatTitle").textContent = "Select a chat";
+    $("chatMessages").innerHTML = "";
+    $("chatStatus").textContent = "";
+  }
+
   function sendMessage(text, extra) {
     if (!activeChat || !currentUser) return;
     var data = {
@@ -603,14 +681,11 @@
     }).catch(function () {});
   }
 
-  function uploadFile(file, type) {
-    if (!activeChat || !file) return;
-    var path = "chat-files/" + currentUser.uid + "/" + activeChat.id + "/" + Date.now() + "_" + file.name;
-    fb.uploadBytes(fb.ref(fb.storage, path), file).then(function () {
-      return fb.getDownloadURL(fb.ref(fb.storage, path));
-    }).then(function (url) {
-      sendMessage("", { type: type, fileURL: url, fileName: file.name });
-    }).catch(function (e) { alert("Upload failed: " + (e.message || e)); });
+  // Notification body is NEVER the message text or the sender name —
+  // it shows a random dictionary word + its Bangla meaning instead.
+  function randomWordMeaning() {
+    var w = DICT[Math.floor(Math.random() * DICT.length)];
+    return "📖 " + w.en + " — " + w.bn;
   }
 
   function notifyIfHidden(title, body) {
@@ -629,6 +704,7 @@
 
     $("navDictBtn").addEventListener("click", function () { switchView("dict"); });
     $("navMsgBtn").addEventListener("click", function () { switchView("msg"); });
+    $("chatBackBtn").addEventListener("click", closeChat);
     $("tabSearchBtn").addEventListener("click", function () { switchDictTab("search"); });
     $("tabVocabBtn").addEventListener("click", function () { switchDictTab("vocab"); });
     $("tabRecentBtn").addEventListener("click", function () { switchDictTab("recent"); });
@@ -737,35 +813,6 @@
     });
     $("emojiBtn").addEventListener("click", function () {
       $("emojiPanel").classList.toggle("hidden");
-    });
-    $("attachBtn").addEventListener("click", function () { $("fileInput").click(); });
-    $("fileInput").addEventListener("change", function () {
-      var f = $("fileInput").files[0];
-      if (f) uploadFile(f, f.type.indexOf("image/") === 0 ? "image" : "file");
-      $("fileInput").value = "";
-    });
-    $("recordBtn").addEventListener("click", function () {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { alert("Voice recording is not supported in this browser."); return; }
-      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-        recordedChunks = [];
-        mediaRecorder = new MediaRecorder(stream);
-        mediaRecorder.ondataavailable = function (e) { if (e.data.size) recordedChunks.push(e.data); };
-        mediaRecorder.onstop = function () {
-          stream.getTracks().forEach(function (t) { t.stop(); });
-          var blob = new Blob(recordedChunks, { type: "audio/webm" });
-          uploadFile(new File([blob], "voice-" + Date.now() + ".webm", { type: "audio/webm" }), "voice");
-        };
-        mediaRecorder.start();
-        $("recordBtn").classList.add("hidden");
-        $("stopRecordBtn").classList.remove("hidden");
-        $("recordStatus").classList.remove("hidden");
-      }).catch(function () { alert("Microphone permission was denied."); });
-    });
-    $("stopRecordBtn").addEventListener("click", function () {
-      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
-      $("recordBtn").classList.remove("hidden");
-      $("stopRecordBtn").classList.add("hidden");
-      $("recordStatus").classList.add("hidden");
     });
 
     initMessaging();

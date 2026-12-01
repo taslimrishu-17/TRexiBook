@@ -294,6 +294,47 @@ input[type="search"] { border-radius: 999px; padding-left: 16px; }
 .composer #sendMsgBtn { border-radius: 999px; }
 .recording { color: var(--danger); font-weight: 700; animation: pulseDot 1.1s ease-in-out infinite; }
 
+/* ---------- Full-screen chat (WhatsApp-style) ---------- */
+/* Chat header: back button + name + online status */
+.chat-head { display: flex; align-items: center; gap: 10px; }
+.chat-head-text { flex: 1; min-width: 0; }
+.chat-head-text h3 { margin: 0; }
+.chat-status { margin: 1px 0 0; font-size: 12px; color: var(--ink2); font-weight: 600; min-height: 15px; }
+.online-text { color: #16a34a; }
+/* Back button (shown in the chat header) */
+.back-btn { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface2); color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; }
+/* Online status: green dot on avatars */
+.avatar-wrap { position: relative; flex: none; display: inline-flex; }
+.online-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #22c55e; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(34, 197, 94, .4); vertical-align: -1px; }
+.avatar-wrap .online-dot { position: absolute; right: 0; bottom: 2px; }
+/* When a chat is open, it takes the WHOLE screen: app header, Messaging
+   headings, profile, people/group lists and bottom nav all hide, and the
+   chat view becomes a fixed full-screen overlay. */
+body.chat-open { overflow: hidden; }
+body.chat-open .app-header,
+body.chat-open #msgView > h2,
+body.chat-open #msgView > .lede,
+body.chat-open #searchedWordCard,
+body.chat-open #msgMain .profile-box,
+body.chat-open #msgMain .chat-layout > div:first-child,
+body.chat-open .bottom-nav { display: none !important; }
+body.chat-open #msgView {
+  position: fixed; inset: 0; z-index: 30;
+  background: var(--bg);
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+body.chat-open #msgMain,
+body.chat-open #msgMain .chat-layout { height: 100%; }
+body.chat-open #chatCard {
+  height: 100%;
+  display: flex; flex-direction: column;
+  margin: 0; padding: 0; border: none; border-radius: 0; box-shadow: none;
+  background: transparent;
+}
+body.chat-open #chatMessages { flex: 1; max-height: none; overflow-y: auto; }
+body.chat-open .composer { margin-top: auto; }
+
 /* Group member checkboxes */
 #groupMemberList label {
   display: inline-flex; align-items: center; gap: 6px;
