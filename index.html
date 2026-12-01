@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook — Dictionary &amp; Messaging</title>
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 <header class="app-header">
@@ -88,8 +88,11 @@
 
   <!-- ============ INTERFACE 2: MESSAGING ============ -->
   <section id="msgView" class="view hidden" aria-label="Messaging">
-    <h2>Messaging</h2>
-    <p class="lede">Personal Chat · One-to-One · Group Chat · Voice · Files</p>
+    <div class="msg-head">
+      <button id="msgBackBtn" class="back-btn" type="button" aria-label="Back to Dictionary">←</button>
+      <h2>Messaging</h2>
+    </div>
+    <p class="lede">Personal Chat · One-to-One · Group Chat</p>
 
     <!-- Searched word from the Dictionary (Rishú's rule: only searching "Rishu5426" opens Messaging) -->
     <div id="searchedWordCard" class="card hidden">
@@ -192,7 +195,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=6"></script>
-<script src="app.js?v=6" defer></script>
+<script src="firebase-config.js?v=7"></script>
+<script src="app.js?v=7" defer></script>
 </body>
 </html>

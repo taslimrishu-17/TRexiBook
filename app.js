@@ -365,6 +365,7 @@
   function switchView(name) {
     var dict = name === "dict";
     document.body.classList.remove("chat-open"); // leaving Messaging exits full-screen chat
+    document.body.classList.toggle("msg-view", !dict); // Messaging is full-screen: no header, no bottom nav
     var show = dict ? $("dictView") : $("msgView");
     var hide = dict ? $("msgView") : $("dictView");
     hide.classList.add("hidden");
@@ -705,6 +706,7 @@
     $("navDictBtn").addEventListener("click", function () { switchView("dict"); });
     $("navMsgBtn").addEventListener("click", function () { switchView("msg"); });
     $("chatBackBtn").addEventListener("click", closeChat);
+    $("msgBackBtn").addEventListener("click", function () { switchView("dict"); });
     $("tabSearchBtn").addEventListener("click", function () { switchDictTab("search"); });
     $("tabVocabBtn").addEventListener("click", function () { switchDictTab("vocab"); });
     $("tabRecentBtn").addEventListener("click", function () { switchDictTab("recent"); });

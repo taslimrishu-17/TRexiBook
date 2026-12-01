@@ -312,7 +312,7 @@ input[type="search"] { border-radius: 999px; padding-left: 16px; }
    chat view becomes a fixed full-screen overlay. */
 body.chat-open { overflow: hidden; }
 body.chat-open .app-header,
-body.chat-open #msgView > h2,
+body.chat-open #msgView > .msg-head,
 body.chat-open #msgView > .lede,
 body.chat-open #searchedWordCard,
 body.chat-open #msgMain .profile-box,
@@ -326,6 +326,15 @@ body.chat-open #msgView {
 }
 body.chat-open #msgMain,
 body.chat-open #msgMain .chat-layout { height: 100%; }
+/* Full-screen Messaging view: no app header, no bottom nav at all — the
+   Dictionary button is gone from the bottom; the back arrow in the
+   Messaging header is the way back to the Dictionary. */
+.msg-head { display: flex; align-items: center; gap: 10px; }
+.msg-head h2 { margin: 0; }
+body.msg-view .app-header,
+body.msg-view .bottom-nav { display: none !important; }
+body.msg-view #msgView { min-height: 100dvh; }
+
 body.chat-open #chatCard {
   height: 100%;
   min-height: 0;
