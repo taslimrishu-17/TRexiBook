@@ -165,6 +165,7 @@
           <p id="chatHint" class="muted">Pick a person or a group on the left to start messaging.</p>
           <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
           <div id="composer" class="composer hidden">
+            <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
             <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
             <button id="sendMsgBtn" class="btn" type="button">Send</button>
             <button id="attachBtn" class="btn secondary" type="button">📎 File / Image</button>
@@ -173,6 +174,7 @@
             <button id="stopRecordBtn" class="btn danger hidden" type="button">Stop</button>
             <span id="recordStatus" class="recording hidden">Recording…</span>
           </div>
+          <div id="emojiPanel" class="emoji-panel hidden" aria-label="Emoji picker"></div>
         </div>
       </div>
     </div>

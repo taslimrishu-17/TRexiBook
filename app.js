@@ -428,8 +428,9 @@
       $("userListEmpty").classList.toggle("hidden", users.length > 0);
       $("userList").innerHTML = users.map(function (u) {
         return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
-          '<span class="chat-name">' + esc(u.displayName || u.email) + '</span><br>' +
-          '<span class="chat-preview">' + esc(u.email) + '</span></button></li>';
+          '<span class="list-avatar">' + esc(initialOf(u.displayName || u.email)) + '</span>' +
+          '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + '</span>' +
+          '<span class="chat-preview">' + esc(u.email) + '</span></span></button></li>';
       }).join("");
       $("groupMemberList").innerHTML = users.map(function (u) {
         return '<label class="small"><input type="checkbox" value="' + esc(u.uid) + '"> ' + esc(u.displayName || u.email) + '</label>';
@@ -474,12 +475,16 @@
         var other = (usersByUid[otherUid] && usersByUid[otherUid].displayName) || otherUid;
         noteChange("direct", c.id, other, c.lastMessage || "");
         html += '<li><button type="button" class="chat-item" data-kind="direct" data-id="' + esc(c.id) + '" data-title="' + esc(other) + '">' +
-          '<span class="chat-name">💬 ' + esc(other) + '</span><br><span class="chat-preview">' + esc(c.lastMessage || "Personal chat") + '</span></button></li>';
+          '<span class="list-avatar">' + esc(initialOf(other)) + '</span>' +
+          '<span class="chat-text"><span class="chat-name">' + esc(other) + '</span>' +
+          '<span class="chat-preview">' + esc(c.lastMessage || "Personal chat") + '</span></span></button></li>';
       });
       groups.forEach(function (g) {
         noteChange("group", g.id, g.name, g.lastMessage || "");
         html += '<li><button type="button" class="chat-item" data-kind="group" data-id="' + esc(g.id) + '" data-title="' + esc(g.name) + '">' +
-          '<span class="chat-name">👥 ' + esc(g.name) + '</span><br><span class="chat-preview">' + esc(g.lastMessage || "Group chat") + '</span></button></li>';
+          '<span class="list-avatar group">' + esc(initialOf(g.name)) + '</span>' +
+          '<span class="chat-text"><span class="chat-name">' + esc(g.name) + '</span>' +
+          '<span class="chat-preview">' + esc(g.lastMessage || "Group chat") + '</span></span></button></li>';
       });
       updateBadge();
       $("chatList").innerHTML = html || '<li class="muted">No chats yet.</li>';
@@ -519,7 +524,7 @@
         else if (m.type === "voice") body = '<audio controls src="' + esc(m.fileURL) + '"></audio>';
         else if (m.type === "file") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener">📎 ' + esc(m.fileName || "file") + '</a>';
         else body = esc(m.text || "");
-        html += '<li class="' + (own ? "msg-own" : "") + '"><div class="msg-meta"><span>' + esc(m.senderName || "") + '</span><span>' + esc(time) + '</span></div><p class="msg-text">' + body + '</p></li>';
+        html += '<li class="' + (own ? "msg-own" : "") + '"><div class="msg-meta"><span>' + esc(m.senderName || "") + '</span><span>' + esc(time) + '</span>' + (own ? '<span class="tick" title="Sent">✓</span>' : '') + '</div><p class="msg-text">' + body + '</p></li>';
       });
       $("chatMessages").innerHTML = html || '<li class="muted">No messages yet. Say hello!</li>';
       $("chatMessages").scrollTop = $("chatMessages").scrollHeight;
@@ -642,9 +647,30 @@
       var t = $("chatInput").value.trim();
       if (!t) return;
       sendMessage(t); $("chatInput").value = "";
+      $("emojiPanel").classList.add("hidden");
     });
     $("chatInput").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; } }
+      if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; $("emojiPanel").classList.add("hidden"); } }
+    });
+    // Emoji picker (presentation only — message sending logic untouched).
+    // Phone-keyboard emoji still works: the input is a plain text field.
+    var EMOJIS = "😀 😁 😂 🤣 😊 😍 😘 😎 🥳 🙂 😉 😅 😇 🤔 😴 🤗 😢 😭 😡 👍 👎 🙏 👏 💪 ❤️ 💔 🔥 🎉 ✨ ⭐ 💯 🌹 ☕ 📚 ✏️ 🎓 🤝 👋 ✅ ❌".split(" ");
+    $("emojiPanel").innerHTML = EMOJIS.map(function (e) {
+      return '<button type="button" class="emoji">' + e + '</button>';
+    }).join("");
+    Array.prototype.forEach.call($("emojiPanel").querySelectorAll(".emoji"), function (b) {
+      b.addEventListener("click", function () {
+        var input = $("chatInput"), e = b.textContent;
+        var start = input.selectionStart == null ? input.value.length : input.selectionStart;
+        var end = input.selectionEnd == null ? input.value.length : input.selectionEnd;
+        input.value = input.value.slice(0, start) + e + input.value.slice(end);
+        var pos = start + e.length;
+        input.focus();
+        try { input.setSelectionRange(pos, pos); } catch (err) {}
+      });
+    });
+    $("emojiBtn").addEventListener("click", function () {
+      $("emojiPanel").classList.toggle("hidden");
     });
     $("attachBtn").addEventListener("click", function () { $("fileInput").click(); });
     $("fileInput").addEventListener("change", function () {
