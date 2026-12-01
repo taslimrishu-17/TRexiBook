@@ -342,6 +342,8 @@ body.chat-open #msgMain .chat-layout { height: 100%; }
 body.msg-view .app-header,
 body.msg-view .bottom-nav { display: none !important; }
 body.msg-view #msgView { min-height: 100dvh; }
+/* Dictionary shows only the Dictionary: never the account name in its header. */
+body.dict-view .header-user { display: none !important; }
 
 body.chat-open #chatCard {
   height: 100%;

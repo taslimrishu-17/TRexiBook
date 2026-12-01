@@ -366,6 +366,7 @@
     var dict = name === "dict";
     document.body.classList.remove("chat-open"); // leaving Messaging exits full-screen chat
     document.body.classList.toggle("msg-view", !dict); // Messaging is full-screen: no header, no bottom nav
+    document.body.classList.toggle("dict-view", dict); // Dictionary shows no account name
     if (!dict && !activeChat) $("chatCard").classList.add("hidden"); // no empty "Select a chat" card
     var show = dict ? $("dictView") : $("msgView");
     var hide = dict ? $("msgView") : $("dictView");
@@ -470,6 +471,18 @@
     if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; }
   }
 
+  /* FCM token bridge: the Android shell injects window.__trexibookFcmToken
+     (and fires a 'trexibook-fcm-token' event) when Firebase Messaging gives
+     it a token. Save it on the user's own profile doc so the Cloud Function
+     can push to this device. Firestore rules allow a user to update only
+     their own doc. */
+  function saveFcmToken() {
+    var t = window.__trexibookFcmToken;
+    if (!t || !currentUser || !fb) return;
+    fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { fcmToken: t }, { merge: true }).catch(function () {});
+  }
+  window.addEventListener("trexibook-fcm-token", saveFcmToken);
+
   function onAuthChanged(user) {
     var prevUid = currentUser && currentUser.uid;
     currentUser = user;
@@ -492,6 +505,7 @@
     $("profileName").textContent = name;
     $("profileEmail").textContent = user.email;
     startPresence();
+    saveFcmToken();
     loadUsers(); loadChatsAndGroups();
   }
 
