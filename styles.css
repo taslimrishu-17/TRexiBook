@@ -241,6 +241,13 @@ input[type="search"] { border-radius: 999px; padding-left: 16px; }
 .profile-box .profile-details { display: none; }
 .profile-box.expanded .profile-details { display: block; }
 .profile-box.expanded .profile-chevron { transform: rotate(90deg); }
+/* Compact corner profile chip (2026-12-01): collapsed = small pill, top-right. */
+.profile-box { width: fit-content; margin-left: auto; padding: 6px 14px 6px 8px; border-radius: 999px; }
+.profile-box .avatar.large { width: 40px; height: 40px; font-size: 18px; }
+.profile-toggle { gap: 8px; }
+.profile-toggle .profile-name { font-size: 15px; }
+.profile-box.expanded { width: auto; margin-left: 0; padding: 16px; border-radius: 18px; }
+.profile-box.expanded .avatar.large { width: 56px; height: 56px; font-size: 24px; }
 .profile-box .avatar.large {
   background: var(--surface);
   color: var(--accent-deep);
@@ -250,12 +257,6 @@ input[type="search"] { border-radius: 999px; padding-left: 16px; }
   background-clip: content-box, border-box;
   box-shadow: 0 8px 20px -8px rgba(15, 118, 110, .5);
 }
-#searchedWordCard {
-  background: linear-gradient(135deg, #fffbeb, #fef3c7);
-  border: 1px solid #fde68a;
-}
-#searchedWordCard strong { color: var(--gold); }
-
 /* People + chat list rows: soft, tappable, sliding feedback */
 .user-list li, .chat-list li { padding: 6px 2px; }
 .user-list button, .chat-list button {
@@ -322,7 +323,6 @@ body.chat-open { overflow: hidden; }
 body.chat-open .app-header,
 body.chat-open #msgView > .msg-head,
 body.chat-open #msgView > .lede,
-body.chat-open #searchedWordCard,
 body.chat-open #msgMain .profile-box,
 body.chat-open #msgMain .chat-layout > div:first-child,
 body.chat-open .bottom-nav { display: none !important; }

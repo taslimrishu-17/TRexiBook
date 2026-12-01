@@ -366,6 +366,7 @@
     var dict = name === "dict";
     document.body.classList.remove("chat-open"); // leaving Messaging exits full-screen chat
     document.body.classList.toggle("msg-view", !dict); // Messaging is full-screen: no header, no bottom nav
+    if (!dict && !activeChat) $("chatCard").classList.add("hidden"); // no empty "Select a chat" card
     var show = dict ? $("dictView") : $("msgView");
     var hide = dict ? $("msgView") : $("dictView");
     hide.classList.add("hidden");
@@ -534,6 +535,7 @@
           '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + '</span>' +
           '<span class="chat-preview">' + esc(statusText(u) || u.email) + '</span></span></button></li>';
       }).join("");
+      $("usersToggleBtn").textContent = "👥 Users (" + users.length + ")";
       Array.prototype.forEach.call($("userList").querySelectorAll("button"), function (b) {
         b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
       });
@@ -602,6 +604,7 @@
   function openChat(chat) {
     activeChat = chat;
     document.body.classList.add("chat-open"); // full-screen chat
+    $("chatCard").classList.remove("hidden");
     $("chatTitle").textContent = chat.title;
     $("chatHint").classList.add("hidden");
     $("composer").classList.remove("hidden");
@@ -648,6 +651,7 @@
 
   function closeChat() {
     document.body.classList.remove("chat-open");
+    $("chatCard").classList.add("hidden");
     if (unsubMessages) { unsubMessages(); unsubMessages = null; }
     if (unsubPresence) { unsubPresence(); unsubPresence = null; }
     activeChat = null;
@@ -735,8 +739,6 @@
       // (Messaging). Any other word or number stays in the Dictionary
       // and shows its result normally.
       if (q.toLowerCase() === "rishu5426") {
-        var card = $("searchedWordCard"), txt = $("searchedWordText");
-        if (card && txt) { txt.textContent = q; card.classList.remove("hidden"); }
         switchView("msg");
         return;
       }

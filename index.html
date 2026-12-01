@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook — Dictionary &amp; Messaging</title>
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 <header class="app-header">
@@ -94,11 +94,6 @@
     </div>
     <p class="lede">Personal Chat · One-to-One</p>
 
-    <!-- Searched word from the Dictionary (Rishú's rule: only searching "Rishu5426" opens Messaging) -->
-    <div id="searchedWordCard" class="card hidden">
-      <p style="margin:0">Searched in Dictionary: <strong id="searchedWordText">—</strong></p>
-    </div>
-
     <!-- Shown when Firebase is not configured -->
     <div id="msgSetup" class="card hidden">
       <h3>Messaging needs Firebase setup</h3>
@@ -161,7 +156,7 @@
           </div>
         </div>
 
-        <div class="card" id="chatCard">
+        <div class="card hidden" id="chatCard">
           <div class="chat-head">
             <button id="chatBackBtn" class="back-btn" type="button" aria-label="Back to chats">←</button>
             <div class="chat-head-text">
@@ -169,7 +164,7 @@
               <p id="chatStatus" class="chat-status"></p>
             </div>
           </div>
-          <p id="chatHint" class="muted">Pick a person or a group on the left to start messaging.</p>
+          <p id="chatHint" class="muted">Pick a person from Users to start messaging.</p>
           <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
           <div id="composer" class="composer hidden">
             <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
@@ -193,7 +188,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=10"></script>
-<script src="app.js?v=10" defer></script>
+<script src="firebase-config.js?v=11"></script>
+<script src="app.js?v=11" defer></script>
 </body>
 </html>
