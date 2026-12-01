@@ -783,7 +783,18 @@
       startEditMessage(id, item.data.text || "");
     } else if (act === "del") {
       if (item.data.senderId !== currentUser.uid) return;
-      if (!window.confirm("Delete this message?")) return;
+      // No window.confirm: the app's WebView never shows a confirm dialog
+      // (its WebChromeClient handles only the file chooser), so confirm()
+      // always returns false and delete never ran. Two-tap confirm instead.
+      if (!btn.hasAttribute("data-armed")) {
+        btn.setAttribute("data-armed", "1");
+        btn.textContent = "Sure? Tap again";
+        setTimeout(function () {
+          btn.removeAttribute("data-armed");
+          btn.textContent = "Delete";
+        }, 3000);
+        return;
+      }
       var wasLast = chatMsgs.length && chatMsgs[chatMsgs.length - 1].id === id;
       var prevText = (wasLast && chatMsgs.length > 1) ? (chatMsgs[chatMsgs.length - 2].data.text || "") : "";
       fb.deleteDoc(msgRef(id)).then(function () {
