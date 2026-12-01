@@ -241,6 +241,56 @@
     addRecent(w.en);
   }
 
+  // Rishú's rule (2026-12-01): ANY random English word searched in the
+  // Dictionary must show its meaning — not just the 160 built-in words.
+  // Built-in words show instantly (offline). Anything else is looked up
+  // in the free online dictionary (dictionaryapi.dev) when online.
+  // Bangla meanings exist only for the built-in words; online results
+  // show the English definition instead.
+  function showOnlineWord(entry) {
+    var meaning = (entry.meanings && entry.meanings[0]) || null;
+    var def = (meaning && meaning.definitions && meaning.definitions[0]) || null;
+    var syn = [], ant = [];
+    (entry.meanings || []).forEach(function (m) {
+      (m.synonyms || []).forEach(function (s) { if (syn.indexOf(s) === -1) syn.push(s); });
+      (m.antonyms || []).forEach(function (a) { if (ant.indexOf(a) === -1) ant.push(a); });
+      (m.definitions || []).forEach(function (d) {
+        (d.synonyms || []).forEach(function (s) { if (syn.indexOf(s) === -1) syn.push(s); });
+        (d.antonyms || []).forEach(function (a) { if (ant.indexOf(a) === -1) ant.push(a); });
+      });
+    });
+    syn = syn.slice(0, 6); ant = ant.slice(0, 6);
+    var synHtml = syn.length ? "<ul>" + syn.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>" : "<p class=\"muted\">—</p>";
+    var antHtml = ant.length ? "<ul>" + ant.map(function (s) { return "<li>" + esc(s) + "</li>"; }).join("") + "</ul>" : "<p class=\"muted\">—</p>";
+    var html = '<div class="word-head"><span class="en">' + esc(entry.word || "") + '</span>' +
+      '<span class="online-tag">Online dictionary</span>' +
+      (meaning ? '<span class="pos">' + esc(meaning.partOfSpeech || "") + '</span>' : '') + '</div>';
+    if (def && def.definition) html += '<p class="definition">' + esc(def.definition) + '</p>';
+    if (def && def.example) html += '<p class="example">“' + esc(def.example) + '”</p>';
+    html += '<div class="syn-ant"><div><h4>Synonyms</h4>' + synHtml + '</div>' +
+      '<div><h4>Antonyms</h4>' + antHtml + '</div></div>';
+    $("wordResult").innerHTML = html;
+    addRecent(entry.word);
+  }
+
+  function fetchOnlineWord(q) {
+    // English words only — the online dictionary has no Bangla entries.
+    if (!/^[a-z][a-z\- ]*$/i.test(q)) {
+      $("wordResult").innerHTML = '<p class="no-result">No word found. Try another spelling.</p>';
+      return;
+    }
+    $("wordResult").innerHTML = '<p class="muted">Searching online…</p>';
+    fetch("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(q.toLowerCase()))
+      .then(function (r) { if (!r.ok) throw new Error("not found"); return r.json(); })
+      .then(function (data) {
+        if (data && data.length) showOnlineWord(data[0]);
+        else $("wordResult").innerHTML = '<p class="no-result">No word found. Try another spelling.</p>';
+      })
+      .catch(function () {
+        $("wordResult").innerHTML = '<p class="no-result">No word found. Check your internet and try again.</p>';
+      });
+  }
+
   function getRecent() {
     try { return JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); } catch (e) { return []; }
   }
@@ -609,8 +659,11 @@
       }
       var results = searchDict(q);
       var exact = BY_EN[q.toLowerCase()];
-      showWord(exact || results[0] || null);
+      if (exact) { showWord(exact); renderLiveResults(q); return; }
+      // No built-in match: look the word up online so ANY random word
+      // shows its meaning. (If offline, the lookup fails gracefully.)
       renderLiveResults(q);
+      fetchOnlineWord(q);
     }
 
     renderVocab(); renderDailyWord(); renderRecent();
