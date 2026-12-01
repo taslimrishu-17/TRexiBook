@@ -447,10 +447,6 @@ body.chat-open .composer { margin-top: auto; }
 .msg-own .tick { color: rgba(255, 255, 255, .85); }
 /* Messaging upgrades (2026-12-02): read receipts, reactions, edit/delete */
 .tick.read { color: #bae6fd; }
-.msg-actions { margin-left: auto; display: inline-flex; gap: 2px; align-items: center; }
-.msg-act { background: transparent; border: none; color: inherit; font-size: 13px; line-height: 1; padding: 2px 4px; border-radius: 8px; opacity: .75; }
-.msg-act:hover { opacity: 1; background: rgba(255, 255, 255, .18); }
-.msg-own .msg-act { color: #fff; }
 .react-row { display: flex; gap: 4px; margin-top: 5px; flex-wrap: wrap; }
 .react-chip { background: rgba(255, 255, 255, .92); color: var(--ink); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
 .msg-own .react-chip { background: rgba(255, 255, 255, .22); color: #fff; }
@@ -483,3 +479,34 @@ body.chat-open .composer { margin-top: auto; }
 }
 .emoji-panel .emoji:hover { background: var(--surface2); }
 .emoji-panel .emoji:active { transform: scale(1.25); background: var(--accent-soft); }
+
+/* ---------- Long-press message sheet + delete confirm (?v=17) ---------- */
+/* No text-selection callout on long-press: the press opens the sheet. */
+.msg-list li { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 50; }
+.msg-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 51;
+  background: var(--surface); border-radius: 20px 20px 0 0;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  box-shadow: 0 -8px 30px rgba(15, 23, 42, .25);
+  animation: sheetUp .22s var(--ease);
+}
+@keyframes sheetUp { from { transform: translateY(30px); opacity: .6; } to { transform: translateY(0); opacity: 1; } }
+.sheet-grip { width: 40px; height: 4px; border-radius: 999px; background: var(--line); margin: 2px auto 10px; }
+.sheet-reacts { display: flex; justify-content: space-around; padding: 4px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.sheet-reacts button { background: transparent; border: none; font-size: 28px; line-height: 1; padding: 6px; border-radius: 999px; }
+.sheet-reacts button.mine { background: var(--accent-soft); outline: 2px solid var(--accent); }
+.sheet-btn { display: block; width: 100%; text-align: left; background: transparent; border: none; color: var(--ink); font-size: 16px; font-weight: 600; padding: 12px 6px; border-radius: 10px; }
+.sheet-btn:active { background: var(--surface2); }
+.sheet-btn.danger-text { color: var(--danger); }
+#confirmBackdrop { z-index: 60; }
+.confirm-box {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 61;
+  width: min(320px, calc(100vw - 48px));
+  background: var(--surface); border-radius: 18px; padding: 20px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, .35); text-align: center;
+}
+.confirm-box h3 { margin: 0 0 6px; font-size: 18px; }
+.confirm-box p { margin: 0 0 16px; color: var(--ink2); font-size: 14px; }
+.confirm-btns { display: flex; gap: 10px; justify-content: center; }
+.confirm-btns .btn { flex: 1; }

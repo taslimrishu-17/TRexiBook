@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 <header class="app-header">
@@ -173,6 +173,25 @@
       </div>
     </div>
   </section>
+
+  <!-- Long-press message sheet + delete confirm (?v=17) -->
+  <div id="msgSheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="msgSheet" class="msg-sheet hidden" role="dialog" aria-label="Message options">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div id="msgSheetReacts" class="sheet-reacts" aria-label="React"></div>
+    <button id="msgSheetEdit" type="button" class="sheet-btn">✏️ Edit</button>
+    <button id="msgSheetDelete" type="button" class="sheet-btn danger-text">🗑️ Delete</button>
+    <button id="msgSheetCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+  <div id="confirmBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="confirmBox" class="confirm-box hidden" role="alertdialog" aria-modal="true" aria-label="Delete message">
+    <h3>Delete this message?</h3>
+    <p>This will delete it for everyone.</p>
+    <div class="confirm-btns">
+      <button id="confirmCancel" type="button" class="btn secondary">Cancel</button>
+      <button id="confirmDelete" type="button" class="btn danger">Delete</button>
+    </div>
+  </div>
 </main>
 
 <nav class="bottom-nav" aria-label="Main navigation">
@@ -185,7 +204,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=16"></script>
-<script src="app.js?v=16" defer></script>
+<script src="firebase-config.js?v=17"></script>
+<script src="app.js?v=17" defer></script>
 </body>
 </html>

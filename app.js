@@ -740,69 +740,73 @@
         return '<span class="react-chip' + (reacts[currentUser.uid] === e ? " mine" : "") + '">' + esc(e) + " " + groups[e] + "</span>";
       }).join("");
       var reactHtml = chips ? '<div class="react-row">' + chips + "</div>" : "";
-      var actions = '<span class="msg-actions"><button type="button" class="msg-act" data-act="react" data-id="' + id + '" aria-label="React">😊</button>' +
-        (own ? '<button type="button" class="msg-act" data-act="menu" data-id="' + id + '" aria-label="Message options">⋯</button>' : "") + "</span>";
-      var picker = '<div class="react-picker hidden" data-picker="' + id + '">' +
-        ["❤️", "😂", "😮", "😢", "👍", "🙏"].map(function (e) {
-          return '<button type="button" data-act="pick" data-id="' + id + '" data-emoji="' + e + '">' + e + "</button>";
-        }).join("") + "</div>";
-      var menu = own ? '<div class="msg-menu hidden" data-menu="' + id + '">' +
-        '<button type="button" data-act="edit" data-id="' + id + '">Edit</button>' +
-        '<button type="button" data-act="del" data-id="' + id + '">Delete</button></div>' : "";
       html += '<li class="' + (own ? "msg-own" : "") + '" data-id="' + id + '">' +
-        '<div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(time) + "</span>" + edited + tick + actions + "</div>" +
-        '<p class="msg-text">' + body + "</p>" + reactHtml + picker + menu + "</li>";
+        '<div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(time) + "</span>" + edited + tick + "</div>" +
+        '<p class="msg-text">' + body + "</p>" + reactHtml + "</li>";
     });
     el.innerHTML = html || '<li class="muted">No messages yet. Say hello!</li>';
     renderedCount = chatMsgs.length;
     if (nearBottom || grew) el.scrollTop = el.scrollHeight;
   }
-  function handleMsgAction(btn) {
-    var act = btn.getAttribute("data-act");
-    var id = btn.getAttribute("data-id");
-    if (!activeChat || !currentUser || !id) return;
-    var item = null;
-    chatMsgs.forEach(function (m) { if (m.id === id) item = m; });
-    if (act === "react" || act === "menu") {
-      var sel = act === "react" ? '[data-picker="' + id + '"]' : '[data-menu="' + id + '"]';
-      var other = act === "react" ? '[data-menu="' + id + '"]' : '[data-picker="' + id + '"]';
-      var box = $("chatMessages").querySelector(sel);
-      var otherBox = $("chatMessages").querySelector(other);
-      if (otherBox) otherBox.classList.add("hidden");
-      if (box) box.classList.toggle("hidden");
-      return;
-    }
-    if (!item) return;
-    if (act === "pick") {
-      var emoji = btn.getAttribute("data-emoji");
-      var current = (item.data.reactions || {})[currentUser.uid];
-      var patch = {}; patch["reactions." + currentUser.uid] = (current === emoji) ? null : emoji;
-      fb.updateDoc(msgRef(id), patch).catch(function () {});
-    } else if (act === "edit") {
-      if (item.data.senderId !== currentUser.uid) return;
-      startEditMessage(id, item.data.text || "");
-    } else if (act === "del") {
-      if (item.data.senderId !== currentUser.uid) return;
-      // No window.confirm: the app's WebView never shows a confirm dialog
-      // (its WebChromeClient handles only the file chooser), so confirm()
-      // always returns false and delete never ran. Two-tap confirm instead.
-      if (!btn.hasAttribute("data-armed")) {
-        btn.setAttribute("data-armed", "1");
-        btn.textContent = "Sure? Tap again";
-        setTimeout(function () {
-          btn.removeAttribute("data-armed");
-          btn.textContent = "Delete";
-        }, 3000);
-        return;
-      }
-      var wasLast = chatMsgs.length && chatMsgs[chatMsgs.length - 1].id === id;
-      var prevText = (wasLast && chatMsgs.length > 1) ? (chatMsgs[chatMsgs.length - 2].data.text || "") : "";
-      fb.deleteDoc(msgRef(id)).then(function () {
-        if (!wasLast) return;
-        var parent = fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id);
-        return fb.updateDoc(parent, { lastMessage: prevText, lastMessageAt: fb.serverTimestamp() });
-      }).catch(function () {});
-    }
+  // Long-press message sheet (?v=17): the tiny per-message buttons were
+  // hard to tap and their inline picker/menu vanished on every re-render.
+  // The sheet lives outside #chatMessages, so it survives re-renders.
+  var sheetMsgId = null;
+  var confirmMsgId = null;
+  var SHEET_EMOJIS = ["❤️", "😂", "😮", "😢", "👍", "🙏"];
+  function sheetItem(id) {
+    var found = null;
+    chatMsgs.forEach(function (m) { if (m.id === id) found = m; });
+    return found;
+  }
+  function openMsgSheet(id) {
+    var item = sheetItem(id);
+    if (!item || !currentUser) return;
+    if (document.querySelector(".msg-edit-input")) return;
+    sheetMsgId = id;
+    var own = item.data.senderId === currentUser.uid;
+    var current = (item.data.reactions || {})[currentUser.uid];
+    $("msgSheetReacts").innerHTML = SHEET_EMOJIS.map(function (e) {
+      return '<button type="button" data-emoji="' + e + '"' + (current === e ? ' class="mine"' : "") + ">" + e + "</button>";
+    }).join("");
+    $("msgSheetEdit").classList.toggle("hidden", !own);
+    $("msgSheetDelete").classList.toggle("hidden", !own);
+    $("msgSheetBackdrop").classList.remove("hidden");
+    $("msgSheet").classList.remove("hidden");
+  }
+  function closeMsgSheet() {
+    sheetMsgId = null;
+    $("msgSheetBackdrop").classList.add("hidden");
+    $("msgSheet").classList.add("hidden");
+  }
+  function openDeleteConfirm() {
+    confirmMsgId = sheetMsgId;
+    closeMsgSheet();
+    $("confirmBackdrop").classList.remove("hidden");
+    $("confirmBox").classList.remove("hidden");
+  }
+  function closeDeleteConfirm() {
+    confirmMsgId = null;
+    $("confirmBackdrop").classList.add("hidden");
+    $("confirmBox").classList.add("hidden");
+  }
+  function doReact(id, emoji) {
+    var item = sheetItem(id);
+    if (!item || !currentUser) return;
+    var current = (item.data.reactions || {})[currentUser.uid];
+    var patch = {}; patch["reactions." + currentUser.uid] = (current === emoji) ? null : emoji;
+    fb.updateDoc(msgRef(id), patch).catch(function () {});
+  }
+  function doDelete(id) {
+    var item = sheetItem(id);
+    if (!item || !currentUser || item.data.senderId !== currentUser.uid) return;
+    var wasLast = chatMsgs.length && chatMsgs[chatMsgs.length - 1].id === id;
+    var prevText = (wasLast && chatMsgs.length > 1) ? (chatMsgs[chatMsgs.length - 2].data.text || "") : "";
+    fb.deleteDoc(msgRef(id)).then(function () {
+      if (!wasLast) return;
+      var parent = fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id);
+      return fb.updateDoc(parent, { lastMessage: prevText, lastMessageAt: fb.serverTimestamp() });
+    }).catch(function () {});
   }
   function startEditMessage(id, text) {
     var li = $("chatMessages").querySelector('li[data-id="' + id + '"]');
@@ -1016,15 +1020,71 @@
       if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; $("emojiPanel").classList.add("hidden"); } }
     });
     $("chatInput").addEventListener("input", sendTyping);
-    // Message actions (react / edit / delete) — one delegated listener,
-    // so it survives re-renders of the message list.
-    $("chatMessages").addEventListener("click", function (e) {
-      var btn = e.target && e.target.closest ? e.target.closest("[data-act]") : null;
-      if (btn) { handleMsgAction(btn); return; }
-      Array.prototype.forEach.call($("chatMessages").querySelectorAll(".react-picker, .msg-menu"), function (box) {
-        box.classList.add("hidden");
-      });
+    // Long-press a message to open the options sheet (WhatsApp-style).
+    // Timer-based: fires after 550ms without movement; cancelled on scroll.
+    var lpTimer = null, lpId = null, lpX = 0, lpY = 0;
+    function lpCancel() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } lpId = null; }
+    function lpStart(e, id) {
+      if (document.querySelector(".msg-edit-input")) return;
+      var t = e.target;
+      if (t && t.closest && t.closest("button, input, a")) return;
+      lpCancel();
+      lpId = id;
+      var p = (e.touches && e.touches[0]) || e;
+      lpX = p.clientX; lpY = p.clientY;
+      lpTimer = setTimeout(function () { lpTimer = null; if (lpId) openMsgSheet(lpId); }, 550);
+    }
+    function lpMove(e) {
+      if (!lpTimer) return;
+      var p = (e.touches && e.touches[0]) || e;
+      if (Math.abs(p.clientX - lpX) > 12 || Math.abs(p.clientY - lpY) > 12) lpCancel();
+    }
+    var cm = $("chatMessages");
+    cm.addEventListener("touchstart", function (e) {
+      var li = e.target && e.target.closest ? e.target.closest("li[data-id]") : null;
+      if (li) lpStart(e, li.getAttribute("data-id"));
+    }, { passive: true });
+    cm.addEventListener("touchmove", lpMove, { passive: true });
+    cm.addEventListener("touchend", lpCancel);
+    cm.addEventListener("touchcancel", lpCancel);
+    cm.addEventListener("mousedown", function (e) {
+      var li = e.target && e.target.closest ? e.target.closest("li[data-id]") : null;
+      if (li) lpStart(e, li.getAttribute("data-id"));
     });
+    cm.addEventListener("mousemove", lpMove);
+    cm.addEventListener("mouseup", lpCancel);
+    cm.addEventListener("mouseleave", lpCancel);
+    // Android WebView fires contextmenu on long-press: use it too, and
+    // stop the system menu from appearing over the sheet.
+    cm.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+      var li = e.target && e.target.closest ? e.target.closest("li[data-id]") : null;
+      if (li) { lpCancel(); openMsgSheet(li.getAttribute("data-id")); }
+    });
+    // Sheet buttons.
+    $("msgSheetReacts").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-emoji]") : null;
+      if (!b || !sheetMsgId) return;
+      var id = sheetMsgId;
+      closeMsgSheet();
+      doReact(id, b.getAttribute("data-emoji"));
+    });
+    $("msgSheetEdit").addEventListener("click", function () {
+      var item = sheetItem(sheetMsgId);
+      var id = sheetMsgId;
+      closeMsgSheet();
+      if (item) startEditMessage(id, item.data.text || "");
+    });
+    $("msgSheetDelete").addEventListener("click", function () { if (sheetMsgId) openDeleteConfirm(); });
+    $("msgSheetCancel").addEventListener("click", closeMsgSheet);
+    $("msgSheetBackdrop").addEventListener("click", closeMsgSheet);
+    $("confirmDelete").addEventListener("click", function () {
+      var id = confirmMsgId;
+      closeDeleteConfirm();
+      if (id) doDelete(id);
+    });
+    $("confirmCancel").addEventListener("click", closeDeleteConfirm);
+    $("confirmBackdrop").addEventListener("click", closeDeleteConfirm);
     // Emoji picker (presentation only — message sending logic untouched).
     // Phone-keyboard emoji still works: the input is a plain text field.
     var EMOJIS = "😀 😁 😂 🤣 😊 😍 😘 😎 🥳 🙂 😉 😅 😇 🤔 😴 🤗 😢 😭 😡 👍 👎 🙏 👏 💪 ❤️ 💔 🔥 🎉 ✨ ⭐ 💯 🌹 ☕ 📚 ✏️ 🎓 🤝 👋 ✅ ❌".split(" ");
