@@ -9,11 +9,19 @@ service cloud.firestore {
 
     // ---- User profiles ---------------------------------------------------
     // Anyone signed in can read profiles (needed for find-by-username
-    // and the admin panel). A user can create/update only their own
-    // profile document.
+    // and the admin panel). A user can create only their own profile.
+    // Update: the owner may edit their own profile but never the banned
+    // flag; only the admin (taslim.rishu@gmail.com) may flip banned,
+    // and only that field — so a banned user can never unban themself.
     match /users/{uid} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow update: if isSignedIn() && (
+        (request.auth.uid == uid
+          && request.resource.data.banned == resource.data.banned)
+        || (request.auth.token.email == 'taslim.rishu@gmail.com'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned']))
+      );
       allow delete: if false;
     }
 
@@ -49,15 +57,17 @@ service cloud.firestore {
       allow delete: if false;
 
       // Messages inside a chat: only participants may read/write.
-      // Create: sender must be the caller. Update: senderId/createdAt are
-      // immutable; the sender may edit text (+ edited flags) and react,
-      // any participant may react. Delete: only the sender, own message.
+      // Create: sender must be the caller, and a banned account may
+      // not send. Update: senderId/createdAt are immutable; the sender
+      // may edit text (+ edited flags) and react, any participant may
+      // react. Delete: only the sender, own message.
       match /messages/{messageId} {
         allow read: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
         allow create: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-          && request.resource.data.senderId == request.auth.uid;
+          && request.resource.data.senderId == request.auth.uid
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('banned', false) != true;
         allow update: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
           && request.resource.data.senderId == resource.data.senderId
