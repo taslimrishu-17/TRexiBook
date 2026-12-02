@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=25">
+<link rel="stylesheet" href="styles.css?v=26">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
 </head>
 <body>
@@ -189,7 +189,7 @@
         </button>
         
       </div>
-        <button id="findUserIconBtn" class="icon-btn" type="button" aria-label="Find user" aria-expanded="false">🔍</button>
+        <span class="msg-top-actions"><button id="findUserIconBtn" class="icon-btn" type="button" aria-label="Find user" aria-expanded="false">🔍</button><button id="msgSettingsIconBtn" class="icon-btn" type="button" aria-label="Settings">⚙️</button></span>
       </div>
       <div id="annCard" class="card hidden">
         <div class="row between"><strong>📢 Announcement</strong><button id="annDismissBtn" class="btn small secondary" type="button">Dismiss</button></div>
@@ -311,10 +311,10 @@
   </section>
 
   <!-- Full-screen Settings (?v=23): opens from the account pill -->
-  <section id="settingsView" class="full-view hidden" aria-label="Settings">
+  <section id="settingsView" class="full-view crystal hidden" aria-label="Settings">
     <div class="msg-head">
       <button id="settingsBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
-      <h2>⚙️ Setting</h2>
+      <div class="crystal-title"><h2>Settings</h2><p class="crystal-sub">TRexiBook • English-Bangla Dictionary &amp; Messaging</p></div>
     </div>
     <div class="settings-account">
       <span id="settingsAvatar" class="avatar large">?</span>
@@ -328,135 +328,50 @@
       <button id="settingsAdminBtn" class="btn secondary hidden" type="button" style="width:100%">🛡️ Admin Panel</button>
     </div>
 <div id="settingsCard">
-        <h4>Profile</h4>
-        <div class="row">
-          <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
-          <button id="saveNameBtn" class="btn small" type="button">Save name</button>
-        </div>
-        <p id="profileMsg" class="form-ok"></p>
-        <h4>Bio</h4>
-        <p class="muted">A short line about you, shown in search results (max 150 characters)</p>
-        <textarea id="bioInput" maxlength="150" rows="3" placeholder="Write a short bio…" aria-label="Bio" style="width:100%"></textarea>
-        <div class="row between">
-          <button id="saveBioBtn" class="btn small" type="button">Save bio</button>
-          <span id="bioCount" class="muted small">0/150</span>
-        </div>
-        <p id="bioMsg" class="form-ok"></p>
-        <h4>Links</h4>
-        <p class="muted">A link on your profile, shown in search results</p>
-        <div class="row">
-          <input id="linkInput" type="url" placeholder="example.com" aria-label="Profile link" style="max-width:200px">
-          <button id="saveLinkBtn" class="btn small" type="button">Save link</button>
-        </div>
-        <p id="linkMsg" class="form-ok"></p>
-        <h4>Gender</h4>
-        <div class="row" id="genderRow">
-          <button id="genderMaleBtn" class="btn small secondary" type="button">Male</button>
-          <button id="genderFemaleBtn" class="btn small secondary" type="button">Female</button>
-        </div>
-        <p id="genderMsg" class="form-ok"></p>
-        <h4>My QR code</h4>
-        <p class="muted">Share your profile — anyone scanning it can find you</p>
-        <div class="row">
-          <button id="qrRowBtn" class="btn small" type="button">📷 My QR code</button>
-        </div>
-        <button type="button" class="privacy-row" id="privacyTabRow">
-          <span class="privacy-row-text"><strong>🔒 Privacy</strong><span class="muted">Who can see my personal info</span></span>
-          <span class="privacy-row-chev">›</span>
-        </button>
-        <h4>Message sound</h4>
-        <p class="muted">Play a soft beep when a new message arrives in a chat that is not open</p>
-        <div class="row" id="msgSoundRow">
-          <button id="msgSoundOnBtn" class="btn small secondary" type="button">On</button>
-          <button id="msgSoundOffBtn" class="btn small" type="button">Off</button>
-        </div>
-        <h4>Word effects</h4>
-        <p class="muted">Emoji bursts when a message contains a trigger word</p>
-        <div class="row" id="wordFxRow">
-          <button id="wordFxOnBtn" class="btn small" type="button">On</button>
-          <button id="wordFxOffBtn" class="btn small secondary" type="button">Off</button>
-        </div>
-        <div id="wordFxCustomBox" style="margin-top:8px">
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">👤</span>Profile</h4>
           <div class="row">
-            <input id="wordFxWordInput" type="text" placeholder="Word" aria-label="Trigger word" autocomplete="off" style="max-width:140px">
-            <input id="wordFxEmojiInput" type="text" placeholder="😀" aria-label="Emoji" autocomplete="off" maxlength="4" style="max-width:64px">
-            <button id="wordFxAddBtn" class="btn small" type="button">Add</button>
+            <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
+            <button id="saveNameBtn" class="btn small" type="button">Save name</button>
           </div>
-          <p id="wordFxMsg" class="form-ok"></p>
-          <ul id="wordFxList" class="user-list"></ul>
+          <p id="profileMsg" class="form-ok"></p>
         </div>
-        <button type="button" class="privacy-row" id="accountTabRow">
-          <span class="privacy-row-text"><strong>👤 Account</strong><span class="muted">Email, password, username and more</span></span>
-          <span class="privacy-row-chev">›</span>
-        </button>
-        <h4>Theme</h4>
-        <div class="theme-row" id="themeRow">
-          <button type="button" class="theme-btn" data-theme="teal"><span class="dot" style="background:#0d9488"></span>Teal</button>
-          <button type="button" class="theme-btn" data-theme="dark"><span class="dot" style="background:#1e293b"></span>Dark</button>
-          <button type="button" class="theme-btn" data-theme="cream"><span class="dot" style="background:#d97706"></span>Cream</button>
-          <button type="button" class="theme-btn" data-theme="purple"><span class="dot" style="background:#7c3aed"></span>Purple</button>
-          <button type="button" class="theme-btn" data-theme="ocean"><span class="dot" style="background:#2563eb"></span>Ocean</button>
-          <button type="button" class="theme-btn" data-theme="auto"><span class="dot" style="background:linear-gradient(135deg,#1e293b 50%,#0d9488 50%)"></span>Auto</button>
-          <button type="button" class="theme-btn hidden" data-theme="custom" id="customThemePickBtn"><span class="dot" style="background:#0d9488"></span>Custom</button>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#a78bfa;--c2:#ddd6fe">✍️</span>Bio</h4>
+          <p class="muted">A short line about you, shown in search results (max 150 characters)</p>
+          <textarea id="bioInput" maxlength="150" rows="3" placeholder="Write a short bio…" aria-label="Bio" style="width:100%"></textarea>
+          <div class="row between">
+            <button id="saveBioBtn" class="btn small" type="button">Save bio</button>
+            <span id="bioCount" class="muted small">0/150</span>
+          </div>
+          <p id="bioMsg" class="form-ok"></p>
         </div>
-        <div class="row" style="margin-top:8px"><button id="customThemeBtn" class="btn small secondary" type="button">🎨 Custom theme</button></div>
-        <div id="customThemeBox" class="hidden" style="margin-top:8px">
-          <label class="muted">Header gradient start</label>
-          <input id="ctGradStart" type="color" value="#14b8a6" style="width:100%;margin:4px 0 8px">
-          <label class="muted">Header gradient end</label>
-          <input id="ctGradEnd" type="color" value="#0f766e" style="width:100%;margin:4px 0 8px">
-          <label class="muted">Accent</label>
-          <input id="ctAccent" type="color" value="#0d9488" style="width:100%;margin:4px 0 8px">
-          <label class="muted">Background</label>
-          <input id="ctBg" type="color" value="#eef3f2" style="width:100%;margin:4px 0 8px">
-          <label class="muted">Chat bubble (my messages)</label>
-          <input id="ctBubble" type="color" value="#0d9488" style="width:100%;margin:4px 0 8px">
-          <p id="customThemeMsg" class="form-ok"></p>
-          <div class="row"><button id="customThemeSaveBtn" class="btn small" type="button">Save custom theme</button><button id="customThemeResetBtn" class="btn small secondary" type="button">Reset</button></div>
-        </div>
-        <h4>Message privacy</h4>
-        <p class="muted">Who can message me</p>
-        <div class="row" id="privacyRow">
-          <button id="privacyEveryoneBtn" class="btn small secondary" type="button">Everyone</button>
-          <button id="privacySelectedBtn" class="btn small secondary" type="button">Selected users</button>
-        </div>
-        <div id="allowedBox" class="hidden">
-          <p class="muted">Only these people can message you:</p>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#0ea5e9;--c2:#7dd3fc">🔗</span>Links</h4>
+          <p class="muted">A link on your profile, shown in search results</p>
           <div class="row">
-            <input id="allowedInput" type="text" placeholder="Type a username…" aria-label="Add allowed user" style="max-width:200px">
-            <button id="allowedAddBtn" class="btn small" type="button">Add</button>
+            <input id="linkInput" type="url" placeholder="example.com" aria-label="Profile link" style="max-width:200px">
+            <button id="saveLinkBtn" class="btn small" type="button">Save link</button>
           </div>
-          <p id="allowedMsg" class="form-ok"></p>
-          <ul id="allowedList" class="user-list"></ul>
+          <p id="linkMsg" class="form-ok"></p>
         </div>
-        <h4>Message text size</h4>
-        <p class="muted">Size of message text on this device</p>
-        <div class="row" id="fontSizeRow">
-          <button id="fontSmallBtn" class="btn small secondary" type="button">Small</button>
-          <button id="fontMediumBtn" class="btn small" type="button">Medium</button>
-          <button id="fontLargeBtn" class="btn small secondary" type="button">Large</button>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">👥</span>Gender</h4>
+          <div class="row" id="genderRow">
+            <button id="genderMaleBtn" class="btn small secondary" type="button">Male</button>
+            <button id="genderFemaleBtn" class="btn small secondary" type="button">Female</button>
+          </div>
+          <p id="genderMsg" class="form-ok"></p>
         </div>
-        <h4>Blocked users</h4>
-        <p class="muted" id="blockedEmpty">You haven't blocked anyone.</p>
-        <ul id="blockedList" class="user-list"></ul>
-        <h4>Invite friends</h4>
-        <p class="muted">Share TRexiBook with your friends</p>
-        <div class="row">
-          <button id="inviteBtn" class="btn small" type="button">📩 Invite friends</button>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#64748b;--c2:#cbd5e1">📷</span>My QR code</h4>
+          <p class="muted">Share your profile — anyone scanning it can find you</p>
+          <div class="row">
+            <button id="qrRowBtn" class="btn small" type="button">📷 My QR code</button>
+          </div>
         </div>
-        <p id="inviteMsg" class="form-ok"></p>
-        <h4>Share app</h4>
-        <p class="muted">Share the install link so anyone can install TRexiBook and get every update</p>
-        <div class="row">
-          <button id="shareAppBtn" class="btn small" type="button">📤 Share app</button>
-        </div>
-        <h4>Feedback</h4>
-        <p class="muted">Tell the admin what could be better</p>
-        <div class="row">
-          <button id="feedbackRowBtn" class="btn small" type="button">💬 Send feedback to admin</button>
-        </div>
-        <div id="adminPhotoBox" class="hidden">
-          <h4>Profile photo</h4>
+<div id="adminPhotoBox" class="hidden">
+          <h4><span class="c-ico" style="--c1:#64748b;--c2:#cbd5e1">🖼️</span>Profile photo</h4>
           <div class="row">
             <button id="photoPickBtn" class="btn small" type="button">Add profile photo</button>
             <button id="photoRemoveBtn" class="btn small secondary hidden" type="button">Remove photo</button>
@@ -465,21 +380,137 @@
           <input id="photoInput" type="file" accept="image/*" class="hidden">
           <p id="photoMsg" class="form-ok"></p>
         </div>
-        <h4 style="color:var(--danger)">Delete account</h4>
-        <p class="muted">This deletes your profile, username, phone number, saved words and notes. Your messages stay visible to the other side.</p>
-        <div class="row">
-          <button id="deleteAccountBtn" class="btn small danger" type="button">Delete my account</button>
+        <div class="c-sec c-sec-tab">
+  <button type="button" class="privacy-row" id="privacyTabRow">
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">🔒</span> Privacy</strong><span class="muted">Who can see my personal info</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
         </div>
-        <p id="deleteAccountMsg" class="form-error"></p>
-        <div class="row">
-          <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
+        <div class="c-sec c-sec-tab">
+  <button type="button" class="privacy-row" id="accountTabRow">
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">👤</span> Account</strong><span class="muted">Email, password, username and more</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
         </div>
-        <p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v25</p>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#0ea5e9;--c2:#7dd3fc">🎨</span>Theme</h4>
+          <div class="theme-row" id="themeRow">
+            <button type="button" class="theme-btn" data-theme="teal"><span class="dot" style="background:#0d9488"></span>Teal</button>
+            <button type="button" class="theme-btn" data-theme="dark"><span class="dot" style="background:#1e293b"></span>Dark</button>
+            <button type="button" class="theme-btn" data-theme="cream"><span class="dot" style="background:#d97706"></span>Cream</button>
+            <button type="button" class="theme-btn" data-theme="purple"><span class="dot" style="background:#7c3aed"></span>Purple</button>
+            <button type="button" class="theme-btn" data-theme="ocean"><span class="dot" style="background:#2563eb"></span>Ocean</button>
+            <button type="button" class="theme-btn" data-theme="auto"><span class="dot" style="background:linear-gradient(135deg,#1e293b 50%,#0d9488 50%)"></span>Auto</button>
+            <button type="button" class="theme-btn hidden" data-theme="custom" id="customThemePickBtn"><span class="dot" style="background:#0d9488"></span>Custom</button>
+          </div>
+          <div class="row" style="margin-top:8px"><button id="customThemeBtn" class="btn small secondary" type="button">🎨 Custom theme</button></div>
+          <div id="customThemeBox" class="hidden" style="margin-top:8px">
+            <label class="muted">Header gradient start</label>
+            <input id="ctGradStart" type="color" value="#14b8a6" style="width:100%;margin:4px 0 8px">
+            <label class="muted">Header gradient end</label>
+            <input id="ctGradEnd" type="color" value="#0f766e" style="width:100%;margin:4px 0 8px">
+            <label class="muted">Accent</label>
+            <input id="ctAccent" type="color" value="#0d9488" style="width:100%;margin:4px 0 8px">
+            <label class="muted">Background</label>
+            <input id="ctBg" type="color" value="#eef3f2" style="width:100%;margin:4px 0 8px">
+            <label class="muted">Chat bubble (my messages)</label>
+            <input id="ctBubble" type="color" value="#0d9488" style="width:100%;margin:4px 0 8px">
+            <p id="customThemeMsg" class="form-ok"></p>
+            <div class="row"><button id="customThemeSaveBtn" class="btn small" type="button">Save custom theme</button><button id="customThemeResetBtn" class="btn small secondary" type="button">Reset</button></div>
+          </div>
+        </div>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#3b82f6;--c2:#93c5fd">🔒</span>Message privacy</h4>
+          <p class="muted">Who can message me</p>
+          <div class="row" id="privacyRow">
+            <button id="privacyEveryoneBtn" class="btn small secondary" type="button">Everyone</button>
+            <button id="privacySelectedBtn" class="btn small secondary" type="button">Selected users</button>
+          </div>
+          <div id="allowedBox" class="hidden">
+            <p class="muted">Only these people can message you:</p>
+            <div class="row">
+              <input id="allowedInput" type="text" placeholder="Type a username…" aria-label="Add allowed user" style="max-width:200px">
+              <button id="allowedAddBtn" class="btn small" type="button">Add</button>
+            </div>
+            <p id="allowedMsg" class="form-ok"></p>
+            <ul id="allowedList" class="user-list"></ul>
+          </div>
+        </div>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#14b8a6;--c2:#5eead4">🔠</span>Message text size</h4>
+          <p class="muted">Size of message text on this device</p>
+          <div class="row" id="fontSizeRow">
+            <button id="fontSmallBtn" class="btn small secondary" type="button">Small</button>
+            <button id="fontMediumBtn" class="btn small" type="button">Medium</button>
+            <button id="fontLargeBtn" class="btn small secondary" type="button">Large</button>
+          </div>
+        </div>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#14b8a6;--c2:#5eead4">🔊</span>Message sound</h4>
+          <p class="muted">Play a soft beep when a new message arrives in a chat that is not open</p>
+          <div class="row" id="msgSoundRow">
+            <button id="msgSoundOnBtn" class="btn small secondary" type="button">On</button>
+            <button id="msgSoundOffBtn" class="btn small" type="button">Off</button>
+          </div>
+        </div>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#f59e0b;--c2:#fcd34d">✨</span>Word effects</h4>
+          <p class="muted">Emoji bursts when a message contains a trigger word</p>
+          <div class="row" id="wordFxRow">
+            <button id="wordFxOnBtn" class="btn small" type="button">On</button>
+            <button id="wordFxOffBtn" class="btn small secondary" type="button">Off</button>
+          </div>
+          <div id="wordFxCustomBox" style="margin-top:8px">
+            <div class="row">
+              <input id="wordFxWordInput" type="text" placeholder="Word" aria-label="Trigger word" autocomplete="off" style="max-width:140px">
+              <input id="wordFxEmojiInput" type="text" placeholder="😀" aria-label="Emoji" autocomplete="off" maxlength="4" style="max-width:64px">
+              <button id="wordFxAddBtn" class="btn small" type="button">Add</button>
+            </div>
+            <p id="wordFxMsg" class="form-ok"></p>
+            <ul id="wordFxList" class="user-list"></ul>
+          </div>
+        </div>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">🛡️</span>Blocked users</h4>
+          <p class="muted" id="blockedEmpty">You haven't blocked anyone.</p>
+          <ul id="blockedList" class="user-list"></ul>
+        </div>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#3b82f6;--c2:#93c5fd">📤</span>Share app</h4>
+          <p class="muted">Share the install link so anyone can install TRexiBook and get every update</p>
+          <div class="row">
+            <button id="shareAppBtn" class="btn small" type="button">📤 Share app</button>
+          </div>
+        </div>
+        <div class="c-sec">
+  <h4><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">💬</span>Feedback</h4>
+          <p class="muted">Tell the admin what could be better</p>
+          <div class="row">
+            <button id="feedbackRowBtn" class="btn small" type="button">💬 Send feedback to admin</button>
+          </div>
+        </div>
+        <div class="c-sec">
+  <h4 style="color:var(--danger)"><span class="c-ico" style="--c1:#f43f5e;--c2:#fda4af">🗑️</span>Delete account</h4>
+          <p class="muted">This deletes your profile, username, phone number, saved words and notes. Your messages stay visible to the other side.</p>
+          <div class="row">
+            <button id="deleteAccountBtn" class="btn small danger" type="button">Delete my account</button>
+          </div>
+          <p id="deleteAccountMsg" class="form-error"></p>
+        </div>
+        <div class="c-sec">
+  <div class="row">
+            <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
+          </div>
+        </div>
+        <div class="c-sec c-logout-sec">
+          <button id="settingsLogoutBtn" class="crystal-logout" type="button">↩ Log Out</button>
+        </div>
+<p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v26</p>
       </div>
   </section>
 
   <!-- Full-screen Privacy (?v=25, queue #29): collapsed tab in Settings — tap "Privacy" to open -->
-  <section id="privacyView" class="full-view hidden" aria-label="Privacy">
+  <section id="privacyView" class="full-view crystal hidden" aria-label="Privacy">
     <div class="msg-head">
       <button id="privacyBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
       <h2>🔒 Privacy</h2>
@@ -488,23 +519,23 @@
         <p class="muted">Who can see my personal info</p>
         <div id="privacyRows">
           <button type="button" class="privacy-row" id="privacyLastSeenRow">
-            <span class="privacy-row-text"><strong>Last seen and online</strong><span id="privacyLastSeenVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#3b82f6;--c2:#93c5fd">👁️</span> Last seen and online</strong><span id="privacyLastSeenVal" class="muted">Everyone</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="privacyPhotoRow">
-            <span class="privacy-row-text"><strong>Profile picture</strong><span id="privacyPhotoVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">🖼️</span> Profile picture</strong><span id="privacyPhotoVal" class="muted">Everyone</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="privacyAboutRow">
-            <span class="privacy-row-text"><strong>About</strong><span id="privacyAboutVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#a78bfa;--c2:#ddd6fe">✍️</span> About</strong><span id="privacyAboutVal" class="muted">Everyone</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="privacyLinksRow">
-            <span class="privacy-row-text"><strong>Links</strong><span id="privacyLinksVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#0ea5e9;--c2:#7dd3fc">🔗</span> Links</strong><span id="privacyLinksVal" class="muted">Everyone</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="privacyStatusRow">
-            <span class="privacy-row-text"><strong>Status</strong><span id="privacyStatusVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#f59e0b;--c2:#fcd34d">💬</span> Status</strong><span id="privacyStatusVal" class="muted">Everyone</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
         </div>
@@ -518,7 +549,7 @@
   </section>
 
   <!-- Full-screen Account (?v=25, queue #29): collapsed tab in Settings — tap "Account" to open -->
-  <section id="accountView" class="full-view hidden" aria-label="Account">
+  <section id="accountView" class="full-view crystal hidden" aria-label="Account">
     <div class="msg-head">
       <button id="accountBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
       <h2>👤 Account</h2>
@@ -526,31 +557,31 @@
     <div id="accountCard">
         <div id="accountRows">
           <button type="button" class="privacy-row" id="accountAddRow">
-            <span class="privacy-row-text"><strong>➕ Add account</strong><span class="muted">Switch accounts on this device</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#3b82f6;--c2:#93c5fd">➕</span> Add account</strong><span class="muted">Switch accounts on this device</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="accountPasswordRow">
-            <span class="privacy-row-text"><strong>Password</strong><span class="muted">Change your password</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">🔑</span> Password</strong><span class="muted">Change your password</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="accountEmailRow">
-            <span class="privacy-row-text"><strong>Email address</strong><span id="accountEmailVal" class="muted">—</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#0ea5e9;--c2:#7dd3fc">✉️</span> Email address</strong><span id="accountEmailVal" class="muted">—</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="accountUsernameRow">
-            <span class="privacy-row-text"><strong>Username</strong><span id="accountUsernameVal" class="muted">—</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#14b8a6;--c2:#5eead4">👤</span> Username</strong><span id="accountUsernameVal" class="muted">—</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="accountPhoneRow">
-            <span class="privacy-row-text"><strong>Change phone number</strong><span id="accountPhoneVal" class="muted">—</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#3b82f6;--c2:#93c5fd">📱</span> Change phone number</strong><span id="accountPhoneVal" class="muted">—</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="accountLockRow">
-            <span class="privacy-row-text"><strong>🔒 App lock</strong><span id="accountLockVal" class="muted">Off</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">🔒</span> App lock</strong><span id="accountLockVal" class="muted">Off</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row" id="accountSecretRow">
-            <span class="privacy-row-text"><strong>🔑 Secret word</strong><span class="muted">The word that opens Messaging</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#f59e0b;--c2:#fcd34d">🔑</span> Secret word</strong><span class="muted">The word that opens Messaging</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
           <button type="button" class="privacy-row account-row-danger" id="accountLogoutRow">
@@ -1086,7 +1117,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=25"></script>
-<script src="app.js?v=25" defer></script>
+<script src="firebase-config.js?v=26"></script>
+<script src="app.js?v=26" defer></script>
 </body>
 </html>

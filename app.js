@@ -2183,6 +2183,7 @@
       $("annCard").classList.add("hidden");
       $("adminPhotoBox").classList.add("hidden");
       $("findUserIconBtn").classList.add("hidden");
+      $("msgSettingsIconBtn").classList.add("hidden");
       closeAllViews();
       $("headerUserName").textContent = "";
       $("headerAvatar").classList.add("hidden");
@@ -2191,6 +2192,7 @@
     $("authCard").classList.add("hidden");
     $("msgMain").classList.remove("hidden");
     $("findUserIconBtn").classList.remove("hidden");
+    $("msgSettingsIconBtn").classList.remove("hidden");
     var name = user.displayName || user.email.split("@")[0];
     $("headerUserName").textContent = name;
     $("headerAvatar").textContent = initialOf(name);
@@ -5950,6 +5952,7 @@
     // opens its own full-screen view; the ⋮ menu is a small dropdown.
     $("profileToggle").addEventListener("click", function () { openSettingsView(); });
     $("findUserIconBtn").addEventListener("click", function () { openFindView(); });
+    $("msgSettingsIconBtn").addEventListener("click", function () { openSettingsView(); });
     $("msgMenuBtn").addEventListener("click", function (e) {
       e.stopPropagation();
       var m = $("msgMenu");
@@ -6057,6 +6060,7 @@
       else if (e.key === "Backspace") { lockBuf = lockBuf.slice(0, -1); renderLockDots(); }
     });
     $("accountLogoutRow").addEventListener("click", doLogout);
+    $("settingsLogoutBtn").addEventListener("click", doLogout);
     $("accountSheetCancel").addEventListener("click", closeAccountSheet);
     $("accountSheetBackdrop").addEventListener("click", closeAccountSheet);
     $("accountSheetBody").addEventListener("click", function (e) {
@@ -6085,19 +6089,6 @@
     $("fontSmallBtn").addEventListener("click", function () { applyFontSize("small"); });
     $("fontMediumBtn").addEventListener("click", function () { applyFontSize("medium"); });
     $("fontLargeBtn").addEventListener("click", function () { applyFontSize("large"); });
-    // Invite friends (?v=24): system share sheet, or copy + toast.
-    $("inviteBtn").addEventListener("click", function () {
-      var u = me();
-      var handle = (u && u.username) ? "@" + u.username : "me";
-      var text = "Chat with me on TRexiBook: " + handle + "\nhttps://taslimrishu-17.github.io/TRexiBook/";
-      if (navigator.share) {
-        navigator.share({ text: text }).catch(function () {});
-      } else if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () { showToast("Invite link copied"); }).catch(function () { showToast("Could not copy the invite link."); });
-      } else {
-        showToast("Sharing is not available on this device.");
-      }
-    });
     // (?v=24, queue #22) Send feedback to admin.
     $("feedbackRowBtn").addEventListener("click", openFeedbackSheet);
     // (?v=25, queue #27) Share app.
