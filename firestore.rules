@@ -13,12 +13,15 @@ service cloud.firestore {
     // Update: the owner may edit their own profile but never the banned
     // flag; only the admin (taslim.rishu@gmail.com) may flip banned,
     // and only that field — so a banned user can never unban themself.
+    // NOTE: .get('banned', false) — plain .banned errors the rule on
+    // docs with no banned field yet, which denied EVERY profile update
+    // (username saves showed as "taken").
     match /users/{uid} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && request.auth.uid == uid;
       allow update: if isSignedIn() && (
         (request.auth.uid == uid
-          && request.resource.data.banned == resource.data.banned)
+          && request.resource.data.get('banned', false) == resource.data.get('banned', false))
         || (request.auth.token.email == 'taslim.rishu@gmail.com'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned']))
       );
