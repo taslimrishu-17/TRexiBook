@@ -195,6 +195,7 @@
   var fb = null; // { auth, db, storage, fns... } once Firebase loads
   var activeChat = null; // { kind: 'direct'|'group', id, title, path, otherUid, membersCount }
   var unsubMessages = null, unsubChats = null, unsubGroups = null, unsubUsers = null, unsubPresence = null;
+  var typingListTick = null; // (?v=24, queue #19) 3s list re-render so "typing…" expires on time
   // Messaging upgrades (2026-12-02): read receipts, typing, reactions, edit/delete.
   var chatMsgs = [];          // [{id, data}] of the open chat, in order
   var chatSeenBy = {};        // uid -> Timestamp of the last message they read
@@ -211,44 +212,124 @@
   var presencePagehideBound = false;
   function onPresencePagehide() { markOfflineUid(currentUser && currentUser.uid); }
   var unreadCount = 0;
-  var usersByUid = {};   // uid -> { displayName, email } (filled by loadUsers)
+  var usersByUid = {};   // uid -> { displayName, username, presence } — NEVER email/phone for others (see publicName)
   var usersLoaded = false; // true once the first users snapshot has arrived
-  var ADMIN_EMAIL = "taslim.rishu@gmail.com"; // only this account sees the Admin Panel
+  var ADMIN_UID = "kXPTW4rYBzd3SVYpgbDpEBEE6xj2"; // Rishú's uid, verified live 2026-12-02 — admin checks use the uid (never the email) so they survive an email/phone change
+  // (?v=24) Private contacts: my own {email, phone, phoneHistory} from
+  // privateContacts/{myUid} (owner+admin only). Other users' email/phone
+  // are never read or rendered (see publicName).
+  var myContacts = null;            // my privateContacts doc data, or null
+  var contactsCache = {};           // admin-side: uid -> {email, phone, phoneHistory} | null (fetched)
+  var adminContactsByUid = {};      // admin list: uid -> {email, phone}
+  var adminContactsLoaded = false;  // admin privateContacts collection load, once per session
+  var adminContactsLoading = false;
+  var privateContactsHealed = false; // self-heal migration runs once per session
+  var findSearchToken = 0;          // guards async Find lookups against fast typing
   var lastSeenMsg = {};  // "direct:<id>" / "group:<id>" -> lastMessage (for unread badge)
+  // (?v=24) List-preview fallback for chats whose doc lastMessage is "":
+  // docs that predate the field (e.g. the Moumita chat, 79 messages yet
+  // lastMessage "") would otherwise preview as "Personal chat".
+  var lastMsgFallback = {};        // chatId -> latest message text (only used when doc lastMessage is empty)
+  var lastMsgFallbackAt = {};      // chatId -> createdAt millis of that fallback message
+  var lastMsgFallbackDone = {};    // chatId -> true once the lookup finished (found or not)
+  var lastMsgFallbackPending = {}; // chatId -> true while a lookup is in flight
+  var lastMsgBackfilled = {};      // chatId -> true once the self-healing backfill was attempted
+  // Same display text a message gets when it is sent (see sendToChat).
+  function msgPreviewText(m) {
+    if (!m) return "";
+    if (m.contact) return "👤 Contact: " + contactDisplay(m.contact);
+    if (m.poll) return "📊 Poll: " + (m.poll.question || "");
+    if (m.text) return m.text;
+    if (m.type) return "[" + m.type + "]";
+    return "";
+  }
+  // One-shot lookup of a chat's latest message, only for chats whose doc
+  // lastMessage is empty. Cached per chat, at most once per session (a
+  // failed lookup retries on a later render; a finished one never does).
+  function fetchLastMsgFallback(chatId) {
+    if (!fb || !currentUser || !chatId || lastMsgFallbackDone[chatId] || lastMsgFallbackPending[chatId]) return;
+    lastMsgFallbackPending[chatId] = true;
+    fb.getDocs(fb.query(fb.collection(fb.db, "chats", chatId, "messages"), fb.orderBy("createdAt", "desc"), fb.limit(1))).then(function (snap) {
+      delete lastMsgFallbackPending[chatId];
+      lastMsgFallbackDone[chatId] = true;
+      snap.forEach(function (d) {
+        var dd = d.data();
+        var t = msgPreviewText(dd);
+        if (!t) return;
+        // (?v=24, queue #19) A cleared message never becomes the preview.
+        if (msgClearedForMe(dd, chatId)) return;
+        var at = msgCreatedMillis(dd);
+        // (?v=24) Admin-chat oversight: never leak a message hidden from
+        // me into the list preview — a sender-deleted message, or one
+        // expired under the disappearing timer. Expired chats preview a
+        // neutral line instead of the text.
+        var chat = null;
+        (chatListData.chats || []).forEach(function (cc) { if (cc.id === chatId) chat = cc; });
+        // (?v=24, queue #18) Never leak a message I deleted for myself
+        // into the list preview — in ANY chat, not only admin chats.
+        if (dd.deletedForSender && dd.senderId === currentUser.uid) return;
+        if (chat && adminOversight(chat)) {
+          if ((chat.disappearTimer || 0) > 0 && at && Date.now() - at > chat.disappearTimer * 1000) {
+            lastMsgFallback[chatId] = "🕐 Disappearing messages on";
+            lastMsgFallbackAt[chatId] = at;
+            return;
+          }
+        }
+        lastMsgFallback[chatId] = t;
+        lastMsgFallbackAt[chatId] = at;
+      });
+      if (lastMsgFallback[chatId]) { renderChatList(); if (previewUid && previewChatRows) renderPreviewChats(previewUid, previewChatRows); }
+    }).catch(function () { delete lastMsgFallbackPending[chatId]; });
+  }
 
   /* ---------- v22 state ---------- */
   var chatFilter = "all"; // all | unread | personal | archived
   var chatListData = { chats: [], groups: [] };
   var unreadChats = {};   // chatId -> true (unread, not muted, not open)
-  var unsubNotes = null, unsubVocab = null, unsubAnn = null, unsubReports = null;
+  var unsubVocab = null, unsubAnn = null, unsubReports = null;
   var unsubStoriesList = [];
   // Render signatures (?v=22 quality): skip list rebuilds when nothing
   // changed, so snapshot updates never blink or jank the UI.
   var chatListSig = "", adminListSig = "", reportsSig = "", savedSig = "";
-  var notesSig = "", vocabSig = "", storiesSig = "";
+  var vocabSig = "", storiesSig = "";
   var lastChatFilter = "all";
   var storiesById = {};   // storyId -> data
   var replyTo = null;     // {id, text, senderName}
   var sheetChat = null;   // {id, otherUid, name}
   var forwardMsgId = null;
+  var forwardMsgIds = null; // array when forwarding several selected messages
+  var fwdSelected = {}; // (?v=24, queue #24) forward picker multi-select: chatId -> true
+  var pendingFindUsername = null; // (?v=24, queue #24) ?u=<username> from the launch URL
+  var feedbackUnsub = null; // (?v=24, queue #22) admin feedback listener
+  var editingDraftId = null; // (?v=24, queue #24) story draft currently loaded in the composer
+  var selectMode = false;   // (?v=24, queue #16) multi-select mode
+  var selectedIds = {};     // msg id -> true, in selection mode
+  var newBelowCount = 0;    // (?v=24, queue #16) new messages below the fold
+  var swipedRowId = null;   // (?v=24, queue #16) chat id of the swiped-open row
+  var swipedRowDir = 0;     // -1 = slid left, 1 = slid right
   var reportTarget = null; // {uid, name, msgId, msgText, storyId}
   var msgTranslations = {}; // msgId -> {text, hidden}
   var msgSearchQuery = "";
   var searchMatches = [];
   var searchIdx = -1;
   var confirmCallback = null;
+  var confirmPasswordMode = false; // the confirm box is asking for the password (?v=24, account deletion)
+  var confirmTextMode = false; // the confirm box is asking for a text value (?v=24, nickname)
   var lastShownWord = null; // {word, meaning, pos}
   var lastShownAudio = "";
   var savedCache = {};     // chatId/msgId -> {chatName, sender, text, otherUid}
   var pendingJumpMsgId = null;
   var myVocabWords = [];   // [{id, data}]
-  var myNotes = [];        // [{id, data}]
   var adminSearchQ = "";
   var suppressChatClickUntil = 0; // set on chat-row long-press so the tap doesn't also open the chat
   var featureTrackCache = {}; // feature name -> ms of last usage write (1h throttle)
   var storyBg = 0;
   var storyPrivacy = "everyone";
   var storyCustomUids = []; // picked uids for custom story privacy
+  var storyTextSize = "medium"; // (?v=24, queue #22) small | medium | large
+  var storyBold = false; // (?v=24, queue #22)
+  var storyGrad = ""; // (?v=24, queue #22) gradient CSS, "" = solid bgColor
+  var storyPollOptCount = 2; // (?v=24, queue #23) visible poll option inputs, 2–4
   var storyView = null;    // {ownerUid, stories: [{id, data}], idx}
 
   /* ---------- Dictionary ---------- */
@@ -451,21 +532,153 @@
   /* ---------- Themes (?v=21): 5 themes, picked in Settings ----------
      Applied on <html> so the whole app (Dictionary too) changes.
      Choice is saved in localStorage; a tiny inline script in <head>
-     applies it before first paint. */
-  var THEMES = ["teal", "dark", "cream", "purple", "ocean"];
+     applies it before first paint.
+     (?v=24, queue #18) "Auto" follows the phone's system dark/light
+     setting (matchMedia) — Dark when the system is dark, Teal when
+     light — and updates live if the system setting changes. */
+  var THEMES = ["teal", "dark", "cream", "purple", "ocean", "auto", "custom"];
   function savedTheme() {
     try { var t = localStorage.getItem("trexibook-theme"); return THEMES.indexOf(t) !== -1 ? t : "teal"; }
     catch (e) { return "teal"; }
   }
+  function resolveTheme(name) {
+    if (name === "auto") {
+      try { return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "teal"; }
+      catch (e) { return "teal"; }
+    }
+    return name;
+  }
+  // (?v=24, queue #20) Custom theme builder: 5 colors saved in
+  // localStorage (trexibook-custom-theme). Applied as inline CSS
+  // variables so they win over any base theme; picking a named theme
+  // clears them again. The same mapping lives in the inline head
+  // script so the custom colors apply before first paint.
+  function getCustomTheme() {
+    try {
+      var c = JSON.parse(localStorage.getItem("trexibook-custom-theme") || "null");
+      return (c && c.gradStart && c.gradEnd && c.accent && c.bg && c.bubble) ? c : null;
+    } catch (e) { return null; }
+  }
+  function applyCustomThemeVars(c) {
+    var s = document.documentElement.style;
+    s.setProperty("--accent-grad", "linear-gradient(135deg," + c.gradStart + " 0%," + c.gradEnd + " 100%)");
+    s.setProperty("--accent", c.accent);
+    s.setProperty("--accent-deep", c.accent);
+    s.setProperty("--accent-soft", c.accent + "33");
+    s.setProperty("--bg", c.bg);
+    s.setProperty("--bubble-grad", "linear-gradient(135deg," + c.bubble + " 0%," + c.bubble + " 100%)");
+  }
+  function clearCustomThemeVars() {
+    var s = document.documentElement.style;
+    ["--accent-grad", "--accent", "--accent-deep", "--accent-soft", "--bg", "--bubble-grad"].forEach(function (p) { s.removeProperty(p); });
+  }
+  function refreshCustomThemeBtn() {
+    var c = getCustomTheme();
+    var b = $("customThemePickBtn");
+    if (!b) return;
+    b.classList.toggle("hidden", !c);
+    if (c) {
+      var dot = b.querySelector(".dot");
+      if (dot) dot.style.background = c.accent;
+    }
+  }
   function applyTheme(name) {
     if (THEMES.indexOf(name) === -1) name = "teal";
-    document.documentElement.setAttribute("data-theme", name);
+    if (name === "custom" && !getCustomTheme()) name = "teal";
+    if (name === "custom") {
+      clearCustomThemeVars();
+      applyCustomThemeVars(getCustomTheme());
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      clearCustomThemeVars();
+      document.documentElement.setAttribute("data-theme", resolveTheme(name));
+    }
     try { localStorage.setItem("trexibook-theme", name); } catch (e) {}
     Array.prototype.forEach.call(document.querySelectorAll(".theme-btn"), function (b) {
       var on = b.getAttribute("data-theme") === name;
       b.classList.toggle("active", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
+  }
+
+  /* ---------- App lock (?v=24, queue #18) ----------
+     A casual 4-digit PIN lock: the PIN lives in localStorage ONLY, on
+     this device — never on the account, never in Firestore, never sent
+     anywhere. On every fresh page load with a PIN set, a full lock
+     screen covers everything until the PIN is entered. This is NOT
+     bank-grade security (localStorage can be read by anyone with the
+     device) — the UI says so honestly. Forgot PIN: no recovery exists;
+     clearing the app data resets it (and signs the user out). */
+  var lockBuf = "";
+  function getStoredPin() {
+    try { var p = localStorage.getItem("trexibook-pin") || ""; return /^\d{4}$/.test(p) ? p : ""; }
+    catch (e) { return ""; }
+  }
+  function setStoredPin(pin) {
+    try { if (pin) localStorage.setItem("trexibook-pin", pin); else localStorage.removeItem("trexibook-pin"); } catch (e) {}
+  }
+  function renderLockDots() {
+    var dots = $("lockDots");
+    if (!dots) return;
+    Array.prototype.forEach.call(dots.querySelectorAll("span"), function (s, i) { s.classList.toggle("filled", i < lockBuf.length); });
+  }
+  function unlockApp() {
+    lockBuf = "";
+    renderLockDots();
+    $("lockMsg").textContent = "";
+    $("lockScreen").classList.add("hidden");
+  }
+  function lockDigit(d) {
+    if (lockBuf.length >= 4) return;
+    lockBuf += d;
+    renderLockDots();
+    if (lockBuf.length === 4) {
+      if (lockBuf === getStoredPin()) { unlockApp(); return; }
+      $("lockMsg").textContent = "Wrong PIN — try again.";
+      var sc = $("lockScreen");
+      sc.classList.remove("lock-shake"); void sc.offsetWidth; sc.classList.add("lock-shake");
+      lockBuf = "";
+      setTimeout(renderLockDots, 250);
+    }
+  }
+  function openPinSheet() {
+    var has = !!getStoredPin();
+    $("pinSheetTitle").textContent = has ? "Change app lock PIN" : "Set app lock PIN";
+    $("pinCurrentBox").classList.toggle("hidden", !has);
+    $("pinCurrentInput").value = ""; $("pinNewInput").value = ""; $("pinConfirmInput").value = "";
+    $("pinMsg").textContent = "";
+    $("pinSaveBtn").textContent = has ? "Change PIN" : "Set PIN";
+    $("pinRemoveBtn").classList.toggle("hidden", !has);
+    $("pinSheetBackdrop").classList.remove("hidden");
+    $("pinSheet").classList.remove("hidden");
+    var f = has ? $("pinCurrentInput") : $("pinNewInput");
+    if (f) f.focus();
+  }
+  function closePinSheet() {
+    $("pinSheetBackdrop").classList.add("hidden");
+    $("pinSheet").classList.add("hidden");
+  }
+  function savePin() {
+    var has = !!getStoredPin();
+    var msg = $("pinMsg");
+    var cur = $("pinCurrentInput").value.trim();
+    var nw = $("pinNewInput").value.trim();
+    var cf = $("pinConfirmInput").value.trim();
+    if (has && cur !== getStoredPin()) { msg.textContent = "Current PIN is wrong."; return; }
+    if (!/^\d{4}$/.test(nw)) { msg.textContent = "Enter a 4-digit PIN."; return; }
+    if (nw !== cf) { msg.textContent = "New PINs do not match."; return; }
+    setStoredPin(nw);
+    renderAccountSection();
+    closePinSheet();
+    showToast(has ? "PIN changed." : "App lock is on.");
+  }
+  function removePin() {
+    var msg = $("pinMsg");
+    if ($("pinCurrentInput").value.trim() !== getStoredPin()) { msg.textContent = "Current PIN is wrong."; return; }
+    setStoredPin("");
+    renderAccountSection();
+    closePinSheet();
+    showToast("App lock removed.");
   }
 
   function switchView(name) {
@@ -493,6 +706,74 @@
     b.classList.toggle("hidden", unreadCount <= 0);
   }
 
+  // (?v=24, queue #17) Mark as unread: the badge counts the union of
+  // live unreads and chats I manually marked unread (stored on my users
+  // doc as unreadChats, same pattern as muted/archived/pinned/deleted).
+  // Muted chats never count and deleted chats are stripped on delete.
+  function isMarkedUnread(chatId) {
+    var my = me() || {};
+    return (my.unreadChats || []).indexOf(chatId) !== -1;
+  }
+  // (?v=24, queue #24) Mark all as read: users-doc readAllAt (millis).
+  // Messages at or before it count as read for me; newer ones show
+  // unread normally. Owner-writable, no rules change.
+  function readAllAtForMe() { var my = me() || {}; return (typeof my.readAllAt === "number") ? my.readAllAt : 0; }
+  function chatLastAt(chatId) {
+    var found = null;
+    (chatListData.chats || []).forEach(function (c) { if (c.id === chatId) found = c; });
+    if (!found) return 0;
+    var t = found.lastMessageAt;
+    return (t && t.toMillis) ? t.toMillis() : 0;
+  }
+  function doMarkAllRead() {
+    if (!fb || !currentUser) return;
+    var now = Date.now();
+    unreadChats = {};
+    var u = usersByUid[currentUser.uid];
+    if (u) { u.readAllAt = now; u.unreadChats = []; }
+    fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), { readAllAt: now, unreadChats: [] }).catch(function () {});
+    recalcUnreadCount();
+    renderChatList();
+    showToast("All chats marked as read");
+  }
+  function recalcUnreadCount() {
+    var my = me() || {};
+    var muted = my.mutedChats || [];
+    var deleted = my.deletedChats || [];
+    var ids = {};
+    Object.keys(unreadChats).forEach(function (id) { ids[id] = true; });
+    (my.unreadChats || []).forEach(function (id) { ids[id] = true; });
+    var readAllAt = readAllAtForMe();
+    unreadCount = Object.keys(ids).filter(function (id) {
+      if (muted.indexOf(id) === -1 && deleted.indexOf(id) === -1) {
+        if (readAllAt > 0) {
+          var at = chatLastAt(id);
+          if (at === 0 || at <= readAllAt) return false;
+        }
+        return true;
+      }
+      return false;
+    }).length;
+    updateBadge();
+  }
+
+  // (?v=24, queue #19) Clear chat: per-user marker on MY users doc,
+  // clearedChats {chatId: clearedAtMillis}. Messages created at or
+  // before that time are hidden from MY view only — the other side
+  // keeps everything, the admin is unaffected, docs are never deleted.
+  // A message still sending (no createdAt yet) is never treated as cleared.
+  function clearedAtFor(chatId) {
+    var my = me() || {};
+    var v = (my.clearedChats || {})[chatId];
+    return (typeof v === "number") ? v : 0;
+  }
+  function msgClearedForMe(m, chatId) {
+    var at = clearedAtFor(chatId);
+    if (!at || !m) return false;
+    var ms = (m.createdAt && m.createdAt.toMillis) ? m.createdAt.toMillis() : 0;
+    return ms !== 0 && ms <= at;
+  }
+
   /* ---------- Full-screen views (?v=23) ----------
      Settings, Find user, Saved Messages and Admin Panel each open as
      their own full-screen interface sliding in from the right — never
@@ -514,13 +795,13 @@
     setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); if (done) done(); }, 240);
   }
   function closeAllViews() {
-    ["settingsView", "findView", "savedView", "adminView"].forEach(function (id) {
+    ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView"].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.classList.add("hidden");
       el.classList.remove("slide-in", "slide-out");
     });
-    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open");
+    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open");
     closeMsgMenu();
   }
   function closeMsgMenu() {
@@ -532,7 +813,7 @@
   function openSettingsView() {
     closeAllViews();
     openFullView("settingsView", "settings-open");
-    renderSettingsToggles(); renderPrivacyUI(); renderBlockedList();
+    renderSettingsToggles(); renderPrivacyUI(); renderBlockedList(); renderPrivacySection(); updateLinkUI(); renderAccountSection();
   }
   function closeSettingsView() { closeFullView("settingsView", "settings-open"); }
   function openFindView() {
@@ -553,9 +834,284 @@
     closeAllViews();
     openFullView("adminView", "admin-open");
     renderAdminList();
+    renderFeedbackList(); // (?v=24, queue #22) starts the feedback listener once
   }
   function closeAdminView() {
     closeFullView("adminView", "admin-open", function () { openSettingsView(); });
+  }
+
+  /* ---------- Admin analytics (?v=24, queue #20) ----------
+     Simple canvas-drawn bar charts (no external libraries): messages
+     per user, messages per day over the last 14 days, stories per user,
+     most active hour (from message createdAt hours). Reads are bounded
+     (200 recent messages per chat) and admin-only — the panel already
+     is. No rules change: the admin can already read all chats/messages. */
+  function drawBarChart(canvas, labels, values) {
+    if (!canvas) return;
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    var W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    var max = values.length ? Math.max.apply(null, values) : 0;
+    if (!values.length || max === 0) { ctx.fillStyle = "#64748b"; ctx.font = "13px sans-serif"; ctx.textAlign = "left"; ctx.fillText("No data yet.", 10, 20); return; }
+    var padL = 8, padB = 22, padT = 8, n = values.length;
+    var bw = (W - padL * 2) / n;
+    var barW = Math.min(34, bw * 0.6);
+    ctx.font = "11px sans-serif";
+    labels.forEach(function (lb, i) {
+      var v = values[i];
+      var h = (H - padB - padT) * (v / max);
+      var x = padL + i * bw + (bw - barW) / 2, y = H - padB - h;
+      ctx.fillStyle = "#0d9488";
+      ctx.fillRect(x, y, barW, h);
+      ctx.fillStyle = "#0f172a";
+      ctx.textAlign = "center";
+      ctx.fillText(String(v), x + barW / 2, y - 4);
+      ctx.fillStyle = "#64748b";
+      ctx.fillText(lb.length > 8 ? lb.slice(0, 8) : lb, x + barW / 2, H - 8);
+    });
+  }
+  function loadAnalytics() {
+    if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+    $("analyticsMsg").textContent = "Loading…";
+    var perUser = {}, perDay = {}, perHour = [], i;
+    for (i = 0; i < 24; i++) perHour[i] = 0;
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var dayKeys = [];
+    for (i = 13; i >= 0; i--) { var d = new Date(today.getTime() - i * 86400000); dayKeys.push(d.toISOString().slice(0, 10)); perDay[dayKeys[dayKeys.length - 1]] = 0; }
+    fb.getDocs(fb.collection(fb.db, "chats")).then(function (snap) {
+      var jobs = [];
+      snap.forEach(function (cd) {
+        jobs.push(fb.getDocs(fb.query(fb.collection(fb.db, "chats", cd.id, "messages"), fb.orderBy("createdAt", "desc"), fb.limit(200))).then(function (ms) {
+          ms.forEach(function (md) {
+            var m = md.data();
+            var uid = m.senderId || "?";
+            perUser[uid] = (perUser[uid] || 0) + 1;
+            var at = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate() : null;
+            if (at) {
+              perHour[at.getHours()]++;
+              var key = at.toISOString().slice(0, 10);
+              if (key in perDay) perDay[key]++;
+            }
+          });
+        }).catch(function () {}));
+      });
+      return Promise.all(jobs);
+    }).then(function () {
+      return fb.getDocs(fb.collection(fb.db, "stories")).then(function (snap) {
+        var perStoryUser = {};
+        snap.forEach(function (d) { var s = d.data(); perStoryUser[s.userId || "?"] = (perStoryUser[s.userId || "?"] || 0) + 1; });
+        return perStoryUser;
+      }).catch(function () { return {}; });
+    }).then(function (perStoryUser) {
+      function nameFor(uid) { var u = usersByUid[uid]; return (u && (u.displayName || u.username)) || uid.slice(0, 6); }
+      var uids = Object.keys(perUser).sort(function (a, b) { return perUser[b] - perUser[a]; }).slice(0, 8);
+      drawBarChart($("chartMsgUser"), uids.map(nameFor), uids.map(function (u) { return perUser[u]; }));
+      drawBarChart($("chartMsgDay"), dayKeys.map(function (k) { return k.slice(5); }), dayKeys.map(function (k) { return perDay[k]; }));
+      var sUids = Object.keys(perStoryUser).sort(function (a, b) { return perStoryUser[b] - perStoryUser[a]; }).slice(0, 8);
+      drawBarChart($("chartStories"), sUids.map(nameFor), sUids.map(function (u) { return perStoryUser[u]; }));
+      var bestH = 0;
+      perHour.forEach(function (v, h) { if (v > perHour[bestH]) bestH = h; });
+      $("analyticsHour").textContent = perHour[bestH] ? ("Most active hour: " + bestH + ":00 – " + bestH + ":59 (" + perHour[bestH] + " messages)") : "No messages yet.";
+      drawBarChart($("chartHour"), perHour.map(function (_, h) { return String(h); }), perHour);
+      $("analyticsBox").classList.remove("hidden");
+      $("analyticsMsg").textContent = "Loaded.";
+    }).catch(function () { $("analyticsMsg").textContent = "Could not load analytics."; });
+  }
+
+  /* ---------- Admin account preview (read-only, ?v=24) ----------
+     The admin sees a user's full interface as they see it: profile,
+     their chats, stories, settings, saved messages, vocabulary.
+     STRICTLY READ-ONLY: no composer, no markRead, no edits, no state
+     changes on their account. The admin stays signed in as admin — this
+     only renders the target user's data; it never logs in as them and
+     never touches their credentials. Story rows are a static list on
+     purpose: opening the story viewer would offer reply/mute/report
+     actions, which must not exist in a read-only preview. */
+  var previewUid = null;
+  var previewChatRows = null;   // last fetched chat docs for the previewed user
+  var previewSavedCache = {};   // chatId/msgId -> {chatName, sender, text}
+  function openPreviewView(uid) {
+    if (!isAdminUser()) return;
+    var u = usersByUid[uid];
+    if (!u) return;
+    previewUid = uid;
+    previewChatRows = null;
+    renderPreviewHeader(uid);
+    // The preview opens on top of the admin panel; it never calls
+    // closeAllViews, so Back returns to the user detail underneath.
+    openFullView("previewView", "preview-open");
+    loadPreviewChats(uid);
+    loadPreviewStories(uid);
+    renderPreviewSettings(u);
+    loadPreviewSaved(uid);
+    loadPreviewVocab(uid);
+  }
+  function renderPreviewHeader(uid) {
+    var u = usersByUid[uid];
+    if (!u) return;
+    var contact = contactsCache[uid];
+    var email = (contact && contact.email) || u.email || "";
+    var phone = (contact && contact.phone) || u.phone || "";
+    var name = publicName(u, email);
+    setAvatarEl($("previewAvatar"), u);
+    $("previewName").textContent = name;
+    var joined = "";
+    try { if (u.createdAt && u.createdAt.toDate) joined = u.createdAt.toDate().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) {}
+    var meta = esc(email) + (u.username ? ' · @' + esc(u.username) : '');
+    if (u.bio) meta += '<br>Bio: ' + esc(u.bio);
+    if (u.profileLink) meta += '<br>Link: ' + esc(u.profileLink);
+    if (phone) meta += '<br>Phone: ' + esc(phone);
+    (contact && contact.phoneHistory || []).forEach(function (h) {
+      meta += '<br>Old number: ' + esc(h.number || "") + (historyDate(h) ? ' (' + esc(historyDate(h)) + ')' : '');
+    });
+    meta += '<br>Joined ' + esc(joined || "—");
+    $("previewMeta").innerHTML = meta;
+    var st = u.banned === true ? "Banned" : (isOnline(u) ? "Online" : (statusText(u) || "Offline"));
+    $("previewStatus").textContent = "Status: " + st;
+    if (contactsCache[uid] === undefined) loadPrivateContact(uid, function () {
+      if (previewUid === uid) { renderPreviewHeader(uid); renderPreviewSettings(usersByUid[uid]); }
+    });
+  }
+  function closePreviewView() { previewUid = null; previewChatRows = null; closeFullView("previewView", "preview-open"); }
+  function loadPreviewChats(uid) {
+    var ul = $("previewChats");
+    if (!ul) return;
+    ul.innerHTML = '<li class="muted">Loading…</li>';
+    fb.getDocs(fb.query(fb.collection(fb.db, "chats"), fb.where("participants", "array-contains", uid))).then(function (snap) {
+      if (previewUid !== uid) return;
+      var rows = [];
+      snap.forEach(function (d) { var c = d.data(); c.id = d.id; rows.push(c); });
+      previewChatRows = rows;
+      renderPreviewChats(uid, rows);
+    }).catch(function () { ul.innerHTML = '<li class="muted">Could not load chats.</li>'; });
+  }
+  function renderPreviewChats(uid, rows) {
+    var ul = $("previewChats");
+    if (!ul || previewUid !== uid) return;
+    rows.sort(function (a, b) {
+      var ta = (a.lastMessageAt && a.lastMessageAt.toMillis) ? a.lastMessageAt.toMillis() : 0;
+      var tb = (b.lastMessageAt && b.lastMessageAt.toMillis) ? b.lastMessageAt.toMillis() : 0;
+      return tb - ta;
+    });
+    ul.innerHTML = rows.map(function (c) {
+      var otherUid = (c.participants || []).filter(function (p) { return p !== uid; })[0] || "";
+      var other = usersByUid[otherUid];
+      var name = (other && (other.displayName || other.username || other.email)) || otherUid || "Chat";
+      var handle = other && other.username ? " @" + other.username : "";
+      // Unread as stored: has the target user seen the latest message?
+      var seenBy = c.seenBy || {};
+      var seen = seenBy[uid];
+      var read = !!(seen && seen.toMillis && c.lastMessageAt && c.lastMessageAt.toMillis && seen.toMillis() >= c.lastMessageAt.toMillis());
+      var preview = c.lastMessage || lastMsgFallback[c.id] || "";
+      if (!c.lastMessage && !lastMsgFallback[c.id]) fetchLastMsgFallback(c.id);
+      return '<li><button type="button" class="chat-item" data-preview-chat="' + esc(c.id) + '" data-preview-title="' + esc(name) + '">' +
+        '<span class="avatar-wrap">' + avatarHtml(other) + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + esc(name) + esc(handle) + '</span>' +
+        '<span class="chat-preview">' + esc(preview || "No messages yet") + ' · ' + (read ? "✓✓ Seen" : "✓ Sent") + '</span></span></button></li>';
+    }).join("") || '<li class="muted">No chats yet.</li>';
+  }
+  function loadPreviewStories(uid) {
+    var ul = $("previewStories");
+    if (!ul) return;
+    ul.innerHTML = '<li class="muted">Loading…</li>';
+    fb.getDocs(fb.query(fb.collection(fb.db, "stories"), fb.where("userId", "==", uid))).then(function (snap) {
+      if (previewUid !== uid) return;
+      var now = Date.now();
+      var rows = [];
+      // (?v=24, queue #18) Admin preview includes EXPIRED stories too,
+      // marked as such (admin sees all stories, standing rule).
+      snap.forEach(function (d) { var s = d.data(); rows.push(s); });
+      rows.sort(function (a, b) { return storyTimeMs(a) - storyTimeMs(b); });
+      ul.innerHTML = rows.map(function (s) {
+        var expired = s.expiresAt && s.expiresAt.toMillis && s.expiresAt.toMillis() < now;
+        var pollTxt = (s.poll && s.poll.question) ? ' · 📊 ' + esc(s.poll.question) : '';
+        return '<li><span style="display:inline-block;background:' + esc((s.bgGradient || s.bgColor) || "#0d9488") + ';color:#fff;border-radius:8px;padding:6px 10px">' + esc(s.content || "") + '</span>' +
+          '<span class="small">' + (s.caption ? esc(s.caption) + ' · ' : '') + esc(s.privacy || "everyone") + ' · 👁 ' + (s.viewCount || 0) + ' views · ' + esc(relTime(s.createdAt)) + (expired ? ' · ⏰ Expired' : '') + pollTxt + '</span></li>';
+      }).join("") || '<li class="muted">No stories.</li>';
+    }).catch(function () { ul.innerHTML = '<li class="muted">Could not load stories.</li>'; });
+  }
+  function renderPreviewSettings(u) {
+    var ul = $("previewSettings");
+    if (!ul) return;
+    function yn(v, defOn) { return (v === undefined ? defOn : !!v) ? "On" : "Off"; }
+    function names(list) {
+      return (list || []).map(function (id) { var x = usersByUid[id]; return (x && (x.displayName || x.username || x.email)) || id; }).join(", ") || "—";
+    }
+    var rows = [
+      // Admin sees everything: email + phone from privateContacts.
+      ["Email", (contactsCache[previewUid] && contactsCache[previewUid].email) || u.email || "—"],
+      ["Phone", (contactsCache[previewUid] && contactsCache[previewUid].phone) || u.phone || "—"],
+      ["Bio", u.bio || "—"],
+      ["Link", u.profileLink || "—"],
+      ["Gender", genderLabel(u.gender)],
+      ["Message privacy", (u.msgPrivacy || "everyone") + ((u.msgPrivacy === "selected") ? " — allowed: " + names(u.allowedUsers) : "")],
+      ["Read receipts", yn(u.readReceipts, true)],
+      // Privacy section (?v=24): the admin sees the user's choices here —
+      // and still sees the true last seen / online / photo / bio / link
+      // everywhere else regardless of them (silent admin exemption).
+      ["Last seen", privacyValLabel(u.lastSeenPrivacy)],
+      ["Online", privacyValLabel(u.onlinePrivacy || "same")],
+      ["Profile picture", privacyValLabel(u.photoPrivacy)],
+      ["About (bio)", privacyValLabel(u.bioPrivacy)],
+      ["Links", privacyValLabel(u.linksPrivacy)],
+      ["Status (story default)", privacyValLabel(u.statusPrivacy)],
+      // Theme lives in localStorage on their phone, never on the account.
+      ["Theme", "Saved on their phone — not stored on the account"],
+      ["Blocked users", names(u.blockedUids)],
+      ["Muted chats", String((u.mutedChats || []).length)],
+      ["Archived chats", String((u.archivedChats || []).length)],
+      ["Pinned chats", String((u.pinnedChats || []).length)],
+      ["Banned", u.banned === true ? "Yes" : "No"]
+    ];
+    ul.innerHTML = rows.map(function (r) { return '<li><span>' + esc(r[0]) + '</span><span class="small">' + esc(r[1]) + '</span></li>'; }).join("");
+  }
+  function loadPreviewSaved(uid) {
+    var ul = $("previewSaved");
+    if (!ul) return;
+    var u = usersByUid[uid];
+    var list = (u && u.starredMsgs) || [];
+    $("previewSavedEmpty").classList.toggle("hidden", list.length > 0);
+    if (!list.length) { ul.innerHTML = ""; return; }
+    ul.innerHTML = list.map(function (s) {
+      var key = s.chatId + "/" + s.msgId;
+      var c = previewSavedCache[key];
+      var label = c ? (esc(c.sender) + ": " + esc(c.text)) : "Loading…";
+      return '<li><button type="button" class="chat-item" data-preview-chat="' + esc(s.chatId) + '" data-preview-title="' + esc(c ? c.chatName : "Saved message") + '">' +
+        '<span class="chat-text"><span class="chat-name">⭐ ' + esc(c ? c.chatName : "Saved message") + '</span>' +
+        '<span class="chat-preview">' + label + '</span></span></button></li>';
+    }).join("");
+    list.forEach(function (s) {
+      var key = s.chatId + "/" + s.msgId;
+      if (previewSavedCache[key]) return;
+      fb.getDoc(fb.doc(fb.db, "chats", s.chatId)).then(function (cd) {
+        if (!cd.exists() || previewUid !== uid) return;
+        var parts = cd.data().participants || [];
+        var otherUid = parts.filter(function (p) { return p !== uid; })[0] || "";
+        var other = usersByUid[otherUid];
+        var chatName = (other && (other.displayName || other.username || other.email)) || "Chat";
+        return fb.getDoc(fb.doc(fb.db, "chats", s.chatId, "messages", s.msgId)).then(function (md) {
+          if (!md.exists() || previewUid !== uid) return;
+          var m = md.data();
+          previewSavedCache[key] = { chatName: chatName, sender: m.senderName || "", text: (m.text || "").slice(0, 80) };
+          if (previewUid === uid) loadPreviewSaved(uid);
+        });
+      }).catch(function () {});
+    });
+  }
+  function loadPreviewVocab(uid) {
+    var ul = $("previewVocab");
+    if (!ul) return;
+    ul.innerHTML = '<li class="muted">Loading…</li>';
+    fb.getDocs(fb.query(fb.collection(fb.db, "users", uid, "vocab"), fb.orderBy("addedAt", "desc"))).then(function (snap) {
+      if (previewUid !== uid) return;
+      var rows = [];
+      snap.forEach(function (d) { rows.push(d.data()); });
+      ul.innerHTML = rows.map(function (w) {
+        return '<li><span><strong>' + esc(w.word || "") + '</strong>' + (w.pos ? ' <span class="small">' + esc(w.pos) + '</span>' : '') + '</span>' +
+          '<span class="small">' + esc((w.meaning || "").slice(0, 60)) + '</span></li>';
+      }).join("") || '<li class="muted">No saved words yet.</li>';
+    }).catch(function () { ul.innerHTML = '<li class="muted">Could not load vocabulary.</li>'; });
   }
 
   /* ---------- v22 helpers ---------- */
@@ -568,17 +1124,171 @@
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.add("hidden"); }, 2600);
   }
-  function isAdminUser() { return !!(currentUser && currentUser.email === ADMIN_EMAIL); }
+  function isAdminUser() { return !!(currentUser && currentUser.uid === ADMIN_UID); }
   function me() { return (currentUser && usersByUid[currentUser.uid]) || null; }
+
+  /* ---------- Admin-chat oversight (?v=24) ----------
+     Disappearing messages, the delete marker and edit history apply ONLY
+     to chats with the admin. The admin side always sees everything; the
+     hiding below runs only for the NON-ADMIN viewer of an admin chat.
+     Normal user-to-user chats keep their current behavior exactly. */
+  function chatHasAdmin(chat) {
+    if (!chat) return false;
+    if (chat.participants) return chat.participants.indexOf(ADMIN_UID) !== -1;
+    if (chat.otherUid) return chat.otherUid === ADMIN_UID;
+    return false;
+  }
+  function adminOversight(chat) {
+    return !!currentUser && !isAdminUser() && chatHasAdmin(chat);
+  }
+  // Disappearing messages: timer in seconds on the chat doc (0 = off).
+  var DISAPPEAR_CHOICES = [0, 86400, 604800, 7776000]; // Off / 24h / 7d / 90d
+  function disappearLabel(sec) {
+    if (!sec) return "Off";
+    if (sec === 86400) return "24 hours";
+    if (sec === 604800) return "7 days";
+    if (sec === 7776000) return "90 days";
+    return Math.round(sec / 3600) + " hours";
+  }
+  function msgCreatedMillis(m) {
+    var t = m && m.createdAt;
+    if (!t) return 0;
+    if (t.toMillis) return t.toMillis();
+    if (t.seconds) return t.seconds * 1000;
+    return 0;
+  }
+  function msgExpired(m, timer) {
+    if (!timer) return false;
+    var at = msgCreatedMillis(m);
+    if (!at) return false;
+    return Date.now() - at > timer * 1000;
+  }
+  // Live data of the open chat doc (disappearTimer arrives here).
+  var chatDocData = null;
+  var disappearTick = null; // 60s re-render while a disappearing chat is open
+  function activeDisappearTimer() {
+    if (chatDocData && chatDocData.disappearTimer) return chatDocData.disappearTimer;
+    if (activeChat) {
+      var lc = null;
+      (chatListData.chats || []).forEach(function (c) { if (c.id === activeChat.id) lc = c; });
+      if (lc && lc.disappearTimer) return lc.disappearTimer;
+    }
+    return 0;
+  }
+  // True when this message must not be shown to ME (non-admin side of an
+  // admin chat): I deleted it for myself, or it expired under the timer.
+  // (?v=24, queue #18) "Delete for me" hides my own flagged message in
+  // ANY chat — not only admin chats. The other side still sees it (the
+  // flag only hides for the sender) and sees no marker: the red marker
+  // renders only for the admin.
+  function isHiddenFromMe(m) {
+    if (m.deletedForSender && m.senderId === currentUser.uid) return true;
+    if (!activeChat || !adminOversight(activeChat)) return false;
+    return msgExpired(m, activeDisappearTimer());
+  }
+  function visibleMsgs(list) {
+    // (?v=24, queue #19) Clear chat hides cleared messages from my view
+    // in ANY chat (chat view, pinned list, last-message recompute,
+    // backfill, multi-select). The admin preview never calls this.
+    if (activeChat) {
+      var at = clearedAtFor(activeChat.id);
+      if (at) list = list.filter(function (item) { return !msgClearedForMe(item.data, activeChat.id); });
+    }
+    if (!activeChat || !adminOversight(activeChat)) return list;
+    return list.filter(function (item) { return !isHiddenFromMe(item.data); });
+  }
+  function updateDisappearNotice() {
+    var el = $("disappearNotice");
+    if (!el) return;
+    var timer = activeChat && activeChat.kind === "direct" && chatHasAdmin(activeChat) ? activeDisappearTimer() : 0;
+    if (!timer) { el.classList.add("hidden"); el.textContent = ""; return; }
+    el.classList.remove("hidden");
+    el.textContent = "⏳ Disappearing messages on — messages disappear after " + disappearLabel(timer) + ".";
+  }
+
+  /* ---------- Contact privacy (?v=24) ----------
+     Other users see ONLY display name + @username — never email or
+     phone. Email/phone live in privateContacts/{uid} (owner + admin
+     only). Use publicName() for every non-admin rendering of another
+     user; ownName() for names stored on docs others will read. */
+  function publicName(u, fallback) {
+    return (u && (u.displayName || u.username)) || fallback || "User";
+  }
+  function ownName() {
+    return currentUser.displayName || (me() && me().username) || "User";
+  }
+  // Self-heal migration (runs once per session, after profiles load):
+  // accounts created before ?v=24 carry email/phone on their users doc.
+  // Copy them into privateContacts (+ the emails index), then strip the
+  // fields off the users doc so nobody else can read them there.
+  function ensurePrivateContacts() {
+    if (privateContactsHealed || !fb || !currentUser) return;
+    privateContactsHealed = true;
+    var uid = currentUser.uid;
+    var my = me() || {};
+    fb.getDoc(fb.doc(fb.db, "privateContacts", uid)).then(function (d) {
+      if (d.exists()) { myContacts = d.data(); renderAccountSection(); return; }
+      var email = currentUser.email || "";
+      var phone = my.phone || "";
+      var contact = { email: email };
+      if (phone) contact.phone = phone;
+      var jobs = [fb.setDoc(fb.doc(fb.db, "privateContacts", uid), contact)];
+      var strip = {};
+      if (my.email !== undefined) strip.email = fb.deleteField();
+      if (my.phone !== undefined) strip.phone = fb.deleteField();
+      if (Object.keys(strip).length) jobs.push(fb.updateDoc(fb.doc(fb.db, "users", uid), strip));
+      function finishHeal() {
+        myContacts = contact;
+        if (usersByUid[uid]) { delete usersByUid[uid].email; delete usersByUid[uid].phone; }
+        renderAccountSection();
+      }
+      if (!email) return Promise.all(jobs).then(finishHeal);
+      return fb.getDoc(fb.doc(fb.db, "emails", email.toLowerCase())).then(function (ed) {
+        if (!ed.exists()) jobs.push(fb.setDoc(fb.doc(fb.db, "emails", email.toLowerCase()), { uid: uid, email: email }));
+        return Promise.all(jobs).then(finishHeal);
+      });
+    }).catch(function () { /* rules not deployed yet or offline — retry next sign-in */ });
+  }
+  // Admin-side one-shot load of one user's contacts (cached).
+  function loadPrivateContact(uid, cb) {
+    if (contactsCache[uid] !== undefined) { if (cb) cb(contactsCache[uid]); return; }
+    if (!fb || !isAdminUser()) return;
+    fb.getDoc(fb.doc(fb.db, "privateContacts", uid)).then(function (d) {
+      contactsCache[uid] = d.exists() ? d.data() : null;
+      if (cb) cb(contactsCache[uid]);
+    }).catch(function () { contactsCache[uid] = null; if (cb) cb(null); });
+  }
+  // Admin list: load every privateContacts doc once per session.
+  function loadAdminContacts() {
+    if (adminContactsLoaded || adminContactsLoading || !fb || !isAdminUser()) return;
+    adminContactsLoading = true;
+    fb.getDocs(fb.collection(fb.db, "privateContacts")).then(function (snap) {
+      snap.forEach(function (d) { adminContactsByUid[d.id] = d.data(); });
+      adminContactsLoaded = true; adminContactsLoading = false;
+      renderAdminList();
+    }).catch(function () { adminContactsLoading = false; });
+  }
+  // Date of a phoneHistory entry (Timestamp from the server, or a
+  // local Date when the change was just made on this device).
+  function historyDate(h) {
+    try {
+      var d = null;
+      if (h.changedAt && h.changedAt.toDate) d = h.changedAt.toDate();
+      else if (h.changedAt instanceof Date) d = h.changedAt;
+      return d ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+    } catch (e) { return ""; }
+  }
   // Avatar markup: the admin's photo when set, otherwise initials.
+  // (?v=24) Profile picture privacy: hidden from other users when the
+  // owner set Nobody — the admin always sees the photo.
   function avatarHtml(u) {
-    if (u && u.photoURL) return '<img class="list-avatar-img" src="' + esc(u.photoURL) + '" alt="">';
-    return '<span class="list-avatar">' + esc(initialOf(u && (u.displayName || u.email))) + '</span>';
+    if (u && u.photoURL && canSeePhoto(u)) return '<img class="list-avatar-img" src="' + esc(u.photoURL) + '" alt="">';
+    return '<span class="list-avatar">' + esc(initialOf(u && (u.displayName || u.username))) + '</span>';
   }
   function setAvatarEl(el, u) {
     if (!el) return;
-    if (u && u.photoURL) el.innerHTML = '<img src="' + esc(u.photoURL) + '" alt="">';
-    else el.textContent = initialOf(u && (u.displayName || u.email));
+    if (u && u.photoURL && canSeePhoto(u)) el.innerHTML = '<img src="' + esc(u.photoURL) + '" alt="">';
+    else el.textContent = initialOf(u && (u.displayName || u.username));
   }
   function refreshOwnAvatar() {
     var m = me();
@@ -622,16 +1332,54 @@
     return true;
   }
   /* Generic confirm box (delete message, delete account, ...). */
-  function openConfirm(title, text, label, cb) {
+  function openConfirm(title, text, label, cb, withPassword) {
     $("confirmTitle").textContent = title;
     $("confirmText").textContent = text;
     $("confirmDelete").textContent = label || "Delete";
     confirmCallback = cb || null;
+    // (?v=24) Account deletion asks for the password inside this same
+    // box — never window.prompt, which does not work in WebView.
+    confirmPasswordMode = !!withPassword;
+    confirmTextMode = false;
+    var pw = $("confirmPassword");
+    if (pw) { pw.value = ""; pw.classList.toggle("hidden", !confirmPasswordMode); }
+    var ti = $("confirmTextInput");
+    if (ti) { ti.value = ""; ti.classList.add("hidden"); }
+    var m = $("confirmPasswordMsg");
+    if (m) { m.textContent = ""; m.classList.add("hidden"); }
     $("confirmBackdrop").classList.remove("hidden");
     $("confirmBox").classList.remove("hidden");
+    if (confirmPasswordMode && pw) pw.focus();
+  }
+  // Same box, but with a text input instead of a password input
+  // (?v=24, chat nickname). The callback receives the entered value.
+  function openTextConfirm(title, text, label, initialValue, placeholder, cb) {
+    $("confirmTitle").textContent = title;
+    $("confirmText").textContent = text;
+    $("confirmDelete").textContent = label || "Save";
+    confirmCallback = cb || null;
+    confirmTextMode = true;
+    confirmPasswordMode = false;
+    var pw = $("confirmPassword");
+    if (pw) { pw.value = ""; pw.classList.add("hidden"); }
+    var ti = $("confirmTextInput");
+    if (ti) { ti.value = initialValue || ""; ti.placeholder = placeholder || ""; ti.classList.remove("hidden"); }
+    var m = $("confirmPasswordMsg");
+    if (m) { m.textContent = ""; m.classList.add("hidden"); }
+    $("confirmBackdrop").classList.remove("hidden");
+    $("confirmBox").classList.remove("hidden");
+    if (ti) ti.focus();
   }
   function closeConfirm() {
     confirmCallback = null;
+    confirmPasswordMode = false;
+    confirmTextMode = false;
+    var pw = $("confirmPassword");
+    if (pw) { pw.value = ""; pw.classList.add("hidden"); }
+    var ti = $("confirmTextInput");
+    if (ti) { ti.value = ""; ti.classList.add("hidden"); }
+    var m = $("confirmPasswordMsg");
+    if (m) { m.textContent = ""; m.classList.add("hidden"); }
     $("confirmBackdrop").classList.add("hidden");
     $("confirmBox").classList.add("hidden");
   }
@@ -655,7 +1403,11 @@
     var el = $("chatMessages");
     if (!el) return;
     el.classList.remove("wp-1", "wp-2", "wp-3", "wp-4", "wp-5");
+    el.style.background = "";
     var w = chatId ? (getWallpapers()[chatId] || 0) : 0;
+    // (?v=24, queue #23) Custom color: a string value renders as a
+    // solid-color chat background (inline style beats the presets).
+    if (typeof w === "string" && w) { el.style.background = w; return; }
     if (w > 0) el.classList.add("wp-" + w);
   }
   function getDismissedAnn() {
@@ -691,12 +1443,16 @@
         signIn: authMod.signInWithEmailAndPassword, createUser: authMod.createUserWithEmailAndPassword,
         signOutFn: authMod.signOut, onAuth: authMod.onAuthStateChanged, updateProfile: authMod.updateProfile,
         deleteUser: authMod.deleteUser,
+        updatePassword: authMod.updatePassword, reauth: authMod.reauthenticateWithCredential,
+        emailCred: authMod.EmailAuthProvider.credential,
+        updateEmail: authMod.updateEmail, sendEmailVerification: authMod.sendEmailVerification,
+        sendPasswordReset: authMod.sendPasswordResetEmail,
         // firestore fns
         collection: fsMod.collection, doc: fsMod.doc, setDoc: fsMod.setDoc, getDoc: fsMod.getDoc,
         addDoc: fsMod.addDoc, updateDoc: fsMod.updateDoc, deleteDoc: fsMod.deleteDoc, query: fsMod.query, where: fsMod.where,
-        orderBy: fsMod.orderBy, onSnapshot: fsMod.onSnapshot, serverTimestamp: fsMod.serverTimestamp,
+        orderBy: fsMod.orderBy, limit: fsMod.limit, onSnapshot: fsMod.onSnapshot, serverTimestamp: fsMod.serverTimestamp,
         getDocs: fsMod.getDocs, arrayUnion: fsMod.arrayUnion, arrayRemove: fsMod.arrayRemove,
-        increment: fsMod.increment
+        increment: fsMod.increment, deleteField: fsMod.deleteField
       };
       $("msgSetup").classList.add("hidden");
       fb.onAuth(fb.auth, onAuthChanged);
@@ -717,9 +1473,12 @@
      profiles. */
   function isOnline(u) {
     if (!u || u.online !== true || !u.lastSeen || !u.lastSeen.toDate) return false;
-    // Online status toggle (?v=22): a user who turned it off shows as
+    // Online status toggle (?v=22, legacy): a user who turned it off shows as
     // offline to everyone except the admin, who always sees the truth.
     if (!isAdminUser() && u.showOnlineStatus === false) return false;
+    // (?v=24) Online "Same as last seen": hidden when last seen is Nobody.
+    // The admin is always exempt and sees the true online state.
+    if (!isAdminUser() && (u.onlinePrivacy || "same") === "same" && u.lastSeenPrivacy === "nobody") return false;
     try { return (Date.now() - u.lastSeen.toDate().getTime()) < 90000; } catch (e) { return false; }
   }
   function statusText(u) {
@@ -729,6 +1488,9 @@
     if (!isAdminUser() && u.showOnlineStatus === false) return "";
     if (isOnline(u)) return "Online";
     if (u.lastSeen && u.lastSeen.toDate) {
+      // (?v=24) "Last seen: Nobody" hides this from other users —
+      // the admin always sees the true last seen (canSeeLastSeen).
+      if (!canSeeLastSeen(u)) return "";
       var d = u.lastSeen.toDate();
       return "last seen " + ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
     }
@@ -736,6 +1498,43 @@
   }
   function presenceDot(u) {
     return isOnline(u) ? '<span class="online-dot" aria-label="Online"></span>' : "";
+  }
+  /* ---------- Privacy section (?v=24) ----------
+     STANDING RULE (Rishú, 2026-12-02): every privacy row applies ONLY
+     to normal accounts. The admin account is ALWAYS exempt and sees
+     EVERYTHING — true last seen, true online, photos, bios, links,
+     stories — regardless of any setting. The exemption is silent: it
+     is never shown in the UI. Every helper below returns true for the
+     admin viewer first, then applies the target user's own setting. */
+  function canSeeLastSeen(u) {
+    if (!u) return false;
+    if (isAdminUser()) return true;
+    return u.lastSeenPrivacy !== "nobody";
+  }
+  function canSeePhoto(u) {
+    if (!u) return false;
+    if (isAdminUser()) return true;
+    if (currentUser && u.uid === currentUser.uid) return true;
+    return u.photoPrivacy !== "nobody";
+  }
+  function canSeeBio(u) {
+    if (!u) return false;
+    if (isAdminUser()) return true;
+    if (currentUser && u.uid === currentUser.uid) return true;
+    return u.bioPrivacy !== "nobody";
+  }
+  function canSeeLink(u) {
+    if (!u) return false;
+    if (isAdminUser()) return true;
+    if (currentUser && u.uid === currentUser.uid) return true;
+    return u.linksPrivacy !== "nobody";
+  }
+  // Display label for a privacy value (Everyone / Nobody / My contacts).
+  function privacyValLabel(v) {
+    if (v === "nobody") return "Nobody";
+    if (v === "contacts") return "My contacts";
+    if (v === "same") return "Same as last seen";
+    return "Everyone";
   }
   function markOnline() {
     if (!fb || !currentUser) return;
@@ -781,6 +1580,41 @@
     if (/[._]$/.test(name)) return false;
     return true;
   }
+
+  /* ---------- Phone numbers (?v=24) ----------
+     Bangladesh mobile numbers, normalized to E.164 (+8801XXXXXXXXX).
+     The number is an identifier for password login only — NOT phone
+     auth, no SMS OTP. Login resolves username / email / phone to the
+     account email first, then signs in with email+password as before. */
+  function normalizePhone(raw) {
+    var d = (raw || "").replace(/[\s\-()]/g, "");
+    if (d.indexOf("+880") === 0) d = d.slice(4);
+    else if (d.indexOf("880") === 0) d = d.slice(3);
+    if (!/^01[3-9][0-9]{8}$/.test(d)) return null;
+    return "+880" + d.slice(1);
+  }
+  var LOGIN_NOT_FOUND = "No account with this username / email / number.";
+  function loginNotFound() { var e = new Error(LOGIN_NOT_FOUND); e.isLoginNotFound = true; return e; }
+  // Resolve a login identifier to the account email. "@" => email as-is;
+  // phone-like => phones index; anything else => usernames index.
+  // The index lookups are single-document GETs that work logged out
+  // (rules allow get, never list); a missing entry means no account.
+  function resolveLoginEmail(identifier) {
+    var id = (identifier || "").trim();
+    if (id.indexOf("@") !== -1) return Promise.resolve(id);
+    var phone = normalizePhone(id);
+    if (phone) {
+      return fb.getDoc(fb.doc(fb.db, "phones", phone)).then(function (d) {
+        if (!d.exists() || !d.data().email) throw loginNotFound();
+        return d.data().email;
+      });
+    }
+    var uname = id.toLowerCase();
+    return fb.getDoc(fb.doc(fb.db, "usernames", uname)).then(function (d) {
+      if (!d.exists() || !d.data().email) throw loginNotFound();
+      return d.data().email;
+    });
+  }
   function updateUsernameUI() {
     var u = currentUser && usersByUid[currentUser.uid];
     var name = u && u.username;
@@ -806,19 +1640,519 @@
         return;
       }
       var jobs = [];
-      if (!d.exists()) jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", clean), { uid: currentUser.uid }));
+      if (!d.exists()) jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", clean), { uid: currentUser.uid, email: currentUser.email }));
       if (oldName && oldName !== clean) jobs.push(fb.deleteDoc(fb.doc(fb.db, "usernames", oldName)));
       jobs.push(fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { username: clean }, { merge: true }));
       return Promise.all(jobs).then(function () {
         if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].username = clean;
         msgEl.textContent = "Username saved: @" + clean;
         updateUsernameUI();
+        renderAccountSection();
         renderFindResults();
         renderAdminList();
       });
     }).catch(function (e) {
       msgEl.textContent = (e && e.code === "permission-denied") ? "That username is taken — try another." : "Could not save — check your connection and try again.";
     });
+  }
+
+  /* ---------- Phone number (?v=24) ----------
+     Add or change the phone number in Settings. Same normalize +
+     uniqueness + first-creator-wins index as sign-up; changing it
+     releases the old index doc so the number can be used again. The
+     number lives in privateContacts (owner+admin only), never on the
+     public users doc — and the old number moves into phoneHistory
+     with its date, so the admin still sees every number used. */
+  function savePhone(raw, msgEl) {
+    var phone = normalizePhone(raw);
+    if (!fb || !currentUser) return;
+    if (!phone) { msgEl.textContent = "Enter a valid phone number — 01XXXXXXXXX."; return; }
+    var my = me();
+    var oldPhone = (myContacts && myContacts.phone) || (my && my.phone) || "";
+    if (phone === oldPhone) { msgEl.textContent = "This is already your phone number."; return; }
+    msgEl.textContent = "Checking…";
+    fb.getDoc(fb.doc(fb.db, "phones", phone)).then(function (d) {
+      if (d.exists() && d.data().uid !== currentUser.uid) {
+        msgEl.textContent = "This number is already in use.";
+        return;
+      }
+      var jobs = [];
+      if (!d.exists()) jobs.push(fb.setDoc(fb.doc(fb.db, "phones", phone), { uid: currentUser.uid, email: currentUser.email }));
+      if (oldPhone && oldPhone !== phone) jobs.push(fb.deleteDoc(fb.doc(fb.db, "phones", oldPhone)));
+      var contactPatch = { phone: phone, email: currentUser.email };
+      if (oldPhone && oldPhone !== phone) contactPatch.phoneHistory = fb.arrayUnion({ number: oldPhone, changedAt: fb.serverTimestamp() });
+      jobs.push(fb.setDoc(fb.doc(fb.db, "privateContacts", currentUser.uid), contactPatch, { merge: true }));
+      return Promise.all(jobs).then(function () {
+        if (!myContacts) myContacts = {};
+        myContacts.phone = phone;
+        if (oldPhone && oldPhone !== phone) {
+          myContacts.phoneHistory = myContacts.phoneHistory || [];
+          myContacts.phoneHistory.push({ number: oldPhone, changedAt: new Date() });
+        }
+        if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].phone = phone;
+        msgEl.textContent = "Phone number saved: " + phone;
+        renderAccountSection();
+      });
+    }).catch(function (e) {
+      msgEl.textContent = (e && e.code === "permission-denied") ? "This number is already in use." : "Could not save — check your connection and try again.";
+    });
+  }
+  /* ---------- Change password (?v=24) ----------
+     Old password + new password (min 6) + confirm. The old password
+     is verified with re-authentication first — a wrong old password
+     stops here, nothing changes. If Firebase demands a recent login,
+     the same "log out, log back in" message as account deletion.
+     Passwords are never shown or stored. The form lives ONLY in the
+     Account sheet now (the old standalone Settings inputs were
+     removed in ?v=24) — inputs are cleared relative to the message
+     element passed in, never by static id. */
+  function changePassword(oldPw, newPw, confirmPw, msgEl) {
+    if (!fb || !currentUser) return;
+    if (!oldPw || !newPw || !confirmPw) { msgEl.textContent = "Enter your current and new password."; return; }
+    if (newPw.length < 6) { msgEl.textContent = "New password must be at least 6 characters."; return; }
+    if (newPw !== confirmPw) { msgEl.textContent = "New passwords don't match."; return; }
+    if (newPw === oldPw) { msgEl.textContent = "New password must be different."; return; }
+    msgEl.textContent = "Changing…";
+    fb.reauth(currentUser, fb.emailCred(currentUser.email, oldPw)).then(function () {
+      return fb.updatePassword(currentUser, newPw);
+    }).then(function () {
+      msgEl.textContent = "Password changed.";
+      // Clear the form this message belongs to (the Account sheet).
+      var box = msgEl && msgEl.parentNode;
+      if (box) [".acct-pw-old", ".acct-pw-new", ".acct-pw-confirm"].forEach(function (sel) {
+        var i = box.querySelector(sel); if (i) i.value = "";
+      });
+    }).catch(function (e) {
+      var code = e && e.code;
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential") msgEl.textContent = "Wrong current password.";
+      else if (code === "auth/requires-recent-login") msgEl.textContent = "Please log out, log back in, then try again.";
+      else if (code === "auth/too-many-requests") msgEl.textContent = "Too many attempts — try again later.";
+      else msgEl.textContent = "Could not change password — check your connection and try again.";
+    });
+  }
+
+  /* ---------- Account section (?v=24) ----------
+     Settings → Account: Add account (switcher), Password, Email
+     address, Username, Change phone number, Log out. The
+     change-password / change-username / change-phone flows live ONLY
+     here now — their old standalone Settings rows were removed so
+     no control appears twice. The sheet is one reusable bottom
+     sheet (same pattern as the privacy chooser); its body is built
+     per flow and wired by delegation, so no dynamic ids are used.
+     Passwords are never stored: the switcher keeps only email +
+     display name on this device (localStorage, max 5), and every
+     switch still asks for the password. */
+  var SAVED_ACCOUNTS_KEY = "trexibook-accounts";
+  function getSavedAccounts() {
+    try { var l = JSON.parse(localStorage.getItem(SAVED_ACCOUNTS_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+  }
+  function saveSavedAccounts(list) {
+    try { localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(list.slice(0, 5))); } catch (e) {}
+  }
+  function recordSavedAccount(email, name) {
+    if (!email) return;
+    var list = getSavedAccounts().filter(function (a) { return (a.email || "").toLowerCase() !== email.toLowerCase(); });
+    list.unshift({ email: email, name: name || email.split("@")[0] });
+    saveSavedAccounts(list);
+  }
+  function openAccountSheet(title, bodyHtml) {
+    $("accountSheetTitle").textContent = title;
+    $("accountSheetBody").innerHTML = bodyHtml;
+    $("accountSheetBackdrop").classList.remove("hidden");
+    $("accountSheet").classList.remove("hidden");
+  }
+  function closeAccountSheet() {
+    $("accountSheetBackdrop").classList.add("hidden");
+    $("accountSheet").classList.add("hidden");
+    $("accountSheetBody").innerHTML = "";
+  }
+  function openAccountSwitcher() {
+    var mine = currentUser && currentUser.email ? currentUser.email.toLowerCase() : "";
+    var others = getSavedAccounts().filter(function (a) { return (a.email || "").toLowerCase() !== mine; });
+    var body = others.length
+      ? others.map(function (a) {
+          return '<button type="button" class="sheet-btn acct-switch" data-email="' + esc(a.email) + '">' +
+            esc(a.name || a.email) + '<span class="muted" style="display:block;font-size:13px;font-weight:400">' + esc(a.email) + '</span></button>';
+        }).join("")
+      : '<p class="muted">No other accounts on this device yet.</p>';
+    body += '<button type="button" class="sheet-btn acct-new">➕ Use another account</button>';
+    openAccountSheet("Add account", body);
+  }
+  function switchToAccount(email) {
+    if (!fb || !email) return;
+    closeAccountSheet();
+    fb.signOutFn(fb.auth).then(function () {
+      $("authEmail").value = email;
+      $("authPassword").value = "";
+      setAuthError("");
+      var pw = $("authPassword"); if (pw) pw.focus();
+    });
+  }
+  function useAnotherAccount() {
+    if (!fb) return;
+    closeAccountSheet();
+    fb.signOutFn(fb.auth).then(function () {
+      $("authEmail").value = "";
+      $("authPassword").value = "";
+      setAuthError("");
+      var em = $("authEmail"); if (em) em.focus();
+    });
+  }
+  function doLogout() { if (fb) fb.signOutFn(fb.auth); }
+  function renderAccountSection() {
+    if (!currentUser) return;
+    var my = me() || {};
+    $("accountEmailVal").textContent = currentUser.email || "—";
+    $("accountUsernameVal").textContent = my.username ? "@" + my.username : "No username yet";
+    var phone = (myContacts && myContacts.phone) || my.phone || "";
+    $("accountPhoneVal").textContent = phone || "No phone number yet";
+    // (?v=24, queue #18) App lock status on this device.
+    $("accountLockVal").textContent = getStoredPin() ? "On" : "Off";
+  }
+  function openChangePasswordSheet() {
+    openAccountSheet("Change password",
+      '<label class="muted">Current password</label>' +
+      '<input type="password" class="acct-pw-old" placeholder="Current password" autocomplete="current-password" style="width:100%;margin:4px 0 8px">' +
+      '<label class="muted">New password</label>' +
+      '<input type="password" class="acct-pw-new" placeholder="New password (min 6 characters)" autocomplete="new-password" style="width:100%;margin:4px 0 8px">' +
+      '<label class="muted">Confirm new password</label>' +
+      '<input type="password" class="acct-pw-confirm" placeholder="Confirm new password" autocomplete="new-password" style="width:100%;margin:4px 0 8px">' +
+      '<p class="form-error acct-pw-msg"></p>' +
+      '<div class="row"><button type="button" class="btn acct-pw-save">Change password</button></div>');
+    var f = $("accountSheetBody").querySelector(".acct-pw-old"); if (f) f.focus();
+  }
+  function openChangeUsernameSheet() {
+    var my = me() || {};
+    openAccountSheet("Change username",
+      '<p class="muted">Current: ' + esc(my.username ? "@" + my.username : "No username yet") + '</p>' +
+      '<input type="text" class="acct-user-input" placeholder="New username" autocomplete="off" style="width:100%;margin:4px 0 8px" value="' + esc(my.username || "") + '">' +
+      '<p class="form-error acct-user-msg"></p>' +
+      '<div class="row"><button type="button" class="btn acct-user-save">Save username</button></div>');
+    var f = $("accountSheetBody").querySelector(".acct-user-input"); if (f) { f.focus(); f.select(); }
+  }
+  function openChangePhoneSheet() {
+    var phone = (myContacts && myContacts.phone) || (me() && me().phone) || "";
+    openAccountSheet("Change phone number",
+      '<p class="muted">Current: ' + esc(phone || "No phone number yet") + '</p>' +
+      '<input type="tel" class="acct-phone-input" placeholder="01XXXXXXXXX" autocomplete="tel" style="width:100%;margin:4px 0 8px" value="' + esc(phone) + '">' +
+      '<p class="form-error acct-phone-msg"></p>' +
+      '<div class="row"><button type="button" class="btn acct-phone-save">Save phone</button></div>');
+    var f = $("accountSheetBody").querySelector(".acct-phone-input"); if (f) { f.focus(); f.select(); }
+  }
+  function openChangeEmailSheet() {
+    openAccountSheet("Email address",
+      '<p class="muted">Current: ' + esc(currentUser ? currentUser.email : "") + '</p>' +
+      '<label class="muted">New email address</label>' +
+      '<input type="email" class="acct-email-input" placeholder="new@example.com" autocomplete="email" style="width:100%;margin:4px 0 8px">' +
+      '<label class="muted">Current password</label>' +
+      '<input type="password" class="acct-email-pw" placeholder="Current password" autocomplete="current-password" style="width:100%;margin:4px 0 8px">' +
+      '<p class="form-error acct-email-msg"></p>' +
+      '<div class="row"><button type="button" class="btn acct-email-save">Save email</button></div>');
+    var f = $("accountSheetBody").querySelector(".acct-email-input"); if (f) f.focus();
+  }
+
+  /* ---------- Change email (?v=24) ----------
+     Re-authenticate with the current password, then updateEmail,
+     send a verification email to the NEW address, and move every
+     index doc that carries the email. The index rules allow NO
+     update (false), so each index is deleted and re-created with
+     the new email — delete + create are both owner-allowed. The
+     ID token is force-refreshed after updateEmail so the create
+     rules (email == token email) see the new email. Messaging is
+     NOT blocked on verification (separate open question). */
+  function changeEmail(newEmailRaw, currentPw, msgEl) {
+    if (!fb || !currentUser) return;
+    var newEmail = (newEmailRaw || "").trim();
+    var oldEmail = currentUser.email || "";
+    if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(newEmail)) { msgEl.textContent = "Enter a valid email address."; return; }
+    if (newEmail.toLowerCase() === oldEmail.toLowerCase()) { msgEl.textContent = "This is already your email address."; return; }
+    if (!currentPw) { msgEl.textContent = "Enter your current password."; return; }
+    msgEl.textContent = "Saving…";
+    fb.reauth(currentUser, fb.emailCred(oldEmail, currentPw)).then(function () {
+      return fb.updateEmail(currentUser, newEmail);
+    }).then(function () {
+      return currentUser.getIdToken(true);
+    }).then(function () {
+      return fb.sendEmailVerification(currentUser);
+    }).then(function () {
+      var my = me() || {};
+      var jobs = [];
+      var oldLower = oldEmail.toLowerCase(), newLower = newEmail.toLowerCase();
+      var username = my.username || "";
+      var phone = (myContacts && myContacts.phone) || my.phone || "";
+      // emails/{old} -> emails/{new}
+      jobs.push(fb.getDoc(fb.doc(fb.db, "emails", oldLower)).then(function (d) {
+        if (d.exists()) return fb.deleteDoc(fb.doc(fb.db, "emails", oldLower));
+      }).then(function () {
+        return fb.setDoc(fb.doc(fb.db, "emails", newLower), { uid: currentUser.uid, email: newEmail });
+      }));
+      // usernames/{name}: same doc id, new email field (delete + create).
+      if (username) {
+        jobs.push(fb.getDoc(fb.doc(fb.db, "usernames", username)).then(function (d) {
+          if (d.exists()) return fb.deleteDoc(fb.doc(fb.db, "usernames", username));
+        }).then(function () {
+          return fb.setDoc(fb.doc(fb.db, "usernames", username), { uid: currentUser.uid, email: newEmail });
+        }));
+      }
+      // phones/{number}: same doc id, new email field (delete + create).
+      if (phone) {
+        jobs.push(fb.getDoc(fb.doc(fb.db, "phones", phone)).then(function (d) {
+          if (d.exists()) return fb.deleteDoc(fb.doc(fb.db, "phones", phone));
+        }).then(function () {
+          return fb.setDoc(fb.doc(fb.db, "phones", phone), { uid: currentUser.uid, email: newEmail });
+        }));
+      }
+      jobs.push(fb.setDoc(fb.doc(fb.db, "privateContacts", currentUser.uid), { email: newEmail }, { merge: true }));
+      return Promise.all(jobs);
+    }).then(function () {
+      if (myContacts) myContacts.email = newEmail;
+      if ($("profileEmail")) $("profileEmail").textContent = newEmail;
+      renderAccountSection();
+      // The saved-accounts list on this device held the old email —
+      // replace it so the switcher never offers a dead address.
+      var list = getSavedAccounts().filter(function (a) { return (a.email || "").toLowerCase() !== oldEmail.toLowerCase(); });
+      list.unshift({ email: newEmail, name: (me() && me().displayName) || newEmail.split("@")[0] });
+      saveSavedAccounts(list);
+      var box = msgEl.parentNode;
+      if (box) {
+        var ei = box.querySelector(".acct-email-input"); if (ei) ei.value = "";
+        var pi = box.querySelector(".acct-email-pw"); if (pi) pi.value = "";
+      }
+      msgEl.textContent = "Verification email sent to " + newEmail + ".";
+    }).catch(function (e) {
+      var code = e && e.code;
+      if (code === "auth/wrong-password" || code === "auth/invalid-credential") msgEl.textContent = "Wrong password.";
+      else if (code === "auth/email-already-in-use") msgEl.textContent = "This email is already in use.";
+      else if (code === "auth/invalid-email") msgEl.textContent = "Enter a valid email address.";
+      else if (code === "auth/requires-recent-login") msgEl.textContent = "Please log out, log back in, then try again.";
+      else if (code === "auth/too-many-requests") msgEl.textContent = "Too many attempts — try again later.";
+      else msgEl.textContent = "Could not change email — check your connection and try again.";
+    });
+  }
+
+  /* ---------- Bio (?v=24) ----------
+     A short public line on the profile (max 150 characters), shown
+     in Find results and to the admin. Lives on the users doc like
+     display name / username — owner-only write (the users update
+     rule already allows it; no rules change needed). */
+  function updateBioUI() {
+    var el = $("bioInput");
+    if (!el) return;
+    var my = me();
+    // Never clobber what the user is typing when a profile snapshot lands.
+    if (document.activeElement !== el) el.value = (my && my.bio) || "";
+    $("bioCount").textContent = String(el.value.length) + "/150";
+  }
+  function saveBio(raw, msgEl) {
+    var bio = (raw || "").trim();
+    if (!fb || !currentUser) return;
+    if (bio.length > 150) { msgEl.textContent = "Bio must be 150 characters or fewer."; return; }
+    fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { bio: bio }, { merge: true }).then(function () {
+      if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].bio = bio;
+      msgEl.textContent = bio ? "Bio saved." : "Bio removed.";
+      updateBioUI();
+      renderFindResults();
+    }).catch(function () { msgEl.textContent = "Could not save — check your connection and try again."; });
+  }
+
+  /* ---------- Version line (?v=24) ----------
+     "App <apk> • Web v<web>". The APK appends its version as ?apk=
+     when it loads the site; in a browser the param is absent and
+     only the web version shows. The web version is read from this
+     script's own ?v= cache-buster, so it follows every release
+     without a second place to update. */
+  function renderVersionLine() {
+    var el = $("versionLine");
+    if (!el) return;
+    var webV = "";
+    try {
+      var s = document.querySelector('script[src*="app.js?v="]');
+      var m = s && s.src.match(/app\.js\?v=(\d+)/);
+      if (m) webV = m[1];
+    } catch (e) {}
+    var apk = "";
+    try { apk = new URLSearchParams(window.location.search).get("apk") || ""; } catch (e) {}
+    el.textContent = (apk ? "App " + apk + " • " : "") + (webV ? "Web v" + webV : "Web");
+  }
+
+  /* ---------- Polls (?v=24) ----------
+     A message with poll: {question, options: [{text, votes: [uids]}]}.
+     Anyone in the chat can vote: tap an option to vote, tap another
+     to move the vote, tap the same one again to remove it — one vote
+     per user. Voting updates ONLY the poll field (see the staged
+     rules change); question and option texts can never change after
+     the poll is sent. No reactions on polls; delete works as usual. */
+  // (?v=24, queue #16) Contact cards: a shared contact renders as a
+  // card (name + @username only — never email/phone). Tapping it opens
+  // a 1:1 chat with that person.
+  function contactDisplay(c) {
+    if (!c) return "Contact";
+    return c.displayName || (c.username ? "@" + c.username : "Contact");
+  }
+  function contactHtml(m) {
+    var c = m.contact || {};
+    var init = (c.displayName || c.username || "?").trim().charAt(0).toUpperCase() || "?";
+    return '<div class="contact-card" role="button" data-contact-uid="' + esc(c.uid || "") + '" data-contact-name="' + esc(c.displayName || "") + '">' +
+      '<span class="avatar">' + esc(init) + '</span>' +
+      '<span class="contact-text"><span class="contact-name">' + esc(c.displayName || c.username || "Contact") + '</span>' +
+      (c.username ? '<span class="contact-user">@' + esc(c.username) + '</span>' : "") +
+      '<span class="contact-tap">Tap to chat</span></span></div>';
+  }
+  function pollHtml(m, id) {
+    var p = m.poll;
+    var total = 0;
+    p.options.forEach(function (o) { total += (o.votes || []).length; });
+    var rows = p.options.map(function (o, i) {
+      var v = o.votes || [];
+      var n = v.length;
+      var pct = total ? Math.round(n * 100 / total) : 0;
+      var mine = v.indexOf(currentUser.uid) !== -1;
+      return '<button type="button" class="poll-opt' + (mine ? ' mine' : '') + '" data-poll-msg="' + esc(id) + '" data-poll-vote="' + i + '">' +
+        '<span class="poll-bar" style="width:' + pct + '%"></span>' +
+        '<span class="poll-text">' + esc(o.text) + '</span>' +
+        '<span class="poll-count">' + n + (total ? ' · ' + pct + '%' : '') + '</span></button>';
+    }).join("");
+    return '<div class="poll"><div class="poll-q">📊 ' + esc(p.question) + '</div>' + rows +
+      '<div class="poll-total">' + total + (total === 1 ? ' vote' : ' votes') + ' · tap to vote</div></div>';
+  }
+  function votePoll(msgId, optIdx) {
+    if (!fb || !activeChat || !currentUser) return;
+    var item = null;
+    chatMsgs.forEach(function (it) { if (it.id === msgId) item = it; });
+    if (!item || !item.data.poll) return;
+    var poll = JSON.parse(JSON.stringify(item.data.poll));
+    var myUid = currentUser.uid;
+    poll.options.forEach(function (o, i) {
+      var v = o.votes || [];
+      var at = v.indexOf(myUid);
+      if (i === optIdx) { if (at === -1) v.push(myUid); else v.splice(at, 1); }
+      else if (at !== -1) v.splice(at, 1);
+      o.votes = v;
+    });
+    var coll = activeChat.kind === "group" ? "groups" : "chats";
+    fb.updateDoc(fb.doc(fb.db, coll, activeChat.id, "messages", msgId), { poll: poll })
+      .catch(function () { showToast("Could not vote — try again."); });
+  }
+  function pollOptionInputs() { return Array.prototype.slice.call(document.querySelectorAll("#pollOptions .poll-opt-input")); }
+  function refreshPollAddBtn() {
+    var n = pollOptionInputs().length;
+    $("pollAddOptionBtn").classList.toggle("hidden", n >= 5);
+    Array.prototype.forEach.call(document.querySelectorAll("#pollOptions .poll-opt-del"), function (b) {
+      b.classList.toggle("hidden", n <= 2);
+    });
+  }
+  function addPollOption(value) {
+    var row = document.createElement("div");
+    row.className = "row";
+    var input = document.createElement("input");
+    input.type = "text"; input.className = "poll-opt-input";
+    input.placeholder = "Option"; input.maxLength = 100; input.value = value || "";
+    input.style.cssText = "flex:1;min-width:120px";
+    var del = document.createElement("button");
+    del.type = "button"; del.className = "btn small secondary poll-opt-del"; del.textContent = "×";
+    del.setAttribute("aria-label", "Remove option");
+    row.appendChild(input); row.appendChild(del);
+    $("pollOptions").appendChild(row);
+    refreshPollAddBtn();
+  }
+  function openPollSheet() {
+    if (!activeChat || !currentUser) return;
+    if (requestMode) { showToast("Send a request first."); return; }
+    $("pollQuestion").value = "";
+    $("pollMsg").textContent = "";
+    $("pollOptions").innerHTML = "";
+    addPollOption(""); addPollOption("");
+    $("pollBackdrop").classList.remove("hidden");
+    $("pollSheet").classList.remove("hidden");
+    $("pollQuestion").focus();
+  }
+  function closePollSheet() {
+    $("pollBackdrop").classList.add("hidden");
+    $("pollSheet").classList.add("hidden");
+  }
+  function sendPoll() {
+    if (!activeChat || !currentUser) return;
+    var q = ($("pollQuestion").value || "").trim();
+    var opts = pollOptionInputs().map(function (el) { return el.value.trim(); }).filter(function (t) { return t; });
+    if (!q) { $("pollMsg").textContent = "Enter a question."; return; }
+    if (opts.length < 2) { $("pollMsg").textContent = "Add at least 2 options."; return; }
+    var poll = { question: q.slice(0, 200), options: opts.slice(0, 5).map(function (t) { return { text: t.slice(0, 100), votes: [] }; }) };
+    closePollSheet();
+    // A poll is never a reply.
+    replyTo = null; hideReplyBar();
+    sendMessage("", { poll: poll });
+  }
+
+  /* ---------- Chat nicknames (?v=24) ----------
+     A name for a chat that only I see (chat list + chat header).
+     Stored on MY users doc as nicknames: {chatId: "name"} — empty
+     clears it. Find user still searches/shows real names. */
+  function chatNickname(chatId) {
+    var my = me();
+    return (my && my.nicknames && my.nicknames[chatId]) || "";
+  }
+  function setNickname(chatId, name) {
+    if (!fb || !currentUser || !chatId) return;
+    var clean = (name || "").trim().slice(0, 40);
+    var patch = {};
+    if (clean) patch["nicknames." + chatId] = clean;
+    else patch["nicknames." + chatId] = fb.deleteField();
+    fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), patch).then(function () {
+      var my = me();
+      if (my) {
+        if (!my.nicknames) my.nicknames = {};
+        if (clean) my.nicknames[chatId] = clean; else delete my.nicknames[chatId];
+      }
+      renderChatList();
+      if (activeChat && activeChat.id === chatId) $("chatTitle").textContent = clean || activeChat.title;
+      showToast(clean ? "Nickname saved." : "Nickname removed.");
+    }).catch(function () { showToast("Could not save nickname."); });
+  }
+
+  /* ---------- Message text size (?v=24) ----------
+     Small / Medium / Large, stored in localStorage per device (like
+     theme). Applied as data-font-size on the document root, before
+     first paint by the inline head script. Default Medium. */
+  function savedFontSize() {
+    try { var f = localStorage.getItem("trexibook-font-size"); return (f === "small" || f === "large") ? f : "medium"; } catch (e) { return "medium"; }
+  }
+  function applyFontSize(size) {
+    var s = (size === "small" || size === "large") ? size : "medium";
+    try { localStorage.setItem("trexibook-font-size", s); } catch (e) {}
+    document.documentElement.setAttribute("data-font-size", s);
+    renderFontSizeUI();
+  }
+  function renderFontSizeUI() {
+    var s = savedFontSize();
+    $("fontSmallBtn").className = "btn small " + (s === "small" ? "" : "secondary");
+    $("fontMediumBtn").className = "btn small " + (s === "medium" ? "" : "secondary");
+    $("fontLargeBtn").className = "btn small " + (s === "large" ? "" : "secondary");
+  }
+
+  /* ---------- Gender (?v=24) ----------
+     Male / Female, chosen at signup (required) and changeable in
+     Settings. Only the user themself and the admin ever see it —
+     never in Find results, the chat list or chat headers. Existing
+     users have no gender field: Settings lets them set it, the admin
+     sees "Not set". */
+  var signupGender = ""; // "male" | "female", chosen on the auth form
+  function genderLabel(g) { return g === "male" ? "Male" : (g === "female" ? "Female" : "Not set"); }
+  function renderGenderUI() {
+    var my = me() || {};
+    var g = my.gender || "";
+    $("genderMaleBtn").className = "btn small " + (g === "male" ? "" : "secondary");
+    $("genderFemaleBtn").className = "btn small " + (g === "female" ? "" : "secondary");
+    $("authGenderMaleBtn").className = "btn small " + (signupGender === "male" ? "" : "secondary");
+    $("authGenderFemaleBtn").className = "btn small " + (signupGender === "female" ? "" : "secondary");
+  }
+  function saveGender(g, msgEl) {
+    if (!fb || !currentUser) return;
+    if (g !== "male" && g !== "female") return;
+    fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { gender: g }, { merge: true }).then(function () {
+      if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].gender = g;
+      if (msgEl) msgEl.textContent = "Gender saved: " + genderLabel(g) + ".";
+      renderGenderUI();
+    }).catch(function () { if (msgEl) msgEl.textContent = "Could not save — check your connection and try again."; });
   }
 
   function onAuthChanged(user) {
@@ -828,6 +2162,9 @@
       stopPresence();
       markOfflineUid(prevUid);
       stopSubListeners();
+      stopIncomingCallListener(); // (?v=24, queue #20) stop ringing
+      if (callState) endCall(true); // silent: no system message on sign-out
+      if (incomingCall) { incomingCall = null; $("incomingCallSheet").classList.add("hidden"); }
       $("authCard").classList.remove("hidden");
       $("msgMain").classList.add("hidden");
       $("bannedCard").classList.add("hidden");
@@ -850,46 +2187,237 @@
     $("profileName").textContent = name;
     if ($("settingsName")) $("settingsName").textContent = name;
     $("profileEmail").textContent = user.email;
-    $("settingsAdminBtn").classList.toggle("hidden", user.email !== ADMIN_EMAIL);
-    $("adminPhotoBox").classList.toggle("hidden", user.email !== ADMIN_EMAIL);
+    // (?v=24) Remember this account on the device for the Account
+    // switcher — email + display name only, never the password.
+    recordSavedAccount(user.email, user.displayName || name);
+    $("settingsAdminBtn").classList.toggle("hidden", user.uid !== ADMIN_UID);
+    $("adminPhotoBox").classList.toggle("hidden", user.uid !== ADMIN_UID);
     updateUsernameUI();
     startPresence();
     saveFcmToken();
     startSubListeners();
     loadUsers(); loadChatsAndGroups();
+    startIncomingCallListener(); // (?v=24, queue #20) incoming calls ring anywhere in the app
     if (!$("msgView").classList.contains("hidden")) startMsgExtras();
+    // (?v=24, queue #24) QR deep link ?u=<username>: open Find user
+    // with that username pre-filled (results fill in once loadUsers
+    // runs — the input stays prefilled meanwhile).
+    if (pendingFindUsername) {
+      var u = pendingFindUsername;
+      pendingFindUsername = null;
+      $("findUserInput").value = u;
+      openFindView();
+    }
   }
 
   function authAction(mode) {
     setAuthError("");
-    var email = $("authEmail").value.trim();
+    var identifier = $("authEmail").value.trim();
     var password = $("authPassword").value; // used only for this Firebase Auth call, never stored
     var name = $("authName").value.trim();
-    if (!email || !password) { setAuthError("Enter email and password."); return; }
+    if (!identifier || !password) { setAuthError("Enter your username, email or phone number and password."); return; }
     if (password.length < 6) { setAuthError("Password must be at least 6 characters."); return; }
     if (mode === "signup") {
+      var email = identifier;
+      if (email.indexOf("@") === -1) { setAuthError("Enter a valid email."); return; }
       var username = $("authUsername").value.trim().toLowerCase();
       if (!username) { setAuthError("Choose a username."); return; }
       if (!validUsername(username)) { setAuthError("Username must be 3–20 characters, start with a letter, and use only letters, numbers, dot or underscore."); return; }
+      var phone = normalizePhone($("authPhone").value);
+      if (!phone) { setAuthError("Enter a valid phone number — 01XXXXXXXXX."); return; }
+      if (!signupGender) { setAuthError("Please select your gender"); return; }
       // Availability check first (rules also enforce first-come).
-      fb.getDoc(fb.doc(fb.db, "usernames", username)).then(function (d) {
-        if (d.exists()) { setAuthError("That username is taken — try another."); return; }
+      Promise.all([
+        fb.getDoc(fb.doc(fb.db, "usernames", username)),
+        fb.getDoc(fb.doc(fb.db, "phones", phone))
+      ]).then(function (results) {
+        if (results[0].exists()) { setAuthError("That username is taken — try another."); return; }
+        if (results[1].exists()) { setAuthError("This number is already in use."); return; }
         return fb.createUser(fb.auth, email, password).then(function (cred) {
           var u = cred.user;
           var jobs = [];
           if (name) jobs.push(fb.updateProfile(u, { displayName: name }));
-          // Profile doc: uid, displayName, email, photoURL, username, createdAt — NO password.
+          // (?v=24) Email/phone never go on the public users doc — they
+          // live in privateContacts/{uid} (owner+admin only). The index
+          // docs (usernames/phones/emails) carry {uid, email} so login
+          // and Find can resolve an identifier to the account email.
+          // Profile doc: uid, displayName, photoURL, username, createdAt — NO password, NO email/phone.
           jobs.push(fb.setDoc(fb.doc(fb.db, "users", u.uid), {
-            uid: u.uid, displayName: name || email.split("@")[0], email: email,
-            photoURL: u.photoURL || "", username: username, createdAt: fb.serverTimestamp()
+            uid: u.uid, displayName: name || email.split("@")[0],
+            photoURL: u.photoURL || "", username: username, gender: signupGender, createdAt: fb.serverTimestamp()
           }));
-          jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", username), { uid: u.uid }));
+          jobs.push(fb.setDoc(fb.doc(fb.db, "privateContacts", u.uid), { email: email, phone: phone }));
+          jobs.push(fb.setDoc(fb.doc(fb.db, "emails", email.toLowerCase()), { uid: u.uid, email: email }));
+          jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", username), { uid: u.uid, email: email }));
+          jobs.push(fb.setDoc(fb.doc(fb.db, "phones", phone), { uid: u.uid, email: email }));
           return Promise.all(jobs);
         });
-      }).catch(function (e) { setAuthError(e.message || "Sign-up failed."); });
+      }).catch(function (e) { setAuthError((e && e.message) || "Sign-up failed."); });
     } else {
-      fb.signIn(fb.auth, email, password).catch(function (e) { setAuthError(e.message || "Login failed."); });
+      // Log in with username, email or phone: resolve to the account
+      // email first, then sign in with email+password as before.
+      resolveLoginEmail(identifier).then(function (email) {
+        return fb.signIn(fb.auth, email, password);
+      }).catch(function (e) {
+        if (e && e.isLoginNotFound) { setAuthError(LOGIN_NOT_FOUND); return; }
+        var code = e && e.code;
+        if (code === "auth/invalid-credential" || code === "auth/wrong-password") { setAuthError("Wrong password."); }
+        else if (code === "auth/too-many-requests") { setAuthError("Too many attempts — try again later."); }
+        else if (code === "auth/user-disabled") { setAuthError("This account is disabled."); }
+        else { setAuthError((e && e.message) || "Login failed."); }
+      });
     }
+  }
+
+  /* ---------- Forgot password (?v=24, queue #22) ----------
+     One identifier field (username / email / phone) — the #5 login
+     resolution finds the account email, then Firebase emails a reset
+     link from noreply@trexibook.firebaseapp.com. Works even if the
+     email isn't verified. No rules change, no server. */
+  function openForgotSheet() {
+    $("forgotIdentifierInput").value = "";
+    $("forgotMsg").textContent = "";
+    $("forgotBackdrop").classList.remove("hidden");
+    $("forgotSheet").classList.remove("hidden");
+  }
+  function closeForgotSheet() { $("forgotBackdrop").classList.add("hidden"); $("forgotSheet").classList.add("hidden"); }
+  function sendForgotReset() {
+    if (!fb) return;
+    var identifier = $("forgotIdentifierInput").value.trim();
+    if (!identifier) { $("forgotMsg").textContent = "Enter your username, email or phone number."; return; }
+    $("forgotMsg").textContent = "Sending…";
+    resolveLoginEmail(identifier).then(function (email) {
+      return fb.sendPasswordReset(fb.auth, email).then(function () { return email; });
+    }).then(function (email) {
+      $("forgotMsg").textContent = "Password reset link sent to " + email + ". Check your inbox.";
+    }).catch(function (e) {
+      if (e && e.isLoginNotFound) { $("forgotMsg").textContent = LOGIN_NOT_FOUND; return; }
+      $("forgotMsg").textContent = "Could not send the reset link — try again.";
+    });
+  }
+
+  /* ---------- Send feedback to admin (?v=24, queue #22) ----------
+     Stored in the new `feedback` collection {uid, fromName, text,
+     createdAt, read, resolved}. fromName is display name / @username
+     ONLY — never email or phone. The admin list shows name + @username
+     only. Rules staged (not deployed): create by the owner, read by
+     sender or admin, update (read/resolved flags) by admin only. */
+  function openFeedbackSheet() {
+    $("feedbackTextInput").value = "";
+    $("feedbackMsg").textContent = "";
+    $("feedbackBackdrop").classList.remove("hidden");
+    $("feedbackSheet").classList.remove("hidden");
+  }
+  function closeFeedbackSheet() { $("feedbackBackdrop").classList.add("hidden"); $("feedbackSheet").classList.add("hidden"); }
+  function sendFeedback() {
+    if (!fb || !currentUser) return;
+    var text = $("feedbackTextInput").value.trim();
+    if (!text) { $("feedbackMsg").textContent = "Write something first."; return; }
+    fb.addDoc(fb.collection(fb.db, "feedback"), {
+      uid: currentUser.uid, fromName: ownName(), text: text,
+      createdAt: fb.serverTimestamp(), read: false, resolved: false
+    }).then(function () {
+      closeFeedbackSheet();
+      showToast("Feedback sent to the admin.");
+    }).catch(function () { $("feedbackMsg").textContent = "Could not send — try again."; });
+  }
+  function renderFeedbackList() {
+    var ul = $("adminFeedbackList");
+    if (!ul || !currentUser || currentUser.uid !== ADMIN_UID) return;
+    if (!feedbackUnsub) {
+      feedbackUnsub = fb.onSnapshot(fb.query(fb.collection(fb.db, "feedback"), fb.orderBy("createdAt", "desc"), fb.limit(50)), function (snap) {
+        var rows = [];
+        snap.forEach(function (d) { var f = d.data(); f.id = d.id; rows.push(f); });
+        // Unread first, then newest.
+        rows.sort(function (a, b) { return ((a.read ? 1 : 0) - (b.read ? 1 : 0)) || ((b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0)); });
+        $("feedbackEmpty").classList.toggle("hidden", rows.length > 0);
+        ul.innerHTML = rows.map(function (f) {
+          var u = usersByUid[f.uid] || {};
+          var name = (f.fromName || u.displayName || "User") + (u.username ? " @" + u.username : "");
+          var when = "";
+          try { if (f.createdAt && f.createdAt.toDate) when = f.createdAt.toDate().toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) {}
+          return '<li><span class="chat-text"><span class="chat-name">' + esc(name) + (f.resolved ? ' · <span style="color:var(--accent-deep)">Resolved</span>' : (f.read ? '' : ' · <span style="color:var(--danger)">New</span>')) + '</span>' +
+            '<span class="chat-preview">' + esc(f.text || "") + '</span>' +
+            '<span class="chat-preview">' + esc(when) + '</span></span>' +
+            '<span class="note-btns">' +
+            (f.read ? '' : '<button type="button" class="btn small secondary" data-feedback-read="' + esc(f.id) + '">Mark as read</button>') +
+            (f.resolved ? '' : '<button type="button" class="btn small secondary" data-feedback-resolve="' + esc(f.id) + '">Resolve</button>') +
+            '<button type="button" class="btn small" data-feedback-msg="' + esc(f.uid) + '">💬 Message</button>' +
+            '</span></li>';
+        }).join("");
+        Array.prototype.forEach.call(ul.querySelectorAll("[data-feedback-read]"), function (b) {
+          b.addEventListener("click", function () { fb.updateDoc(fb.doc(fb.db, "feedback", b.getAttribute("data-feedback-read")), { read: true }).catch(function () {}); });
+        });
+        Array.prototype.forEach.call(ul.querySelectorAll("[data-feedback-resolve]"), function (b) {
+          b.addEventListener("click", function () { fb.updateDoc(fb.doc(fb.db, "feedback", b.getAttribute("data-feedback-resolve")), { resolved: true, read: true }).catch(function () {}); });
+        });
+        Array.prototype.forEach.call(ul.querySelectorAll("[data-feedback-msg]"), function (b) {
+          b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-feedback-msg")); });
+        });
+      });
+    }
+  }
+
+  /* ---------- My QR code (?v=24, queue #24) ----------
+     Encodes the user's @username as the Pages URL ?u=<username>. Any
+     phone camera scanning it lands on the profile (the app handles
+     ?u= on launch: if signed in, Find user opens pre-filled). The QR
+     image comes from the qrserver API (username-only URL, no other
+     data) — the app has no bundled QR encoder; offline, the image
+     won't load but the URL text below it still shows. No in-app
+     "Scan QR" scanner: no QR decoder library is available in the
+     WebView, so scanning relies on the phone's own camera app. */
+  function qrProfileUrl() {
+    var my = me() || {};
+    var uname = my.username || "";
+    return uname ? "https://taslimrishu-17.github.io/TRexiBook/?u=" + encodeURIComponent(uname) : "";
+  }
+  function openQrView() {
+    var url = qrProfileUrl();
+    if (!url) { showToast("Set a username first to share your QR code."); return; }
+    var my = me() || {};
+    $("qrCodeName").textContent = (my.displayName || "Me") + (my.username ? " @" + my.username : "");
+    $("qrCodeUrl").textContent = url;
+    $("qrCodeImg").src = "https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=" + encodeURIComponent(url);
+    closeAllViews();
+    openFullView("qrView", "qr-open");
+  }
+  function closeQrView() { closeFullView("qrView", "qr-open", function () { openSettingsView(); }); }
+
+  /* ---------- Changeable secret word (?v=24, queue #26) ----------
+     The Dictionary search word that opens Messaging. Default is
+     "TRexiBook" ("trexibook", 9 chars — the default stays as-is). EVERY signed-in
+     user can set their own word in Settings → Account: 4–8 chars,
+     letters and/or digits, no spaces (letters only or letters+digits
+     both allowed — neither is required). Stored in localStorage ONLY
+     ("trexibook-secret-word", lowercased) — never in Firestore, never
+     sent anywhere, never shown in the admin panel/preview/detail, so
+     the admin cannot read any user's word. Matching stays
+     case-insensitive. A wrong word behaves exactly like any other
+     dictionary search (no hint). No "Forgot secret word?" link
+     anywhere (a visible link would reveal Messaging exists).
+     Recovery: clear the app data (or reinstall) — the word resets to
+     the default; sign in again with email+password. */
+  var SECRET_WORD_DEFAULT = "trexibook";
+  function getSecretWord() {
+    try { var w = localStorage.getItem("trexibook-secret-word"); return w || SECRET_WORD_DEFAULT; } catch (e) { return SECRET_WORD_DEFAULT; }
+  }
+  function openSecretWordSheet() {
+    $("secretWordNewInput").value = "";
+    $("secretWordConfirmInput").value = "";
+    $("secretWordMsg").textContent = "";
+    $("secretWordBackdrop").classList.remove("hidden");
+    $("secretWordSheet").classList.remove("hidden");
+  }
+  function closeSecretWordSheet() { $("secretWordBackdrop").classList.add("hidden"); $("secretWordSheet").classList.add("hidden"); }
+  function saveSecretWord() {
+    var a = $("secretWordNewInput").value.trim();
+    var b = $("secretWordConfirmInput").value.trim();
+    if (!/^[A-Za-z0-9]{4,8}$/.test(a)) { $("secretWordMsg").textContent = "Use 4–8 letters or numbers, no spaces."; return; }
+    if (a !== b) { $("secretWordMsg").textContent = "The two words don't match."; return; }
+    try { localStorage.setItem("trexibook-secret-word", a.toLowerCase()); } catch (e) {}
+    closeSecretWordSheet();
+    showToast("Secret word changed");
   }
 
   function loadUsers() {
@@ -897,6 +2425,11 @@
     unsubUsers = fb.onSnapshot(fb.collection(fb.db, "users"), function (snap) {
       snap.forEach(function (d) {
         var u = d.data();
+        // (?v=24) A profile doc with no uid field (one test account)
+        // used to render Find/admin rows with data-uid="" — tapping one
+        // opened a chat with nobody and created a phantom chat doc.
+        // The document ID is always the auth uid, so fill it in here.
+        if (!u.uid) u.uid = d.id;
         // Key by DOCUMENT ID, not by the uid field inside the data:
         // one account's doc has no uid field, so it used to land under
         // key "undefined" and updateUsernameUI() never found its
@@ -905,12 +2438,18 @@
       });
       usersLoaded = true;
       updateUsernameUI();
+      updateBioUI();
+      renderGenderUI();
+      ensurePrivateContacts();
       updateChatStatus();
       renderAdminList();
       renderFindResults();
       renderChatList();
       renderPrivacyUI();
       renderSettingsToggles();
+      renderPrivacySection();
+      updateLinkUI();
+      renderAccountSection();
       renderBlockedList();
       refreshOwnAvatar();
       renderSavedList();
@@ -942,7 +2481,8 @@
   function renderFindResults() {
     var input = $("findUserInput");
     if (!input || !currentUser) return;
-    var q = input.value.trim().toLowerCase();
+    var rawQ = input.value.trim();
+    var q = rawQ.toLowerCase();
     var list = $("findUserList");
     var empty = $("findUserEmpty");
     // The admin is always findable: pinned at the top so anyone can
@@ -950,44 +2490,88 @@
     var admin = null;
     Object.keys(usersByUid).forEach(function (uid) {
       var u = usersByUid[uid];
-      if (u.email === ADMIN_EMAIL && u.uid !== currentUser.uid) admin = u;
+      if (u.uid === ADMIN_UID && u.uid !== currentUser.uid) admin = u;
     });
+    // (?v=24) Rows show ONLY display name + @username (+ photo/Admin
+    // tag) — never email or phone.
     function findRow(u, isAdmin) {
-      var status = isOnline(u) ? "Online" : (statusText(u) || u.email);
+      var status = isOnline(u) ? "Online" : (statusText(u) || "Offline");
       var handle = u.username ? ' · @' + esc(u.username) : "";
       var tag = isAdmin ? ' · <span style="color:var(--accent)">Admin</span>' : "";
-      return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
+      var name = publicName(u, "User");
+      // (?v=24) Bio hides when the owner set About to Nobody; the
+      // admin always sees it. The link shows only when set AND
+      // visible per Links privacy (admin always sees it) — as a
+      // tappable link outside the chat button, opening externally.
+      var bioLine = (u.bio && canSeeBio(u)) ? '<span class="chat-preview">' + esc(u.bio) + '</span>' : "";
+      var linkLine = "";
+      if (u.profileLink && canSeeLink(u)) {
+        var disp = String(u.profileLink).replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0];
+        linkLine = '<a class="find-link" href="' + esc(u.profileLink) + '" target="_blank" rel="noopener">🔗 ' + esc(disp) + '</a>';
+      }
+      return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(name) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(u) + presenceDot(u) + '</span>' +
-        '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + '</span>' +
-        '<span class="chat-preview">' + esc(status) + handle + tag + '</span></span></button></li>';
+        '<span class="chat-text"><span class="chat-name">' + esc(name) + '</span>' +
+        '<span class="chat-preview">' + esc(status) + handle + tag + '</span>' + bioLine + '</span></button>' + linkLine + '</li>';
     }
-    var rows = admin ? findRow(admin, true) : "";
-    if (!q) {
-      list.innerHTML = rows;
-      empty.classList.add("hidden");
-    } else {
-      // Blocked users never appear in Find results (?v=22).
-      var myBlocked = (me() && me().blockedUids) || [];
-      var matches = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; }).filter(function (u) {
-        return u.uid !== currentUser.uid && (!admin || u.uid !== admin.uid) && u.banned !== true && u.username && u.username.toLowerCase().indexOf(q) !== -1 && myBlocked.indexOf(u.uid) === -1;
+    function wireFindButtons() {
+      Array.prototype.forEach.call(list.querySelectorAll("button"), function (b) {
+        b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
       });
-      rows += matches.map(function (u) { return findRow(u, false); }).join("");
-      list.innerHTML = rows;
-      empty.classList.toggle("hidden", matches.length > 0 || !!admin);
     }
-    Array.prototype.forEach.call(list.querySelectorAll("button"), function (b) {
-      b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
+    function isVisible(u) {
+      var myBlocked = (me() && me().blockedUids) || [];
+      return u.uid !== currentUser.uid && (!admin || u.uid !== admin.uid) && u.banned !== true && myBlocked.indexOf(u.uid) === -1;
+    }
+    function showMatches(matches) {
+      empty.textContent = "No user found.";
+      list.innerHTML = (admin ? findRow(admin, true) : "") + matches.map(function (u) { return findRow(u, false); }).join("");
+      empty.classList.toggle("hidden", matches.length > 0 || !!admin);
+      wireFindButtons();
+    }
+    if (!q) {
+      list.innerHTML = admin ? findRow(admin, true) : "";
+      empty.classList.add("hidden");
+      wireFindButtons();
+      return;
+    }
+    if (rawQ.indexOf("@") !== -1) {
+      // Email: exact, case-insensitive, via the emails index.
+      var token = ++findSearchToken;
+      fb.getDoc(fb.doc(fb.db, "emails", q)).then(function (d) {
+        if (token !== findSearchToken) return;
+        var u = d.exists() ? usersByUid[d.data().uid] : null;
+        showMatches(u && isVisible(u) ? [u] : []);
+      }).catch(function () { if (token === findSearchToken) showMatches([]); });
+      return;
+    }
+    var phone = normalizePhone(rawQ);
+    if (phone) {
+      // Phone: exact, via the phones index.
+      var token = ++findSearchToken;
+      fb.getDoc(fb.doc(fb.db, "phones", phone)).then(function (d) {
+        if (token !== findSearchToken) return;
+        var u = d.exists() ? usersByUid[d.data().uid] : null;
+        showMatches(u && isVisible(u) ? [u] : []);
+      }).catch(function () { if (token === findSearchToken) showMatches([]); });
+      return;
+    }
+    // Username: contains-match (as before). Blocked users never appear.
+    var matches = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; }).filter(function (u) {
+      return isVisible(u) && u.username && u.username.toLowerCase().indexOf(q) !== -1;
     });
+    showMatches(matches);
   }
 
   /* ---------- Admin panel (?v=18): user list, Rishú only ----------
-     Shown only when the signed-in email is the admin's. Reads the same
+     Shown only for the admin account (uid). Reads the same
      users snapshot as the People list (rules already allow any signed-in
      user to read profiles). A row tap opens the admin detail view
      (profile, feature usage, chats) — and the admin can read any user's
      chats via the read-only preview (user's decision, 2026-12-02). */
   function renderAdminList() {
-    if (!currentUser || currentUser.email !== ADMIN_EMAIL) return;
+    if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+    loadAdminContacts(); // admin-only: privateContacts collection, once per session
     var all = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; });
     all.sort(function (a, b) {
       var ta = (a.createdAt && a.createdAt.toDate) ? a.createdAt.toDate().getTime() : 0;
@@ -1006,17 +2590,19 @@
     $("statOnline").textContent = String(onlineN);
     $("statBanned").textContent = String(bannedN);
     $("statNew").textContent = String(newN);
-    // User search (?v=22): filter by name / username / email.
+    // User search (?v=22): filter by name / username / email / phone (admin sees all).
     var q = adminSearchQ.trim().toLowerCase();
     var shown = q ? all.filter(function (u) {
-      return ((u.displayName || "") + " " + (u.username || "") + " " + (u.email || "")).toLowerCase().indexOf(q) !== -1;
+      var contact = adminContactsByUid[u.uid] || {};
+      return ((u.displayName || "") + " " + (u.username || "") + " " + ((contact.email) || u.email || "") + " " + ((contact.phone) || u.phone || "")).toLowerCase().indexOf(q) !== -1;
     }) : all;
     $("adminCount").textContent = "Total users: " + all.length + (q ? (" · showing " + shown.length) : "");
     // Signature check (?v=22 quality): stats above stay live, but the
     // list only rebuilds when a shown row would actually change.
     var sig = adminSearchQ + "|" + shown.map(function (u) {
       var ls = (u.lastSeen && u.lastSeen.toMillis) ? Math.floor(u.lastSeen.toMillis() / 60000) : 0;
-      return u.uid + ":" + (u.displayName || "") + ":" + (u.username || "") + ":" + (u.email || "") + ":" + (u.banned === true ? 1 : 0) + ":" + (isOnline(u) ? 1 : 0) + ":" + ls;
+      var contact = adminContactsByUid[u.uid] || {};
+      return u.uid + ":" + (u.displayName || "") + ":" + (u.username || "") + ":" + ((contact.email) || u.email || "") + ":" + ((contact.phone) || u.phone || "") + ":" + (u.banned === true ? 1 : 0) + ":" + (isOnline(u) ? 1 : 0) + ":" + ls;
     }).join(";");
     if (sig === adminListSig) return;
     adminListSig = sig;
@@ -1031,10 +2617,15 @@
       var you = isSelf ? " (you)" : "";
       var banned = u.banned === true;
       var status = banned ? "Banned" : (isOnline(u) ? "Online" : (statusText(u) || "—"));
-      var row = '<li class="admin-row"><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
+      // Admin sees the real contact: privateContacts first, legacy users-doc field as fallback.
+      var contact = adminContactsByUid[u.uid] || {};
+      var email = (contact.email) || u.email || "";
+      var phone = (contact.phone) || u.phone || "";
+      var name = publicName(u, email);
+      var row = '<li class="admin-row"><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(name) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(u) + presenceDot(u) + '</span>' +
-        '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + you + (banned ? ' <span style="color:var(--danger)">· Banned</span>' : '') + '</span>' +
-        '<span class="chat-preview">' + esc(u.email) + (u.username ? ' · @' + esc(u.username) : '') + ' · ' + esc(status) + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + esc(name) + you + (banned ? ' <span style="color:var(--danger)">· Banned</span>' : '') + '</span>' +
+        '<span class="chat-preview">' + esc(email) + (phone ? ' · ' + esc(phone) : '') + (u.username ? ' · @' + esc(u.username) : '') + ' · ' + esc(status) + '</span>' +
         '<span class="chat-preview">Joined ' + esc(joined || "—") + '</span></span></button>';
       if (!isSelf) {
         row += '<button type="button" class="btn small ' + (banned ? "secondary" : "danger") + ' admin-ban-btn" data-uid="' + esc(u.uid) + '" data-banned="' + (banned ? "1" : "0") + '">' + (banned ? "Unban" : "Ban") + "</button>";
@@ -1063,13 +2654,14 @@
   function directChatId(a, b) { return [a, b].sort().join("_"); }
 
   function openDirectChat(otherUid, otherName) {
+    // (?v=24) Never open a chat with nobody or with yourself: those taps
+    // used to create phantom chat docs ("?" rows with no name) that
+    // showed in the list forever.
+    if (!otherUid || otherUid === currentUser.uid) return;
     var id = directChatId(currentUser.uid, otherUid);
-    fb.setDoc(fb.doc(fb.db, "chats", id), {
-      type: "direct", participants: [currentUser.uid, otherUid],
-      createdAt: fb.serverTimestamp(), lastMessage: "", lastMessageAt: fb.serverTimestamp()
-    }, { merge: true }).then(function () {
-      openChat({ kind: "direct", id: id, title: otherName, otherUid: otherUid, path: "chats/" + id + "/messages" });
-    });
+    // (?v=24) No chat doc is created on open: the doc is created only
+    // when the first message is actually sent (see sendToChat).
+    openChat({ kind: "direct", id: id, title: otherName, otherUid: otherUid, path: "chats/" + id + "/messages" });
   }
 
   function loadChatsAndGroups() {
@@ -1099,14 +2691,27 @@
     chats.forEach(function (c) {
       var key = "direct:" + c.id;
       var last = c.lastMessage || "";
-      if (lastSeenMsg[key] !== undefined && lastSeenMsg[key] !== last &&
-          (!activeChat || activeChat.id !== c.id)) {
-        var myMuted = (me() && me().mutedChats) || [];
-        if (myMuted.indexOf(c.id) === -1) {
-          unreadChats[c.id] = true;
-          unreadCount = Object.keys(unreadChats).length;
-          updateBadge();
-          notifyIfHidden("TRexiBook — New message", randomWordMeaning());
+      if (lastSeenMsg[key] !== undefined && lastSeenMsg[key] !== last) {
+        // (?v=24) A new message in a chat I deleted brings it back.
+        var myDel = (me() && me().deletedChats) || [];
+        if (myDel.indexOf(c.id) !== -1) {
+          var kept = myDel.filter(function (id) { return id !== c.id; });
+          fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), { deletedChats: kept }).catch(function () {});
+        }
+        if (!activeChat || activeChat.id !== c.id) {
+          var myMuted = (me() && me().mutedChats) || [];
+          var lastAt = (c.lastMessageAt && c.lastMessageAt.toMillis) ? c.lastMessageAt.toMillis() : 0;
+          // (?v=24, queue #24) Mark all as read: a message at or before
+          // readAllAt never marks the chat unread.
+          if (myMuted.indexOf(c.id) === -1 && (lastAt === 0 || lastAt > readAllAtForMe())) {
+            unreadChats[c.id] = true;
+            recalcUnreadCount(); // (?v=24, queue #17) union with manual marks
+            // (?v=24, queue #18) Message sound: a soft beep for a new
+            // message in a chat that is not open, app in the foreground.
+            // Muted chats never beep (checked above).
+            if (!document.hidden && msgSoundOn()) playMsgBeep();
+            notifyIfHidden("TRexiBook — New message", randomWordMeaning());
+          }
         }
       }
       lastSeenMsg[key] = last;
@@ -1122,12 +2727,32 @@
     var archived = my.archivedChats || [];
     var muted = my.mutedChats || [];
     var pinned = my.pinnedChats || [];
-    var chats = chatListData.chats.slice();
+    var deleted = my.deletedChats || [];
+    // (?v=24, queue #17) Mark as unread: a chat counts as unread when
+    // it has a live unread OR I manually marked it unread.
+    // (?v=24, queue #24) Mark all as read: a chat whose last message
+    // is at or before readAllAt never counts as unread.
+    var markedUnread = my.unreadChats || [];
+    function isUnreadOf(c) {
+      var at = msgAt(c);
+      if (at && at <= readAllAtForMe()) return false;
+      return !!unreadChats[c.id] || markedUnread.indexOf(c.id) !== -1;
+    }
+    // (?v=24) Deleted chats never show, in any tab. Phantom chats never
+    // show either: the other participant is nobody ("") or myself — a
+    // real chat always has a real other user. (A pure "zero messages"
+    // check is impossible from list data alone: a real chat's lastMessage
+    // can be "" too when its doc predates that field.)
+    function isPhantom(c) {
+      var others = (c.participants || []).filter(function (p) { return p && p !== currentUser.uid; });
+      return others.length === 0;
+    }
+    var chats = chatListData.chats.slice().filter(function (c) { return deleted.indexOf(c.id) === -1 && !isPhantom(c); });
     if (chatFilter === "archived") {
       chats = chats.filter(function (c) { return archived.indexOf(c.id) !== -1; });
     } else {
       chats = chats.filter(function (c) { return archived.indexOf(c.id) === -1; });
-      if (chatFilter === "unread") chats = chats.filter(function (c) { return unreadChats[c.id]; });
+      if (chatFilter === "unread") chats = chats.filter(function (c) { return isUnreadOf(c); });
     }
     function msgAt(c) { var t = c.lastMessageAt; return (t && t.toMillis) ? t.toMillis() : 0; }
     chats.sort(function (a, b) {
@@ -1139,15 +2764,50 @@
     var html = chats.map(function (c) {
       var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
       var other = usersByUid[otherUid];
-      var name = (other && other.displayName) || otherUid;
+      var name = chatNickname(c.id) || (other && (other.displayName || other.username)) || otherUid;
       var isMuted = muted.indexOf(c.id) !== -1;
       var isPinned = pinned.indexOf(c.id) !== -1;
-      var isUnread = !!unreadChats[c.id];
-      sigParts.push(c.id + ":" + msgAt(c) + ":" + (c.lastMessage || "") + ":" + name + ":" + (isUnread ? 1 : 0) + (isPinned ? "p" : "") + (isMuted ? "m" : "") + (other && isOnline(other) ? "o" : ""));
-      return '<li><button type="button" class="chat-item' + (isUnread ? " unread" : "") + '" data-kind="direct" data-id="' + esc(c.id) + '" data-uid="' + esc(otherUid) + '" data-title="' + esc(name) + '">' +
+      var isUnread = isUnreadOf(c);
+      // (?v=24, queue #19) Typing in the list: the OTHER participant's
+      // typing (same 2s throttle / 6s staleness as the chat header).
+      // Never self; muted chats still show typing (mute affects
+      // badges/sound only, as in the header).
+      var otherTyping = false;
+      if (otherUid) {
+        var tp = (c.typing || {})[otherUid];
+        var tpMs = 0;
+        if (tp) { if (tp.toMillis) tpMs = tp.toMillis(); else if (tp.toDate) tpMs = tp.toDate().getTime(); }
+        if (tpMs && Date.now() - tpMs < 6000) otherTyping = true;
+      }
+      // (?v=24) A chat whose doc lastMessage is "" previews its latest
+      // message instead of "Personal chat" (see fetchLastMsgFallback).
+      var preview = c.lastMessage || lastMsgFallback[c.id] || "";
+      if (!c.lastMessage && !lastMsgFallback[c.id]) fetchLastMsgFallback(c.id);
+      // (?v=24) Admin-chat oversight: an expired last message must not
+      // leak its text into the preview on the non-admin side — show a
+      // neutral line once it is older than the disappearing timer.
+      var previewAt = (c.lastMessageAt && c.lastMessageAt.toMillis) ? c.lastMessageAt.toMillis() : (lastMsgFallbackAt[c.id] || 0);
+      if (adminOversight(c) && (c.disappearTimer || 0) > 0 && previewAt && Date.now() - previewAt > c.disappearTimer * 1000) preview = "🕐 Disappearing messages on";
+      // (?v=24, queue #19) Clear chat: a cleared last message never
+      // previews — blank it so the row falls back to "Personal chat".
+      // A cleared message that arrived via the fallback is dropped too.
+      var clearedAt = clearedAtFor(c.id);
+      if (clearedAt && previewAt && previewAt <= clearedAt) preview = "";
+      if (otherTyping) preview = "typing…";
+      sigParts.push(c.id + ":" + msgAt(c) + ":" + preview + ":" + name + ":" + (isUnread ? 1 : 0) + (isPinned ? "p" : "") + (isMuted ? "m" : "") + (other && isOnline(other) ? "o" : "") + (otherTyping ? "t" : ""));
+      // (?v=24, queue #16) Swipe actions hide behind the row: a horizontal
+      // swipe slides the row aside to reveal Archive + Mute on either side.
+      var rowBtns = '<div class="row-actions row-actions-left">' +
+        '<button type="button" data-row-archive="' + esc(c.id) + '">' + (archived.indexOf(c.id) !== -1 ? "📤 Unarchive" : "📥 Archive") + '</button>' +
+        '<button type="button" data-row-mute="' + esc(c.id) + '">' + (muted.indexOf(c.id) !== -1 ? "🔊 Unmute" : "🔇 Mute") + '</button></div>' +
+        '<div class="row-actions row-actions-right">' +
+        '<button type="button" data-row-archive="' + esc(c.id) + '">' + (archived.indexOf(c.id) !== -1 ? "📤 Unarchive" : "📥 Archive") + '</button>' +
+        '<button type="button" data-row-mute="' + esc(c.id) + '">' + (muted.indexOf(c.id) !== -1 ? "🔊 Unmute" : "🔇 Mute") + '</button></div>';
+      return '<li class="chat-row" data-row-id="' + esc(c.id) + '">' + rowBtns +
+        '<button type="button" class="chat-item' + (isUnread ? " unread" : "") + '" data-kind="direct" data-id="' + esc(c.id) + '" data-uid="' + esc(otherUid) + '" data-title="' + esc(name) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(other) + presenceDot(other) + '</span>' +
         '<span class="chat-text"><span class="chat-name">' + esc(name) + (isPinned ? ' 📌' : '') + (isMuted ? ' 🔇' : '') + '</span>' +
-        '<span class="chat-preview">' + esc(c.lastMessage || "Personal chat") + '</span></span>' +
+        '<span class="chat-preview' + (otherTyping ? ' typing-text' : '') + '">' + esc(preview || "Personal chat") + '</span></span>' +
         (isUnread ? '<span class="unread-dot" aria-label="Unread"></span>' : '') + '</button></li>';
     }).join("");
     // Signature check (?v=22 quality): skip the rebuild when nothing
@@ -1156,20 +2816,109 @@
     if (sig === chatListSig) return;
     chatListSig = sig;
     el.innerHTML = html || '<li class="muted">No chats yet.</li>';
+    // (?v=24, queue #16) A rebuild wipes any slid-aside row: forget it.
+    swipedRowId = null; swipedRowDir = 0;
     // Tab-switch fade: only when the filter itself changed.
     if (chatFilter !== lastChatFilter) {
       lastChatFilter = chatFilter;
       el.classList.remove("list-fade"); void el.offsetWidth; el.classList.add("list-fade");
     }
-    Array.prototype.forEach.call(el.querySelectorAll("button"), function (b) {
+    Array.prototype.forEach.call(el.querySelectorAll("button.chat-item"), function (b) {
       b.addEventListener("click", function () {
         if (Date.now() < suppressChatClickUntil) return; // long-press just opened the options sheet
+        // (?v=24, queue #16) Tapping a slid-aside row closes it instead
+        // of opening the chat.
+        if (swipedRowId === b.getAttribute("data-id")) { closeSwipedRow(); return; }
         openChat({ kind: "direct", id: b.getAttribute("data-id"), title: b.getAttribute("data-title"),
           otherUid: b.getAttribute("data-uid") || null,
           membersCount: 0,
           path: "chats/" + b.getAttribute("data-id") + "/messages" });
       });
     });
+  }
+  /* ---------- Global search (?v=24, queue #20) ----------
+     Search across ALL my chats' messages. Firestore has no full-text
+     search, so recent messages per chat are fetched (40/chat) and
+     filtered client-side. Results are grouped by recency (newest
+     first); tapping one opens that chat and jumps to the message via
+     the existing pendingJumpMsgId mechanism. Chats with blocked users
+     are skipped. No rules change: reads are participant-only already. */
+  var globalSearchTimer = null;
+  function openChatById(chatId) {
+    var c = null;
+    (chatListData.chats || []).forEach(function (cc) { if (cc.id === chatId) c = cc; });
+    if (!c) return false;
+    var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
+    var other = usersByUid[otherUid];
+    var title = chatNickname(chatId) || (other && (other.displayName || other.username)) || otherUid;
+    openChat({ kind: "direct", id: chatId, title: title, otherUid: otherUid || null, membersCount: 0, path: "chats/" + chatId + "/messages" });
+    return true;
+  }
+  function runGlobalSearch() {
+    var q = $("globalSearchInput").value.trim().toLowerCase();
+    var list = $("globalSearchList"), empty = $("globalSearchEmpty");
+    if (q.length < 2) { list.classList.add("hidden"); empty.classList.add("hidden"); list.innerHTML = ""; return; }
+    var my = me() || {};
+    var blocked = my.blockedUids || [];
+    var deleted = my.deletedChats || [];
+    var chats = (chatListData.chats || []).filter(function (c) {
+      if (deleted.indexOf(c.id) !== -1) return false;
+      var others = (c.participants || []).filter(function (p) { return p && p !== currentUser.uid; });
+      if (!others.length) return false;
+      return blocked.indexOf(others[0]) === -1;
+    });
+    var jobs = chats.map(function (c) {
+      return fb.getDocs(fb.query(fb.collection(fb.db, "chats", c.id, "messages"), fb.orderBy("createdAt", "desc"), fb.limit(40))).then(function (snap) {
+        var hits = [];
+        snap.forEach(function (d) {
+          var m = d.data();
+          if (m.deletedForSender && m.senderId === currentUser.uid) return;
+          if (msgClearedForMe(m, c.id)) return;
+          var text = m.poll ? (m.poll.question || "") : (m.text || "");
+          if (text.toLowerCase().indexOf(q) === -1) return;
+          hits.push({ chat: c, id: d.id, text: text, at: m.createdAt, sender: m.senderName || "" });
+        });
+        return hits;
+      }).catch(function () { return []; });
+    });
+    Promise.all(jobs).then(function (groups) {
+      if ($("globalSearchInput").value.trim().toLowerCase() !== q) return; // stale: user typed more
+      var all = [];
+      groups.forEach(function (g) { g.forEach(function (h) { all.push(h); }); });
+      all.sort(function (a, b) {
+        var ta = a.at && a.at.toMillis ? a.at.toMillis() : 0;
+        var tb = b.at && b.at.toMillis ? b.at.toMillis() : 0;
+        return tb - ta;
+      });
+      all = all.slice(0, 50);
+      if (!all.length) { list.innerHTML = ""; list.classList.add("hidden"); empty.classList.remove("hidden"); return; }
+      empty.classList.add("hidden");
+      list.classList.remove("hidden");
+      list.innerHTML = all.map(function (h) {
+        var otherUid = (h.chat.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
+        var name = chatNickname(h.chat.id) || (usersByUid[otherUid] && (usersByUid[otherUid].displayName || usersByUid[otherUid].username)) || otherUid;
+        return '<li><button type="button" class="chat-item" data-gs-chat="' + esc(h.chat.id) + '" data-gs-msg="' + esc(h.id) + '">' +
+          '<span class="chat-text"><span class="chat-name">' + esc(name) + '</span>' +
+          '<span class="chat-preview">' + esc((h.sender ? h.sender + ": " : "") + h.text) + '</span>' +
+          '<span class="chat-preview">' + esc(fmtTime(h.at)) + '</span></span></button></li>';
+      }).join("");
+    });
+  }
+  // (?v=24, queue #16) Chat-row swipe actions: slide a row aside to
+  // reveal Archive + Mute; it returns to place after the action or on
+  // a tap elsewhere.
+  function closeSwipedRow() {
+    if (!swipedRowId) return;
+    var li = $("chatList").querySelector('li[data-row-id="' + swipedRowId + '"]');
+    if (li) li.classList.remove("swiped-left", "swiped-right");
+    swipedRowId = null; swipedRowDir = 0;
+  }
+  function openSwipedRow(id, dir) {
+    closeSwipedRow();
+    var li = $("chatList").querySelector('li[data-row-id="' + id + '"]');
+    if (!li) return;
+    swipedRowId = id; swipedRowDir = dir;
+    li.classList.add(dir < 0 ? "swiped-left" : "swiped-right");
   }
 
   /* ---------- Messaging upgrades (2026-12-02) ----------
@@ -1198,7 +2947,7 @@
     // Read receipts toggle (?v=22): when off, my reads are never recorded
     // — except in chats with the admin, where receipts always work.
     var other = usersByUid[activeChat.otherUid];
-    var adminChat = isAdminUser() || (other && other.email === ADMIN_EMAIL);
+    var adminChat = isAdminUser() || (other && other.uid === ADMIN_UID);
     if (!adminChat && me() && me().readReceipts === false) return;
     var now = Date.now();
     if (now - lastMarkAt < 5000) return;
@@ -1277,29 +3026,51 @@
     if (document.querySelector(".msg-edit-input")) return;
     var el = $("chatMessages");
     var nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    var grew = chatMsgs.length > renderedCount;
-    // Smooth & fast (?v=21): skip the rebuild entirely when nothing
-    // changed (read receipts / typing used to re-animate every bubble),
-    // and animate only genuinely new messages.
-    var sig = chatMsgs.map(function (item) {
+    // (?v=24) Admin-chat oversight: the non-admin side renders only the
+    // messages still visible to them (sender-deleted and expired ones
+    // are hidden); the admin side renders everything.
+    var list = visibleMsgs(chatMsgs);
+    // (?v=24, queue #16) New-messages pill: which messages arrived since
+    // the last render, and whether any of them is my own (my own send
+    // always scrolls to the bottom; other people's don't yank me down).
+    var newItems = list.filter(function (item) { return !renderedIds[item.id]; });
+    var newOwn = newItems.some(function (item) { return item.data.senderId === currentUser.uid; });
+    var sig = list.map(function (item) {
       var m = item.data, reacts = m.reactions || {};
       return item.id + "|" + (m.text || "") + "|" + (m.edited ? 1 : 0) + "|" + Object.keys(reacts).length + "|" + (isRead(m) ? 1 : 0)
         + "|" + (m.pinned ? 1 : 0) + "|" + (m.forwarded ? 1 : 0) + "|" + (m.replyTo ? m.replyTo.id : "")
         + "|" + (msgTranslations[item.id] ? (msgTranslations[item.id].hidden ? "h" : "t") : "")
-        + "|" + ((m.history || []).length);
-    }).join(";") + "|" + msgSearchQuery;
+        + "|" + ((m.history || []).length)
+        + "|" + (m.deletedForSender ? 1 : 0)
+        + "|" + (m.type || "")
+        + "|" + (m.contact ? m.contact.uid : "")
+        + "|" + (m.poll ? m.poll.options.map(function (o) { var v = o.votes || []; return v.length + (v.indexOf(currentUser.uid) !== -1 ? "*" : ""); }).join(",") : "");
+    }).join(";") + "|" + msgSearchQuery + "|sel:" + Object.keys(selectedIds).sort().join(",");
     if (sig === renderedSig && el.innerHTML) {
       if (nearBottom) el.scrollTop = el.scrollHeight;
       return;
     }
     renderedSig = sig;
     var html = "";
-    chatMsgs.forEach(function (item) {
+    list.forEach(function (item) {
       var m = item.data, id = item.id;
       var own = m.senderId === currentUser.uid;
       var time = fmtTime(m.createdAt);
       var body = "";
-      if (m.type === "image") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener"><img class="msg-img" src="' + esc(m.fileURL) + '" alt="' + esc(m.fileName || "image") + '"></a>';
+      if (m.poll) body = pollHtml(m, id);
+      else if (m.contact) body = contactHtml(m);
+      else if (m.type === "call") body = '<div class="call-msg">' + esc(m.text || "") + '</div>';
+      else if (m.type === "sticker") {
+        // (?v=24, queue #18) Sticker: one large emoji, no bubble. A
+        // reply quote / forwarded label still shows above it.
+        var sqHtml = "";
+        if (m.replyTo && m.replyTo.id) {
+          sqHtml = '<div class="reply-quote" data-reply-id="' + esc(m.replyTo.id) + '"><span class="reply-quote-name">' + esc(m.replyTo.senderName || "") + '</span><span class="reply-quote-text">' + esc(m.replyTo.text || "") + '</span></div>';
+        }
+        var sfHtml = m.forwarded ? '<div class="forwarded-label">↪ Forwarded</div>' : "";
+        body = sqHtml + sfHtml + '<div class="sticker-msg">' + esc(m.text || m.emoji || "😀") + '</div>';
+      }
+      else if (m.type === "image") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener"><img class="msg-img" src="' + esc(m.fileURL) + '" alt="' + esc(m.fileName || "image") + '"></a>';
       else if (m.type === "voice") body = '<audio controls src="' + esc(m.fileURL) + '"></audio>';
       else if (m.type === "file") body = '<a href="' + esc(m.fileURL) + '" target="_blank" rel="noopener">📎 ' + esc(m.fileName || "file") + '</a>';
       else {
@@ -1324,7 +3095,12 @@
       }
       var read = isRead(m);
       var tick = own ? '<span class="tick' + (read ? " read" : "") + '" title="' + (read ? "Read" : "Sent") + '">' + (read ? "✓✓" : "✓") + '</span>' : "";
-      var edited = m.edited ? ' <span class="edited">(edited)</span>' : "";
+      // (?v=24) Admin-chat oversight: the non-admin side never sees
+      // "(edited)" in an admin chat — only the admin does.
+      var edited = (m.edited && !adminOversight(activeChat)) ? ' <span class="edited">(edited)</span>' : "";
+      // (?v=24) A message the sender deleted for themself still shows to
+      // the admin, with a small red marker beneath it.
+      var delMark = (m.deletedForSender && isAdminUser()) ? '<div class="msg-deleted-mark">🗑 Deleted</div>' : "";
       var pinMark = m.pinned ? ' <span title="Pinned">📌</span>' : "";
       var reacts = m.reactions || {};
       var groups = {};
@@ -1332,18 +3108,44 @@
       var chips = Object.keys(groups).map(function (e) {
         return '<span class="react-chip' + (reacts[currentUser.uid] === e ? " mine" : "") + '">' + esc(e) + " " + groups[e] + "</span>";
       }).join("");
-      var reactHtml = chips ? '<div class="react-row">' + chips + "</div>" : "";
+      // No reactions on polls (?v=24).
+      var reactHtml = (!m.poll && chips) ? '<div class="react-row">' + chips + "</div>" : "";
       var isNew = !renderedIds[id];
-      html += '<li id="msg-' + id + '" class="' + (own ? "msg-own" : "") + (isNew ? " msg-new" : "") + '" data-id="' + id + '">' +
+      html += '<li id="msg-' + id + '" class="' + (own ? "msg-own" : "") + (m.type === "sticker" ? " sticker" : "") + (m.type === "call" ? " call-sys" : "") + (isNew ? " msg-new" : "") + (selectedIds[id] ? " selected" : "") + '" data-id="' + id + '">' +
         '<div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(time) + "</span>" + edited + pinMark + tick + "</div>" +
-        '<div class="msg-text">' + body + "</div>" + reactHtml + "</li>";
+        '<div class="msg-text">' + body + "</div>" + reactHtml + delMark + "</li>";
     });
     el.innerHTML = html || '<li class="muted">No messages yet. Say hello!</li>';
-    chatMsgs.forEach(function (item) { renderedIds[item.id] = 1; });
-    renderedCount = chatMsgs.length;
+    list.forEach(function (item) { renderedIds[item.id] = 1; });
+    renderedCount = list.length;
     if (msgSearchQuery) highlightSearch();
     if (pendingJumpMsgId) { var pj = pendingJumpMsgId; pendingJumpMsgId = null; setTimeout(function () { jumpToMessage(pj); }, 150); }
-    if (nearBottom || grew) el.scrollTop = el.scrollHeight;
+    // (?v=24, queue #16) Scroll only when already near the bottom or when
+    // the new messages are my own — otherwise show the "↓ New messages"
+    // pill instead of yanking the user down.
+    if (nearBottom || newOwn) { el.scrollTop = el.scrollHeight; hideNewMsgPill(); }
+    else if (newItems.length) showNewMsgPill(newItems.length);
+    // (?v=24, queue #21) Word effects: fire once per newly arrived
+    // message — never on the first render of a chat (fxPrimedChat
+    // guard) and never on re-render (newItems + played set).
+    if (fxPrimedChat === (activeChat && activeChat.id)) {
+      newItems.forEach(function (item) { maybePlayWordFx(item); });
+    }
+    fxPrimedChat = activeChat && activeChat.id;
+  }
+  // (?v=24, queue #16) "↓ New messages" pill: shown when new messages
+  // arrive while the user has scrolled up; tap scrolls to the bottom.
+  function showNewMsgPill(n) {
+    if (!activeChat) return;
+    newBelowCount += n;
+    var t = newBelowCount === 1 ? "1 new message" : (newBelowCount + " new messages");
+    $("newMsgPillText").textContent = t;
+    $("newMsgPill").classList.remove("hidden");
+  }
+  function hideNewMsgPill() {
+    newBelowCount = 0;
+    var p = $("newMsgPill");
+    if (p) p.classList.add("hidden");
   }
   // In-chat search (?v=22): highlight matches in the current chat and
   // keep the list of matching message ids for prev/next jumping.
@@ -1401,7 +3203,17 @@
   // The sheet lives outside #chatMessages, so it survives re-renders.
   var sheetMsgId = null;
   var confirmMsgId = null;
+  var deleteChoiceMsgId = null; // (?v=24, queue #18) "Delete for me" choice sheet
   var SHEET_EMOJIS = ["❤️", "😂", "😮", "😢", "👍", "🙏"];
+  // (?v=24, queue #17) Any-emoji reactions: the composer emoji picker
+  // doubles as the reaction picker. When reactMsgId is set, tapping an
+  // emoji in the panel reacts on that message instead of typing it.
+  var reactMsgId = null;
+  function hideEmojiPanel() {
+    $("emojiPanel").classList.add("hidden");
+    $("emojiPanel").classList.remove("react-mode");
+    reactMsgId = null;
+  }
   function sheetItem(id) {
     var found = null;
     chatMsgs.forEach(function (m) { if (m.id === id) found = m; });
@@ -1416,15 +3228,26 @@
     var current = (item.data.reactions || {})[currentUser.uid];
     $("msgSheetReacts").innerHTML = SHEET_EMOJIS.map(function (e) {
       return '<button type="button" data-emoji="' + e + '"' + (current === e ? ' class="mine"' : "") + ">" + e + "</button>";
-    }).join("");
+    }).join("") +
+      // (?v=24, queue #17) "+" opens the full 40-emoji picker for any
+      // reaction. The 6 quick emojis above are unchanged. Polls never
+      // reach here: the whole reacts row is hidden for poll messages.
+      '<button type="button" class="react-more" data-react-more="1" aria-label="More reactions">+</button>';
     $("msgSheetEdit").classList.toggle("hidden", !own);
     $("msgSheetDelete").classList.toggle("hidden", !own);
+    // (?v=24) Polls: no reactions and no edit — only Reply / Forward /
+    // Pin / Star / Copy / Translate / Report / Delete.
+    // (?v=24, queue #18) Stickers: no edit either (reactions stay on).
+    // (?v=24, queue #20) Call log messages: no edit either.
+    $("msgSheetReacts").classList.toggle("hidden", !!item.data.poll);
+    if (item.data.poll || item.data.type === "sticker" || item.data.type === "call") $("msgSheetEdit").classList.add("hidden");
     // ?v=22: Pin/Unpin + Star/Unstar labels follow the message state;
-    // Edit history shows only on edited messages that have a history.
+    // Edit history shows only on edited messages that have a history —
+    // and (?v=24) never on the non-admin side of an admin chat.
     $("msgSheetPin").textContent = item.data.pinned ? "📌 Unpin" : "📌 Pin";
     var starred = ((me() && me().starredMsgs) || []).some(function (s) { return s.msgId === id; });
     $("msgSheetStar").textContent = starred ? "⭐ Unstar" : "⭐ Star";
-    $("msgSheetHistory").classList.toggle("hidden", !(item.data.edited && (item.data.history || []).length));
+    $("msgSheetHistory").classList.toggle("hidden", !(item.data.edited && (item.data.history || []).length) || adminOversight(activeChat));
     $("msgSheetBackdrop").classList.remove("hidden");
     $("msgSheet").classList.remove("hidden");
   }
@@ -1436,7 +3259,28 @@
   function openDeleteConfirm() {
     var id = sheetMsgId;
     closeMsgSheet();
-    openConfirm("Delete this message?", "This will delete it for everyone.", "Delete", function () { if (id) doDelete(id); });
+    // (?v=24) Admin-chat oversight: the non-admin side deletes for
+    // themself only — the admin keeps the message. No choice is offered
+    // there; the single one-sided delete stays exactly as it was.
+    var forMeOnly = activeChat && adminOversight(activeChat);
+    if (forMeOnly) {
+      openConfirm("Delete this message?", "This deletes it for you only. The admin will still see it.", "Delete", function () { if (id) doDelete(id); });
+      return;
+    }
+    // (?v=24, queue #18) Normal chats: two choices — hard delete for
+    // everyone, or hide it from my view only ("Delete for me", reusing
+    // the #13 deletedForSender flag; the other side keeps seeing the
+    // message normally, with NO marker). No rules change: the staged
+    // #13 update branch already lets the sender set deletedForSender
+    // in any direct chat — it was never scoped to admin chats.
+    deleteChoiceMsgId = id;
+    $("deleteChoiceBackdrop").classList.remove("hidden");
+    $("deleteChoiceSheet").classList.remove("hidden");
+  }
+  function closeDeleteChoice() {
+    deleteChoiceMsgId = null;
+    $("deleteChoiceBackdrop").classList.add("hidden");
+    $("deleteChoiceSheet").classList.add("hidden");
   }
   function closeDeleteConfirm() { closeConfirm(); }
   function doReact(id, emoji) {
@@ -1446,11 +3290,34 @@
     var patch = {}; patch["reactions." + currentUser.uid] = (current === emoji) ? null : emoji;
     fb.updateDoc(msgRef(id), patch).catch(function () {});
   }
-  function doDelete(id) {
+  function doDelete(id, forMe) {
     var item = sheetItem(id);
     if (!item || !currentUser || item.data.senderId !== currentUser.uid) return;
-    var wasLast = chatMsgs.length && chatMsgs[chatMsgs.length - 1].id === id;
-    var prevText = (wasLast && chatMsgs.length > 1) ? (chatMsgs[chatMsgs.length - 2].data.text || "") : "";
+    // Last-message recompute uses the messages still visible to me, so a
+    // sender-deleted or expired message's text never becomes the preview.
+    var vis = visibleMsgs(chatMsgs);
+    var wasLast = vis.length && vis[vis.length - 1].id === id;
+    var prevText = (wasLast && vis.length > 1) ? (vis[vis.length - 2].data.text || "") : "";
+    // (?v=24, queue #18) My own delete rewrites the chat preview — sync
+    // the local last-seen text so the chats listener does not mark this
+    // chat unread for my own delete.
+    if (wasLast && activeChat) lastSeenMsg["direct:" + activeChat.id] = prevText;
+    // (?v=24) Admin-chat oversight: when the non-admin sender deletes in
+    // a chat with the admin, do NOT remove the doc — flag it instead.
+    // It vanishes from the sender's view; the admin keeps the text with
+    // a red "Deleted" marker. The admin's own delete keeps the old
+    // behavior (hard delete for everyone).
+    // (?v=24, queue #18) "Delete for me" in a normal chat uses the same
+    // flag: the message vanishes from my view only, the other side keeps
+    // seeing it normally with NO marker.
+    if (adminOversight(activeChat) || forMe) {
+      fb.updateDoc(msgRef(id), { deletedForSender: true }).then(function () {
+        if (!wasLast) return;
+        var parent = fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id);
+        return fb.updateDoc(parent, { lastMessage: prevText, lastMessageAt: fb.serverTimestamp() });
+      }).catch(function () {});
+      return;
+    }
     fb.deleteDoc(msgRef(id)).then(function () {
       if (!wasLast) return;
       var parent = fb.doc(fb.db, activeChat.path.split("/")[0], activeChat.id);
@@ -1481,18 +3348,54 @@
     p.querySelector("[data-edit-cancel]").addEventListener("click", function () { renderMessages(); });
   }
 
+  // (?v=24) Self-healing lastMessage: when a direct chat opens and its
+  // doc lastMessage is still "" (docs that predate the field), backfill
+  // it from the latest loaded message, so the list preview — and the
+  // unread check in noteChatChanges — see real text. Runs once per chat
+  // per session; participants may update the doc (no rules change).
+  function backfillLastMessage(chat) {
+    if (!chat || chat.kind !== "direct" || !currentUser || !chatMsgs.length) return;
+    if (lastMsgBackfilled[chat.id]) return;
+    var listChat = null;
+    (chatListData.chats || []).forEach(function (cc) { if (cc.id === chat.id) listChat = cc; });
+    if (!listChat || listChat.lastMessage) return;
+    lastMsgBackfilled[chat.id] = true;
+    // (?v=24) Heal from the latest message VISIBLE to me — never backfill
+    // a sender-deleted or expired message's text into the list preview.
+    var vis = visibleMsgs(chatMsgs);
+    if (!vis.length) return;
+    var lm = vis[vis.length - 1].data;
+    var preview = msgPreviewText(lm);
+    if (!preview) return;
+    fb.updateDoc(fb.doc(fb.db, "chats", chat.id), { lastMessage: preview, lastMessageAt: lm.createdAt || fb.serverTimestamp() }).catch(function () {});
+    listChat.lastMessage = preview;
+    if (lm.createdAt) listChat.lastMessageAt = lm.createdAt;
+    renderChatList();
+  }
+
   function openChat(chat) {
     closeAllViews();
+    // (?v=24, queue #16) A fresh chat starts with no pill and no
+    // selection left over from another chat.
+    exitSelectMode();
+    hideNewMsgPill();
     activeChat = chat;
     document.body.classList.add("chat-open"); // full-screen chat
     $("chatCard").classList.remove("hidden");
-    $("chatTitle").textContent = chat.title;
+    $("chatTitle").textContent = chatNickname(chat.id) || chat.title;
     $("chatHint").classList.add("hidden");
     $("composer").classList.remove("hidden");
     // This chat is no longer unread (?v=22).
+    // (?v=24, queue #17) Opening also clears a manual "mark as unread"
+    // stored on my users doc (same as the existing read-clearing).
     delete unreadChats[chat.id];
-    unreadCount = Object.keys(unreadChats).length;
-    updateBadge();
+    var mu = (me() && me().unreadChats) || [];
+    if (mu.indexOf(chat.id) !== -1) {
+      var keptUnread = mu.filter(function (id) { return id !== chat.id; });
+      if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].unreadChats = keptUnread;
+      fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), { unreadChats: keptUnread }).catch(function () {});
+    }
+    recalcUnreadCount();
     renderChatList();
     // Draft + wallpaper for this chat (?v=22); hide chat panels.
     $("chatInput").value = getDrafts()[chat.id] || "";
@@ -1523,6 +3426,8 @@
         var data = d.data();
         chatSeenBy = data.seenBy || {};
         chatTyping = data.typing || {};
+        chatDocData = data; // (?v=24) live disappearTimer for this chat
+        updateDisappearNotice();
         updateChatStatus();
         renderMessages();
       });
@@ -1538,13 +3443,26 @@
       chatMsgs = [];
       snap.forEach(function (d) { chatMsgs.push({ id: d.id, data: d.data() }); });
       renderMessages();
+      backfillLastMessage(chat); // (?v=24) heal an empty doc lastMessage from the latest message
       // Notification for messages arriving in another chat is handled by
       // the chats listener via unread badge; in-chat arrival needs no badge.
       markRead();
     });
+    // (?v=24) Disappearing messages: while such a chat is open, re-render
+    // once a minute so messages drop out of view when they expire (the
+    // docs stay in Firestore — no server work).
+    if (disappearTick) { clearInterval(disappearTick); disappearTick = null; }
+    if (adminOversight(chat)) {
+      disappearTick = setInterval(function () { if (activeChat) { renderMessages(); renderChatList(); } }, 60000);
+    }
+    updateDisappearNotice();
   }
 
   function closeChat() {
+    // (?v=24, queue #16) Leave selection mode and hide the pill with the chat.
+    exitSelectMode();
+    hideNewMsgPill();
+    hideEmojiPanel(); // (?v=24, queue #17) forget a pending reaction pick
     clearTyping();
     if (activeChat) saveDraft(activeChat.id, $("chatInput").value.trim());
     document.body.classList.remove("chat-open");
@@ -1553,6 +3471,10 @@
     if (unsubPresence) { unsubPresence(); unsubPresence = null; }
     if (unsubChatDoc) { unsubChatDoc(); unsubChatDoc = null; }
     if (typingTimer) { clearTimeout(typingTimer); typingTimer = null; }
+    // (?v=24) Stop the disappearing-messages tick; forget the chat doc.
+    if (disappearTick) { clearInterval(disappearTick); disappearTick = null; }
+    chatDocData = null;
+    $("disappearNotice").classList.add("hidden");
     activeChat = null;
     chatMsgs = []; chatSeenBy = {}; chatTyping = {}; presenceUser = null; renderedCount = 0;
     renderedSig = ""; renderedIds = {};
@@ -1576,26 +3498,47 @@
      false to exit. Order: sheet/confirm -> close chat -> close panels
      -> Messaging back to Dictionary -> Dictionary exits. */
   window.handleSystemBack = function () {
+    // (?v=24, queue #20) Back during a call hangs up; back on an
+    // incoming call declines it. The lock screen is never bypassed.
+    if (incomingCall) { declineIncomingCall(); return true; }
+    if (callState) { endCall(false); return true; }
     if ($("chatPreview") && !$("chatPreview").classList.contains("hidden")) { closeChatPreview(); return true; }
     if ($("storyViewer") && !$("storyViewer").classList.contains("hidden")) { closeStoryViewer(); return true; }
     if ($("storyCreateSheet") && !$("storyCreateSheet").classList.contains("hidden")) { closeStoryCreate(); return true; }
     if ($("chatSheet") && !$("chatSheet").classList.contains("hidden")) { closeChatSheet(); return true; }
+    if ($("disappearSheet") && !$("disappearSheet").classList.contains("hidden")) { closeDisappearSheet(); return true; }
     if ($("forwardSheet") && !$("forwardSheet").classList.contains("hidden")) { closeForwardSheet(); return true; }
+    if ($("forgotSheet") && !$("forgotSheet").classList.contains("hidden")) { closeForgotSheet(); return true; }
+    if ($("feedbackSheet") && !$("feedbackSheet").classList.contains("hidden")) { closeFeedbackSheet(); return true; }
+    if ($("secretWordSheet") && !$("secretWordSheet").classList.contains("hidden")) { closeSecretWordSheet(); return true; }
+    if ($("pollSheet") && !$("pollSheet").classList.contains("hidden")) { closePollSheet(); return true; }
+    if ($("attachSheet") && !$("attachSheet").classList.contains("hidden")) { closeAttachSheet(); return true; }
+    if ($("contactSheet") && !$("contactSheet").classList.contains("hidden")) { closeContactSheet(); return true; }
+    if ($("privacySheet") && !$("privacySheet").classList.contains("hidden")) { closePrivacyChooser(); return true; }
+    if ($("accountSheet") && !$("accountSheet").classList.contains("hidden")) { closeAccountSheet(); return true; }
     if ($("reportSheet") && !$("reportSheet").classList.contains("hidden")) { closeReportSheet(); return true; }
     if ($("historyBox") && !$("historyBox").classList.contains("hidden")) { closeHistoryBox(); return true; }
     if ($("chatMenu") && !$("chatMenu").classList.contains("hidden")) { $("chatMenu").classList.add("hidden"); return true; }
     if ($("pinnedPanel") && !$("pinnedPanel").classList.contains("hidden")) { $("pinnedPanel").classList.add("hidden"); return true; }
-    if ($("wallpaperRow") && !$("wallpaperRow").classList.contains("hidden")) { $("wallpaperRow").classList.add("hidden"); return true; }
+    if ($("wallpaperRow") && !$("wallpaperRow").classList.contains("hidden")) { $("wallpaperRow").classList.add("hidden"); $("wallpaperCustomRow").classList.add("hidden"); return true; }
     if ($("msgSearchBar") && !$("msgSearchBar").classList.contains("hidden")) { closeMsgSearch(); return true; }
     if ($("msgSheet") && !$("msgSheet").classList.contains("hidden")) { closeMsgSheet(); return true; }
+    if ($("deleteChoiceSheet") && !$("deleteChoiceSheet").classList.contains("hidden")) { closeDeleteChoice(); return true; }
+    if ($("pinSheet") && !$("pinSheet").classList.contains("hidden")) { closePinSheet(); return true; }
     if ($("confirmBox") && !$("confirmBox").classList.contains("hidden")) { closeConfirm(); return true; }
     if ($("msgMenu") && !$("msgMenu").classList.contains("hidden")) { closeMsgMenu(); return true; }
+    // (?v=24, queue #16) Back exits selection mode before leaving the chat.
+    if (selectMode) { exitSelectMode(); return true; }
     if (document.body.classList.contains("chat-open")) { closeChat(); return true; }
+    if (!$("previewView").classList.contains("hidden")) { closePreviewView(); return true; }
     if ($("userDetailCard") && !$("userDetailCard").classList.contains("hidden")) { closeUserDetail(); return true; }
     if (!$("adminView").classList.contains("hidden")) { closeAdminView(); return true; }
     if (!$("settingsView").classList.contains("hidden")) { closeSettingsView(); return true; }
     if (!$("findView").classList.contains("hidden")) { closeFindView(); return true; }
     if (!$("savedView").classList.contains("hidden")) { closeSavedView(); return true; }
+    if (!$("storyArchiveView").classList.contains("hidden")) { closeStoryArchive(); return true; }
+    if (!$("qrView").classList.contains("hidden")) { closeQrView(); return true; }
+    if (!$("storyDraftsView").classList.contains("hidden")) { closeStoryDrafts(); return true; }
     if (!$("msgView").classList.contains("hidden")) { switchView("dict"); return true; }
     return false;
   };
@@ -1605,21 +3548,53 @@
   function sendToChat(chatId, kind, text, extra) {
     if (!currentUser) return Promise.reject(new Error("not signed in"));
     var data = {
-      senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
+      senderId: currentUser.uid, senderName: ownName(),
       text: text || "", type: (extra && extra.type) || "text",
       fileURL: (extra && extra.fileURL) || "", fileName: (extra && extra.fileName) || "",
       createdAt: fb.serverTimestamp()
     };
     if (extra && extra.replyTo) data.replyTo = extra.replyTo;
     if (extra && extra.forwarded) data.forwarded = true;
+    // (?v=24) Polls: the message carries poll {question, options}.
+    if (extra && extra.poll) data.poll = extra.poll;
+    // (?v=24, queue #16) Contact cards: the payload is name + username
+    // only — never email/phone. No rules change: the message-create rule
+    // has no field whitelist.
+    if (extra && extra.contact) data.contact = extra.contact;
+    var preview = (extra && extra.contact) ? "👤 Contact: " + contactDisplay(extra.contact)
+      : (text || ((extra && extra.poll) ? "📊 Poll: " + extra.poll.question : ("[" + data.type + "]")));
     var coll = kind === "group" ? "groups" : "chats";
-    return fb.addDoc(fb.collection(fb.db, coll, chatId, "messages"), data).then(function () {
-      var parent = fb.doc(fb.db, coll, chatId);
-      fb.updateDoc(parent, { lastMessage: text || ("[" + data.type + "]"), lastMessageAt: fb.serverTimestamp() }).catch(function () {});
+    var parent = fb.doc(fb.db, coll, chatId);
+    // (?v=24) A direct chat doc is created on FIRST SEND, never on open:
+    // the parent must exist before the message, or the rules (which read
+    // the parent's participants) deny the send.
+    var ensure = Promise.resolve();
+    if (kind === "direct" && extra && extra.otherUid) {
+      ensure = fb.setDoc(parent, { type: "direct", participants: [currentUser.uid, extra.otherUid],
+        // (?v=24) Never write "" as lastMessage here: the follow-up update
+        // normally overwrites it, but if that update fails the "" would
+        // stick and the list would preview as "Personal chat" again.
+        createdAt: fb.serverTimestamp(), lastMessage: preview, lastMessageAt: fb.serverTimestamp() }, { merge: true });
+    }
+    return ensure.then(function () {
+      return fb.addDoc(fb.collection(fb.db, coll, chatId, "messages"), data);
+    }).then(function () {
+      fb.updateDoc(parent, { lastMessage: preview, lastMessageAt: fb.serverTimestamp() }).catch(function () {});
     }).catch(function () {
       showToast("Message could not be sent");
       throw new Error("send failed");
     });
+  }
+  // (?v=24, queue #18) Stickers: one large emoji, no bubble. The text
+  // carries the emoji and type "sticker" drives the rendering. Reply,
+  // copy and reactions work as normal; edit is hidden in the sheet.
+  // Delete follows normal message delete (incl. the #13 one-sided flag
+  // in admin chats). No rules change: the message-create rule has no
+  // field whitelist, and "sticker" is just a type value.
+  function sendSticker(emoji) {
+    if (!activeChat || !currentUser || !emoji) return;
+    if (requestMode === "request" || requestMode === "pending") return;
+    sendMessage(emoji, { type: "sticker" });
   }
   function sendMessage(text, extra) {
     if (!activeChat || !currentUser) return;
@@ -1627,6 +3602,8 @@
     if (requestMode === "pending") return;
     var ex = extra || {};
     if (replyTo) { ex.replyTo = replyTo; trackFeature("reply"); }
+    // (?v=24) The first send creates the chat doc (see sendToChat).
+    if (activeChat.kind === "direct") ex.otherUid = activeChat.otherUid;
     sendToChat(activeChat.id, activeChat.kind, text, ex).then(function () {
       clearTyping();
       replyTo = null;
@@ -1656,8 +3633,312 @@
     }
   }
 
+  /* ---------- Message sound (?v=24, queue #18) ----------
+     Default OFF. When ON, a short soft beep (Web Audio oscillator —
+     no audio files) plays when a new message arrives in a chat that is
+     NOT currently open, while the app is in the foreground. Muted chats
+     never beep. Per-device setting in localStorage, independent of the
+     (placeholder) "Enable notifications" button. */
+  var audioCtx = null;
+  function msgSoundOn() {
+    try { return localStorage.getItem("trexibook-msg-sound") === "1"; } catch (e) { return false; }
+  }
+  function renderMsgSound() {
+    var on = msgSoundOn();
+    $("msgSoundOnBtn").className = "btn small " + (on ? "" : "secondary");
+    $("msgSoundOffBtn").className = "btn small " + (on ? "secondary" : "");
+  }
+  function setMsgSound(on) {
+    try { localStorage.setItem("trexibook-msg-sound", on ? "1" : "0"); } catch (e) {}
+    renderMsgSound();
+  }
+  function playMsgBeep() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = "sine"; o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.12, audioCtx.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.35);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.4);
+    } catch (e) {}
+  }
+
+  /* ================= Voice / video calls (?v=24, queue #20) ================
+     WebRTC 1:1 only, no group calls. Signaling via Firestore: one doc
+     per chat in `calls/{chatId}` {fromUid, toUid, kind, state, offer,
+     answer, ice: {uid: [candidateJson...]}}. Google public STUN only —
+     NO TURN server on the free plan, so calls may fail on some mobile
+     networks (symmetric NAT) — that limitation is honest and stated.
+     Call buttons live in the chat header only; nothing leaks into the
+     Dictionary view or the secret-word flow. After a call ends, the
+     ender posts a system message ("📞 Voice call · 2:34", type
+     "call"); missed/declined calls post nothing. */
+  var CALL_ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }, { urls: "stun:stun2.l.google.com:19302" }];
+  var callPc = null, callStream = null, callDocUnsub = null, callRemoteIceAdded = 0;
+  var callState = null; // {chatId, otherUid, kind, role, startMs, timerInt, muted, videoOff}
+  var incomingCall = null; // {chatId, fromUid, kind}
+  var unsubIncomingCalls = null;
+  var callSpeakerDefault = true;
+  function callDocRef(chatId) { return fb.doc(fb.db, "calls", chatId); }
+  function startIncomingCallListener() {
+    stopIncomingCallListener();
+    if (!fb || !currentUser) return;
+    // Single-field query only (no composite index needed); state is
+    // filtered client-side. Blocked callers never ring.
+    unsubIncomingCalls = fb.onSnapshot(fb.query(fb.collection(fb.db, "calls"), fb.where("toUid", "==", currentUser.uid)), function (snap) {
+      snap.forEach(function (d) {
+        var c = d.data();
+        if (c.state !== "ringing" || c.fromUid === currentUser.uid) return;
+        if (callState || incomingCall) return; // busy: caller times out
+        var my = me() || {};
+        if ((my.blockedUids || []).indexOf(c.fromUid) !== -1) return;
+        incomingCall = { chatId: d.id, fromUid: c.fromUid, kind: c.kind || "voice" };
+        var u = usersByUid[c.fromUid];
+        $("incomingCallName").textContent = (u && (u.displayName || u.username)) || "Someone";
+        $("incomingCallKind").textContent = "Incoming " + (incomingCall.kind === "video" ? "video" : "voice") + " call";
+        $("incomingCallSheet").classList.remove("hidden");
+      });
+    });
+  }
+  function stopIncomingCallListener() { if (unsubIncomingCalls) { try { unsubIncomingCalls(); } catch (e) {} unsubIncomingCalls = null; } }
+  function showCallScreen(kind, status) {
+    var u = callState ? usersByUid[callState.otherUid] : null;
+    $("callName").textContent = (u && (u.displayName || u.username)) || "Call";
+    $("callStatus").textContent = status;
+    $("callTimer").textContent = "";
+    $("callVideoBtn").classList.toggle("hidden", kind !== "video");
+    $("callLocalVideo").classList.toggle("hidden", kind !== "video");
+    $("callRemoteVideo").classList.toggle("hidden", kind !== "video");
+    $("callMuteBtn").textContent = "🎙️ Mute";
+    $("callVideoBtn").textContent = "📹 Video";
+    $("callSpeakerBtn").textContent = "🔊 Speaker";
+    $("callScreen").classList.remove("hidden");
+  }
+  function attachLocalStream() { var lv = $("callLocalVideo"); if (lv && callStream) { lv.srcObject = callStream; lv.play().catch(function () {}); } }
+  function attachRemoteStream(stream) {
+    if (!stream) return;
+    if (callState && callState.kind === "video") { var rv = $("callRemoteVideo"); rv.srcObject = stream; rv.play().catch(function () {}); }
+    else { var ra = $("callRemoteAudio"); ra.srcObject = stream; ra.play().catch(function () {}); }
+  }
+  function markCallActive() {
+    if (!callState || callState.startMs) return;
+    callState.startMs = Date.now();
+    $("callStatus").textContent = "In call";
+    $("callTimer").textContent = "0:00";
+    if (callState.timerInt) clearInterval(callState.timerInt);
+    callState.timerInt = setInterval(function () {
+      if (!callState || !callState.startMs) return;
+      var s = Math.floor((Date.now() - callState.startMs) / 1000);
+      $("callTimer").textContent = Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+    }, 1000);
+  }
+  function listenCallDoc(chatId) {
+    if (callDocUnsub) { try { callDocUnsub(); } catch (e) {} }
+    callDocUnsub = fb.onSnapshot(callDocRef(chatId), function (d) {
+      if (!callState) return;
+      if (!d.exists()) { endCall(true); return; }
+      var data = d.data();
+      if (data.state === "declined") { showToast("Call declined."); endCall(true); return; }
+      if (data.state === "ended") { endCall(true); return; }
+      if (callState.role === "caller" && data.answer && callPc && !callPc.currentRemoteDescription) {
+        callPc.setRemoteDescription(new RTCSessionDescription(data.answer)).then(function () { markCallActive(); }).catch(function () {});
+      }
+      var otherIce = (data.ice && data.ice[callState.otherUid]) || [];
+      for (var i = callRemoteIceAdded; i < otherIce.length; i++) {
+        callRemoteIceAdded++;
+        try { var cand = JSON.parse(otherIce[i]); if (callPc) callPc.addIceCandidate(new RTCIceCandidate(cand)).catch(function () {}); } catch (e) {}
+      }
+    });
+  }
+  function cleanupCallMedia() {
+    if (callStream) { callStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); callStream = null; }
+    if (callPc) { try { callPc.close(); } catch (e) {} callPc = null; }
+    callRemoteIceAdded = 0;
+    var rv = $("callRemoteVideo"); if (rv) rv.srcObject = null;
+    var ra = $("callRemoteAudio"); if (ra) ra.srcObject = null;
+    var lv = $("callLocalVideo"); if (lv) lv.srcObject = null;
+  }
+  function endCall(silent) {
+    var st = callState;
+    if (callDocUnsub) { try { callDocUnsub(); } catch (e) {} callDocUnsub = null; }
+    if (st && st.timerInt) clearInterval(st.timerInt);
+    if (st) {
+      // Only an answered call posts a system message; missed/declined
+      // calls post nothing. The other side's listener ends silently.
+      if (!silent && st.startMs) {
+        var dur = Math.floor((Date.now() - st.startMs) / 1000);
+        var label = (st.kind === "video" ? "📹 Video call" : "📞 Voice call") + " · " + Math.floor(dur / 60) + ":" + ("0" + (dur % 60)).slice(-2);
+        sendToChat(st.chatId, "direct", label, { type: "call", otherUid: st.otherUid }).catch(function () {});
+      }
+      fb.deleteDoc(callDocRef(st.chatId)).catch(function () {});
+    }
+    callState = null;
+    cleanupCallMedia();
+    $("callScreen").classList.add("hidden");
+    $("callStatus").textContent = "Calling…";
+    $("callTimer").textContent = "";
+  }
+  function startCall(kind) {
+    if (!activeChat || activeChat.kind !== "direct" || !currentUser || !activeChat.otherUid) return;
+    if (callState) { showToast("Already in a call."); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === "undefined") { showToast("Calls are not supported on this device."); return; }
+    var otherUid = activeChat.otherUid, chatId = activeChat.id;
+    navigator.mediaDevices.getUserMedia(kind === "video" ? { audio: true, video: true } : { audio: true, video: false }).then(function (stream) {
+      callStream = stream;
+      callState = { chatId: chatId, otherUid: otherUid, kind: kind, role: "caller", startMs: 0, timerInt: null, muted: false, videoOff: false };
+      showCallScreen(kind, "Calling…");
+      attachLocalStream();
+      var pc = new RTCPeerConnection({ iceServers: CALL_ICE });
+      callPc = pc;
+      stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
+      pc.ontrack = function (ev) { attachRemoteStream(ev.streams[0]); };
+      pc.onicecandidate = function (ev) {
+        if (!ev.candidate) return;
+        var patch = {}; patch["ice." + currentUser.uid] = fb.arrayUnion(JSON.stringify(ev.candidate));
+        fb.updateDoc(callDocRef(chatId), patch).catch(function () {});
+      };
+      return pc.createOffer().then(function (offer) {
+        return pc.setLocalDescription(offer).then(function () {
+          return fb.setDoc(callDocRef(chatId), { fromUid: currentUser.uid, toUid: otherUid, kind: kind, state: "ringing", offer: { type: offer.type, sdp: offer.sdp }, createdAt: fb.serverTimestamp() });
+        });
+      }).then(function () { listenCallDoc(chatId); });
+    }).catch(function () {
+      cleanupCallMedia();
+      callState = null;
+      $("callScreen").classList.add("hidden");
+      showToast("Microphone/camera permission needed for calls.");
+    });
+  }
+  function acceptIncomingCall() {
+    if (!incomingCall) return;
+    var inc = incomingCall; incomingCall = null;
+    $("incomingCallSheet").classList.add("hidden");
+    if (callState) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof RTCPeerConnection === "undefined") { showToast("Calls are not supported on this device."); return; }
+    var kind = inc.kind;
+    navigator.mediaDevices.getUserMedia(kind === "video" ? { audio: true, video: true } : { audio: true, video: false }).then(function (stream) {
+      callStream = stream;
+      callState = { chatId: inc.chatId, otherUid: inc.fromUid, kind: kind, role: "callee", startMs: 0, timerInt: null, muted: false, videoOff: false };
+      showCallScreen(kind, "Connecting…");
+      attachLocalStream();
+      openChatById(inc.chatId); // land in the chat under the call overlay
+      return fb.getDoc(callDocRef(inc.chatId));
+    }).then(function (d) {
+      if (!d.exists() || !callState) throw new Error("call gone");
+      var data = d.data();
+      var pc = new RTCPeerConnection({ iceServers: CALL_ICE });
+      callPc = pc;
+      callStream.getTracks().forEach(function (t) { pc.addTrack(t, callStream); });
+      pc.ontrack = function (ev) { attachRemoteStream(ev.streams[0]); };
+      pc.onicecandidate = function (ev) {
+        if (!ev.candidate) return;
+        var patch = {}; patch["ice." + currentUser.uid] = fb.arrayUnion(JSON.stringify(ev.candidate));
+        fb.updateDoc(callDocRef(inc.chatId), patch).catch(function () {});
+      };
+      return pc.setRemoteDescription(new RTCSessionDescription(data.offer)).then(function () {
+        return pc.createAnswer();
+      }).then(function (answer) {
+        return pc.setLocalDescription(answer).then(function () {
+          return fb.updateDoc(callDocRef(inc.chatId), { answer: { type: answer.type, sdp: answer.sdp }, state: "active" });
+        });
+      }).then(function () {
+        markCallActive();
+        listenCallDoc(inc.chatId);
+      });
+    }).catch(function () {
+      if (callState) endCall(true);
+      else showToast("Could not start the call.");
+    });
+  }
+  function declineIncomingCall() {
+    if (!incomingCall) return;
+    var inc = incomingCall; incomingCall = null;
+    $("incomingCallSheet").classList.add("hidden");
+    fb.updateDoc(callDocRef(inc.chatId), { state: "declined" }).catch(function () {});
+  }
+
+  /* ================= Word effects (?v=24, queue #21) =================
+     Messenger-style: a message containing a trigger word shows a short
+     burst of that emoji floating up. Built-in map works for everyone
+     (both sides); custom word → emoji pairs live in localStorage only
+     (device-local, my device only). Fires once per message when it
+     renders/arrives — never on first open of a chat, never on scroll
+     re-render. 1:1 chats only; skipped in the read-only admin preview
+     (it never calls renderMessages). Respects prefers-reduced-motion. */
+  var WORD_FX_BUILTIN = {
+    "congratulations": "🎉", "অভিনন্দন": "🎉",
+    "happy birthday": "🎈", "শুভ জন্মদিন": "🎈",
+    "love": "❤️", "ভালোবাসি": "❤️",
+    "good luck": "🍀", "শুভ কামনা": "🍀",
+    "thank you": "✨", "ধন্যবাদ": "✨"
+  };
+  var wordFxPlayed = {}; // msgId -> true (never replay)
+  var fxPrimedChat = null; // chat id whose first render already passed
+  function getWordFx() {
+    try {
+      var s = JSON.parse(localStorage.getItem("trexibook-word-fx") || "null");
+      if (s && typeof s === "object") return { enabled: s.enabled !== false, custom: Array.isArray(s.custom) ? s.custom : [] };
+    } catch (e) {}
+    return { enabled: true, custom: [] };
+  }
+  function saveWordFx(v) { try { localStorage.setItem("trexibook-word-fx", JSON.stringify(v)); } catch (e) {} }
+  function wordFxFor(text) {
+    if (!text) return "";
+    var lower = text.toLowerCase();
+    var fx = getWordFx();
+    var i, c;
+    for (i = 0; i < fx.custom.length; i++) {
+      c = fx.custom[i];
+      if (c.word && c.emoji && lower.indexOf(String(c.word).toLowerCase()) !== -1) return c.emoji;
+    }
+    var keys = Object.keys(WORD_FX_BUILTIN);
+    for (i = 0; i < keys.length; i++) {
+      if (lower.indexOf(keys[i]) !== -1) return WORD_FX_BUILTIN[keys[i]];
+    }
+    return "";
+  }
+  function maybePlayWordFx(item) {
+    if (!item || wordFxPlayed[item.id]) return;
+    wordFxPlayed[item.id] = true;
+    if (document.hidden) return;
+    if (!getWordFx().enabled) return;
+    try { if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; } catch (e) { return; }
+    var m = item.data;
+    var text = m.poll ? (m.poll.question || "") : (m.text || "");
+    var emoji = wordFxFor(text);
+    if (emoji) playWordFxBurst(emoji);
+  }
+  function playWordFxBurst(emoji) {
+    var layer = $("wordFxLayer");
+    if (!layer) return;
+    for (var i = 0; i < 14; i++) {
+      var s = document.createElement("span");
+      s.className = "word-fx-emoji";
+      s.textContent = emoji;
+      s.style.left = (4 + Math.random() * 88) + "%";
+      s.style.fontSize = (22 + Math.random() * 18) + "px";
+      s.style.animationDelay = (Math.random() * 0.35) + "s";
+      s.style.animationDuration = (2.2 + Math.random() * 0.8) + "s";
+      layer.appendChild(s);
+      (function (el) { setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3400); })(s);
+    }
+  }
+  function renderWordFx() {
+    var fx = getWordFx();
+    $("wordFxOnBtn").className = "btn small " + (fx.enabled ? "" : "secondary");
+    $("wordFxOffBtn").className = "btn small " + (fx.enabled ? "secondary" : "");
+    $("wordFxList").innerHTML = fx.custom.map(function (c, i) {
+      return '<li><span>' + esc(c.word) + ' → ' + esc(c.emoji) + '</span><button type="button" class="btn small secondary" data-wordfx-del="' + i + '">Remove</button></li>';
+    }).join("") || '<li class="muted">No custom effects yet.</li>';
+  }
+
   /* ================= v22: replies, forwards, pins, stars, search,
-     wallpaper, drafts, block, privacy, reports, notes, vocab,
+     wallpaper, drafts, block, privacy, reports, vocab,
      announcements, admin photo, account deletion, stories ============== */
 
   function showReplyBar() {
@@ -1665,6 +3946,15 @@
     $("replyBarName").textContent = "Replying to " + (replyTo.senderName || "");
     $("replyBarText").textContent = replyTo.text || "";
     $("replyBar").classList.remove("hidden");
+  }
+  // (?v=24, queue #16) Start a reply to a message — shared by the sheet
+  // button and by swipe-to-reply.
+  function startReplyTo(id) {
+    var item = sheetItem(id);
+    if (!item) return;
+    replyTo = { id: id, text: item.data.poll ? item.data.poll.question : (item.data.text || ""), senderName: item.data.senderName || "" };
+    showReplyBar();
+    $("chatInput").focus();
   }
   function hideReplyBar() {
     replyTo = null;
@@ -1676,6 +3966,7 @@
     $("chatMenuBtn").setAttribute("aria-expanded", "false");
     $("pinnedPanel").classList.add("hidden");
     $("wallpaperRow").classList.add("hidden");
+    $("wallpaperCustomRow").classList.add("hidden");
     closeMsgSearch();
   }
   function closeMsgSearch() {
@@ -1750,6 +4041,69 @@
       navigator.clipboard.writeText(text).then(function () { showToast("Copied"); }).catch(function () { fallbackCopy(text); showToast("Copied"); });
     } else { fallbackCopy(text); showToast("Copied"); }
   }
+  // (?v=24, queue #16) Multi-select messages: enter from the message
+  // sheet ("Select"), tap bubbles to toggle, act from the bottom bar.
+  function selectedCount() { return Object.keys(selectedIds).length; }
+  function enterSelectMode(id) {
+    if (!activeChat || !currentUser) return;
+    selectMode = true;
+    selectedIds = {};
+    if (id) selectedIds[id] = true;
+    replyTo = null; hideReplyBar();
+    updateSelectUI();
+    renderMessages();
+  }
+  function exitSelectMode() {
+    if (!selectMode) return;
+    selectMode = false; selectedIds = {};
+    updateSelectUI();
+    if (activeChat) { $("chatTitle").textContent = chatNickname(activeChat.id) || activeChat.title; renderMessages(); }
+  }
+  function updateSelectUI() {
+    var bar = $("selectBar");
+    if (!bar) return;
+    bar.classList.toggle("hidden", !selectMode);
+    $("selectCount").textContent = selectedCount() + " selected";
+    if (activeChat) $("chatTitle").textContent = selectMode ? (selectedCount() + " selected") : (chatNickname(activeChat.id) || activeChat.title);
+  }
+  function toggleSelect(id) {
+    if (!id) return;
+    if (selectedIds[id]) delete selectedIds[id]; else selectedIds[id] = true;
+    if (!selectedCount()) { exitSelectMode(); return; }
+    updateSelectUI();
+    renderMessages();
+  }
+  function doCopySelected() {
+    if (!activeChat || !selectedCount()) return;
+    var lines = [];
+    visibleMsgs(chatMsgs).forEach(function (item) {
+      if (!selectedIds[item.id]) return;
+      var m = item.data;
+      lines.push(m.poll ? m.poll.question : (m.text || ""));
+    });
+    var text = lines.join("\n");
+    if (!text) { showToast("Nothing to copy"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { showToast("Copied"); }).catch(function () { fallbackCopy(text); showToast("Copied"); });
+    } else { fallbackCopy(text); showToast("Copied"); }
+  }
+  function doForwardSelected() {
+    if (!activeChat || !selectedCount()) return;
+    forwardMsgIds = visibleMsgs(chatMsgs).filter(function (item) { return selectedIds[item.id]; }).map(function (item) { return item.id; });
+    openForwardSheet(null);
+  }
+  function doDeleteSelected() {
+    if (!activeChat || !selectedCount()) return;
+    var ownIds = visibleMsgs(chatMsgs).filter(function (item) { return selectedIds[item.id] && item.data.senderId === currentUser.uid; }).map(function (item) { return item.id; });
+    if (!ownIds.length) { showToast("Only your own messages can be deleted."); return; }
+    // Same rules as single delete — including the #13 one-sided delete
+    // flag for the non-admin sender in an admin chat (inside doDelete).
+    var forMeOnly = adminOversight(activeChat);
+    openConfirm("Delete " + ownIds.length + (ownIds.length === 1 ? " message?" : " messages?"), forMeOnly ? "This deletes them for you only. The admin will still see them." : "This will delete them for everyone.", "Delete", function () {
+      ownIds.forEach(function (id) { doDelete(id); });
+      exitSelectMode();
+    });
+  }
   function doTranslateMessage(id) {
     var item = sheetItem(id);
     if (!item || !item.data.text) return;
@@ -1773,6 +4127,9 @@
   function doShowHistory(id) {
     var item = sheetItem(id);
     if (!item) return;
+    // (?v=24) Admin-chat oversight: edit history shows only on the
+    // admin's side — never on the non-admin side of an admin chat.
+    if (adminOversight(activeChat)) return;
     var hist = item.data.history || [];
     $("historyList").innerHTML = hist.map(function (h) {
       var when = "";
@@ -1785,8 +4142,10 @@
   function closeHistoryBox() { $("historyBackdrop").classList.add("hidden"); $("historyBox").classList.add("hidden"); }
 
   /* ---------- Forward ---------- */
-  function openForwardSheet(id) {
-    forwardMsgId = id;
+  // (?v=24, queue #24) Forward picker multi-select: tap chats to
+  // tick them (✓), then "Forward to selected chats" sends to all.
+  // The username input below still forwards to one user immediately.
+  function renderForwardList() {
     var chats = chatListData.chats.slice();
     chats.sort(function (a, b) {
       var ta = (a.lastMessageAt && a.lastMessageAt.toMillis) ? a.lastMessageAt.toMillis() : 0;
@@ -1797,25 +4156,184 @@
       var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
       var other = usersByUid[otherUid];
       var name = (other && other.displayName) || otherUid;
-      return '<li><button type="button" class="chat-item" data-fwd-chat="' + esc(c.id) + '">' +
+      var sel = !!fwdSelected[c.id];
+      return '<li><button type="button" class="chat-item' + (sel ? " fwd-selected" : "") + '" data-fwd-chat="' + esc(c.id) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(other) + '</span>' +
-        '<span class="chat-text"><span class="chat-name">' + esc(name) + '</span></span></button></li>';
+        '<span class="chat-text"><span class="chat-name">' + esc(name) + '</span></span>' +
+        '<span class="fwd-check" aria-hidden="true">' + (sel ? "✓" : "") + '</span></button></li>';
     }).join("") || '<li class="muted">No recent chats.</li>';
+  }
+  function openForwardSheet(id) {
+    forwardMsgId = id;
+    fwdSelected = {};
+    renderForwardList();
     $("forwardMsg").textContent = "";
     $("forwardUserInput").value = "";
     $("forwardBackdrop").classList.remove("hidden");
     $("forwardSheet").classList.remove("hidden");
   }
-  function closeForwardSheet() { forwardMsgId = null; $("forwardBackdrop").classList.add("hidden"); $("forwardSheet").classList.add("hidden"); }
-  function doForwardToChat(chatId) {
-    var item = sheetItem(forwardMsgId);
-    if (!item) { closeForwardSheet(); return; }
-    var text = item.data.text || "";
-    sendToChat(chatId, "direct", text, { forwarded: true }).then(function () {
+  function toggleFwdSelect(chatId) {
+    if (fwdSelected[chatId]) delete fwdSelected[chatId]; else fwdSelected[chatId] = true;
+    renderForwardList();
+  }
+  function closeForwardSheet() { forwardMsgId = null; forwardMsgIds = null; fwdSelected = {}; $("forwardBackdrop").classList.add("hidden"); $("forwardSheet").classList.add("hidden"); }
+  // (?v=24, queue #24) A target is privacy-closed when they only
+  // accept messages from selected users and I am not one of them.
+  // (Admin is always exempt, like everywhere else — silent.)
+  function isPrivacyClosedFor(otherUid) {
+    var other = otherUid && usersByUid[otherUid];
+    return !!(other && other.msgPrivacy === "selected" && (other.allowedUsers || []).indexOf(currentUser.uid) === -1 && !isAdminUser());
+  }
+  // (?v=24, queue #24) Forward into a privacy-closed chat becomes a
+  // message request instead (same doc shape as sendRequest; on accept
+  // the text posts as a normal message). One request per target, with
+  // the forwarded texts joined.
+  function sendForwardRequest(toUid, text) {
+    return fb.addDoc(fb.collection(fb.db, "messageRequests"), {
+      fromUid: currentUser.uid, fromName: ownName(),
+      fromUsername: (me() && me().username) || "", toUid: toUid,
+      text: text, createdAt: fb.serverTimestamp(), status: "pending"
+    }).then(function (ref) {
+      myOutgoingRequests[toUid] = { id: ref.id, fromUid: currentUser.uid, toUid: toUid, text: text, status: "pending" };
+    });
+  }
+  // (?v=24, queue #24) Sends the pending forward(s) to ONE chat and
+  // returns a promise; the caller closes the sheet and toasts.
+  function forwardToOneChat(chatId, otherUid) {
+    // The recent-chats picker passes only the chat id: resolve the other
+    // participant from the known chat (its doc already exists).
+    if (!otherUid) {
+      var found = null;
+      (chatListData.chats || []).forEach(function (c) { if (c.id === chatId) found = c; });
+      if (found) otherUid = (found.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
+    }
+    var ids = (forwardMsgIds && forwardMsgIds.length) ? forwardMsgIds.slice() : (forwardMsgId ? [forwardMsgId] : []);
+    if (!ids.length) return Promise.resolve(false);
+    // Privacy-closed target: one request carrying the forwarded text(s).
+    if (otherUid && isPrivacyClosedFor(otherUid)) {
+      var joined = ids.map(function (mid) {
+        var it = sheetItem(mid);
+        if (!it) return "";
+        if (it.data.poll) return "📊 Poll: " + (it.data.poll.question || "");
+        return it.data.text || "";
+      }).filter(function (t) { return !!t; }).join("\n");
+      if (!joined) return Promise.resolve(false);
+      return sendForwardRequest(otherUid, joined).then(function () { return true; }).catch(function () { return false; });
+    }
+    var chain = Promise.resolve();
+    ids.forEach(function (mid) {
+      chain = chain.then(function () {
+        var item = sheetItem(mid);
+        if (!item) return;
+        // (?v=24, queue #24) Polls forward as a FRESH poll — same
+        // question and options, votes reset. (Before this, forwarding
+        // a poll sent an empty text message: its text field is "".)
+        var extra = { forwarded: true, otherUid: otherUid };
+        if (item.data.poll) {
+          extra.poll = { question: item.data.poll.question || "", options: (item.data.poll.options || []).map(function (o) { return { text: o.text || "", votes: [] }; }) };
+        }
+        // One failed send must not stop the rest.
+        return sendToChat(chatId, "direct", item.data.text || "", extra).catch(function () {});
+      });
+    });
+    return chain.then(function () { return true; });
+  }
+  function doForwardToChat(chatId, otherUid) {
+    // (?v=24, queue #16) Forwards one message (forwardMsgId) or several
+    // selected ones (forwardMsgIds), in chat order, one after another.
+    var wasMulti = (forwardMsgIds && forwardMsgIds.length > 1);
+    forwardToOneChat(chatId, otherUid).then(function (sent) {
       trackFeature("forward");
+      forwardMsgIds = null;
       closeForwardSheet();
-      showToast("Forwarded");
-    }).catch(function () { closeForwardSheet(); });
+      showToast(sent ? "Forwarded" : "Could not forward");
+      if (wasMulti) exitSelectMode();
+    }).catch(function () { forwardMsgIds = null; closeForwardSheet(); });
+  }
+  // (?v=24, queue #24) Forward to every ticked chat in the picker.
+  function doForwardToSelected() {
+    var targets = Object.keys(fwdSelected);
+    if (!targets.length) { showToast("Select at least one chat."); return; }
+    var wasMulti = (forwardMsgIds && forwardMsgIds.length > 1);
+    var chain = Promise.resolve();
+    var sentN = 0;
+    targets.forEach(function (chatId) {
+      chain = chain.then(function () {
+        return forwardToOneChat(chatId).then(function (sent) { if (sent) sentN++; });
+      });
+    });
+    chain.then(function () {
+      trackFeature("forward");
+      forwardMsgIds = null;
+      closeForwardSheet();
+      showToast(sentN === targets.length ? "Forwarded to " + sentN + (sentN === 1 ? " chat" : " chats") : "Forwarded to " + sentN + " of " + targets.length + " chats");
+      if (wasMulti) exitSelectMode();
+    }).catch(function () { forwardMsgIds = null; closeForwardSheet(); });
+  }
+  // (?v=24, queue #16) Attach sheet: Poll + Share contact, from the "＋"
+  // button in the composer.
+  function openAttachSheet() {
+    if (!activeChat || !currentUser) return;
+    $("attachBackdrop").classList.remove("hidden");
+    $("attachSheet").classList.remove("hidden");
+  }
+  function closeAttachSheet() { $("attachBackdrop").classList.add("hidden"); $("attachSheet").classList.add("hidden"); }
+  // (?v=24, queue #16) Share contact: pick whose contact to share from
+  // recent chats (same pattern as the forward picker) or by username;
+  // the card goes into the CURRENT chat. Self + banned are excluded.
+  function openContactSheet() {
+    if (!activeChat || !currentUser) return;
+    var chats = chatListData.chats.slice();
+    chats.sort(function (a, b) {
+      var ta = (a.lastMessageAt && a.lastMessageAt.toMillis) ? a.lastMessageAt.toMillis() : 0;
+      var tb = (b.lastMessageAt && b.lastMessageAt.toMillis) ? b.lastMessageAt.toMillis() : 0;
+      return tb - ta;
+    });
+    $("contactChatList").innerHTML = chats.filter(function (c) {
+      if (c.id === activeChat.id) return false;
+      var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
+      var other = usersByUid[otherUid];
+      return !!(other && !other.banned);
+    }).slice(0, 8).map(function (c) {
+      var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
+      var other = usersByUid[otherUid];
+      var name = (other && other.displayName) || otherUid;
+      var uname = other && other.username ? "@" + other.username : "";
+      return '<li><button type="button" class="chat-item" data-contact-pick="' + esc(otherUid) + '">' +
+        '<span class="avatar-wrap">' + avatarHtml(other) + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + esc(name) + '</span><span class="chat-preview">' + esc(uname) + '</span></span></button></li>';
+    }).join("") || '<li class="muted">No recent chats.</li>';
+    $("contactMsg").textContent = "";
+    $("contactUserInput").value = "";
+    $("contactBackdrop").classList.remove("hidden");
+    $("contactSheet").classList.remove("hidden");
+  }
+  function closeContactSheet() { $("contactBackdrop").classList.add("hidden"); $("contactSheet").classList.add("hidden"); }
+  function sendContactCard(uid) {
+    var u = usersByUid[uid];
+    if (!u || u.uid === currentUser.uid || u.banned) { $("contactMsg").textContent = "You can't share this contact."; return; }
+    var payload = { uid: u.uid, displayName: u.displayName || "", username: u.username || "" };
+    var label = contactDisplay(payload);
+    closeContactSheet();
+    sendToChat(activeChat.id, "direct", label, { contact: payload, otherUid: activeChat.otherUid }).then(function () { trackFeature("shareContact"); }).catch(function () {});
+  }
+  function contactToUser() {
+    var q = $("contactUserInput").value.trim().toLowerCase();
+    if (!q) return;
+    var found = null;
+    Object.keys(usersByUid).forEach(function (uid) {
+      var u = usersByUid[uid];
+      if (!found && u.uid !== currentUser.uid && u.username && u.username.toLowerCase() === q) found = u;
+    });
+    if (!found) {
+      Object.keys(usersByUid).forEach(function (uid) {
+        var u = usersByUid[uid];
+        if (!found && u.uid !== currentUser.uid && u.username && u.username.toLowerCase().indexOf(q) !== -1) found = u;
+      });
+    }
+    if (!found) { $("contactMsg").textContent = "No user found with that username."; return; }
+    if (found.banned) { $("contactMsg").textContent = "You can't share this contact."; return; }
+    sendContactCard(found.uid);
   }
   function forwardToUser() {
     var q = $("forwardUserInput").value.trim().toLowerCase();
@@ -1833,9 +4351,8 @@
     }
     if (!found) { $("forwardMsg").textContent = "No user found with that username."; return; }
     var id = directChatId(currentUser.uid, found.uid);
-    fb.setDoc(fb.doc(fb.db, "chats", id), { type: "direct", participants: [currentUser.uid, found.uid], createdAt: fb.serverTimestamp(), lastMessage: "", lastMessageAt: fb.serverTimestamp() }, { merge: true }).then(function () {
-      doForwardToChat(id);
-    }).catch(function () { $("forwardMsg").textContent = "Could not forward — try again."; });
+    // (?v=24) No chat doc on forward-open: the first send creates it.
+    doForwardToChat(id, found.uid);
   }
 
   /* ---------- Report ---------- */
@@ -1851,7 +4368,7 @@
     if (!reportTarget || !fb || !currentUser) return;
     var t = reportTarget;
     var data = {
-      reporterUid: currentUser.uid, reporterName: currentUser.displayName || currentUser.email,
+      reporterUid: currentUser.uid, reporterName: ownName(),
       reportedUid: t.uid, reportedName: t.name || "",
       messageId: t.msgId || "", messageText: t.msgText || "",
       reason: reason, createdAt: fb.serverTimestamp(), status: "open"
@@ -1866,30 +4383,177 @@
 
   /* ---------- Chat-row sheet: pin / archive / mute / block ---------- */
   function openChatSheet(chatId, otherUid, name) {
+    closeSwipedRow(); // (?v=24, queue #16) a slid-aside row returns to place
     sheetChat = { id: chatId, otherUid: otherUid, name: name };
     var my = me() || {};
     $("chatSheetPin").textContent = ((my.pinnedChats || []).indexOf(chatId) !== -1) ? "📍 Unpin chat" : "📌 Pin chat";
     $("chatSheetArchive").textContent = ((my.archivedChats || []).indexOf(chatId) !== -1) ? "📤 Unarchive chat" : "📥 Archive chat";
     $("chatSheetMute").textContent = ((my.mutedChats || []).indexOf(chatId) !== -1) ? "🔊 Unmute chat" : "🔇 Mute chat";
+    // (?v=24, queue #17) Mark as unread toggles to Mark as read when
+    // the chat is already marked unread.
+    $("chatSheetUnread").textContent = isMarkedUnread(chatId) ? "✅ Mark as read" : "🔵 Mark as unread";
     var other = usersByUid[otherUid];
     // The admin can never be blocked — the button is hidden for him.
-    $("chatSheetBlock").classList.toggle("hidden", !!(other && other.email === ADMIN_EMAIL));
+    $("chatSheetBlock").classList.toggle("hidden", !!(other && other.uid === ADMIN_UID));
+    // (?v=24) Disappearing messages: only in chats with the admin — the
+    // row shows for the other user, and for the admin himself.
+    var isAdminChat = otherUid === ADMIN_UID || isAdminUser();
+    $("chatSheetDisappear").classList.toggle("hidden", !isAdminChat);
+    if (isAdminChat) {
+      var tc = null;
+      (chatListData.chats || []).forEach(function (cc) { if (cc.id === chatId) tc = cc; });
+      $("chatSheetDisappear").textContent = "⏳ Disappearing messages · " + disappearLabel(tc ? (tc.disappearTimer || 0) : 0);
+    }
+    // (?v=24, queue #25) Admin delete: the admin gets TWO options in
+    // his own chats — "Delete for me" (one-sided, like #1) and
+    // "Delete for everyone" (both sides). Normal users keep only the
+    // one-sided "Delete chat" from #1.
+    var admin = isAdminUser();
+    $("chatSheetDelete").classList.toggle("hidden", admin);
+    $("chatSheetDeleteMe").classList.toggle("hidden", !admin);
+    $("chatSheetDeleteEveryone").classList.toggle("hidden", !admin);
     $("chatSheetBackdrop").classList.remove("hidden");
     $("chatSheet").classList.remove("hidden");
   }
   function closeChatSheet() { sheetChat = null; $("chatSheetBackdrop").classList.add("hidden"); $("chatSheet").classList.add("hidden"); }
+
+  /* ---------- Disappearing messages (?v=24, admin chats only) ----------
+     Client-side hide only: the timer lives on the chat doc, the message
+     docs stay in Firestore (which is how the admin keeps them). Any
+     participant may set it — the chat-doc update rule has no field
+     whitelist, so no rules change is needed. */
+  var disappearChatId = null; // chat the chooser is setting the timer for
+  function openDisappearSheet() {
+    if (!sheetChat) return;
+    var chatId = sheetChat.id;
+    disappearChatId = chatId;
+    var tc = null;
+    (chatListData.chats || []).forEach(function (cc) { if (cc.id === chatId) tc = cc; });
+    var cur = tc ? (tc.disappearTimer || 0) : 0;
+    $("disappearSheetBody").innerHTML = DISAPPEAR_CHOICES.map(function (sec) {
+      return '<button type="button" class="sheet-btn" data-disappear="' + sec + '">' +
+        (sec === cur ? "✓ " : "") + "⏳ " + (sec === 0 ? "Off" : disappearLabel(sec)) + "</button>";
+    }).join("");
+    closeChatSheet();
+    $("disappearSheetBackdrop").classList.remove("hidden");
+    $("disappearSheet").classList.remove("hidden");
+  }
+  function closeDisappearSheet() { disappearChatId = null; $("disappearSheetBackdrop").classList.add("hidden"); $("disappearSheet").classList.add("hidden"); }
+  function setDisappearTimer(sec) {
+    if (!fb || !currentUser || !disappearChatId) return;
+    var chatId = disappearChatId;
+    fb.updateDoc(fb.doc(fb.db, "chats", chatId), { disappearTimer: sec }).catch(function () { showToast("Could not change this setting"); });
+  }
   function doBlockUser(uid) {
     var u = usersByUid[uid];
-    if (!u || u.email === ADMIN_EMAIL) return; // the admin can never be blocked
+    if (!u || u.uid === ADMIN_UID) return; // the admin can never be blocked
     trackFeature("blockUser");
     toggleProfileList("blockedUids", uid);
     showToast("User blocked");
     renderFindResults(); renderBlockedList(); renderChatList();
   }
 
+  /* ---------- Delete chat (?v=24): removes it from MY list only ----------
+     The other person keeps the chat and its messages; nothing is deleted
+     from the server. A new message in the chat brings it back (see
+     noteChatChanges). Starred messages are untouched. */
+  function doDeleteChat(chatId) {
+    if (!fb || !currentUser) return;
+    var my = me() || {};
+    var deleted = (my.deletedChats || []).slice();
+    if (deleted.indexOf(chatId) === -1) deleted.push(chatId);
+    var patch = {
+      deletedChats: deleted,
+      pinnedChats: (my.pinnedChats || []).filter(function (id) { return id !== chatId; }),
+      archivedChats: (my.archivedChats || []).filter(function (id) { return id !== chatId; }),
+      mutedChats: (my.mutedChats || []).filter(function (id) { return id !== chatId; }),
+      // (?v=24, queue #17) a deleted chat loses its manual unread mark too
+      unreadChats: (my.unreadChats || []).filter(function (id) { return id !== chatId; })
+    };
+    fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), patch).catch(function () {});
+    if (unreadChats[chatId]) { delete unreadChats[chatId]; recalcUnreadCount(); }
+    if (activeChat && activeChat.id === chatId) closeChat();
+    renderChatList();
+    showToast("Chat deleted");
+  }
+
+  /* ---------- Admin delete for everyone (?v=24, queue #25) ----------
+     Admin-only, only in the admin's OWN chats (never between two
+     other users; the read-only admin preview has no delete button).
+     "Delete for me" reuses doDeleteChat (one-sided, like queue #1).
+     "Delete for everyone" deletes ALL message docs in the chat
+     (chunked, 100 at a time) + the chat doc itself, so the chat
+     disappears from BOTH users' lists (the other side's list
+     listener drops the deleted doc). The other side's starred
+     messages from that chat render as "Message no longer available"
+     in Saved Messages (see renderSavedList). Rules staged (not
+     deployed): allow delete on chats/{chatId} and messages/{id}
+     when isAdmin(). */
+  function doDeleteChatForEveryone(chatId) {
+    if (!fb || !currentUser || !isAdminUser()) return;
+    var coll = fb.collection(fb.db, "chats", chatId, "messages");
+    function deletePage() {
+      return fb.getDocs(fb.query(coll, fb.orderBy("createdAt"), fb.limit(100))).then(function (snap) {
+        if (snap.empty) return fb.deleteDoc(fb.doc(fb.db, "chats", chatId));
+        var jobs = [];
+        snap.forEach(function (d) { jobs.push(fb.deleteDoc(fb.doc(fb.db, "chats", chatId, "messages", d.id))); });
+        return Promise.all(jobs).then(deletePage);
+      });
+    }
+    deletePage().then(function () {
+      // Clear my own list entries for this chat, like doDeleteChat.
+      var my = me() || {};
+      fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), {
+        deletedChats: (my.deletedChats || []).filter(function (id) { return id !== chatId; }),
+        pinnedChats: (my.pinnedChats || []).filter(function (id) { return id !== chatId; }),
+        archivedChats: (my.archivedChats || []).filter(function (id) { return id !== chatId; }),
+        mutedChats: (my.mutedChats || []).filter(function (id) { return id !== chatId; }),
+        unreadChats: (my.unreadChats || []).filter(function (id) { return id !== chatId; })
+      }).catch(function () {});
+      if (unreadChats[chatId]) { delete unreadChats[chatId]; recalcUnreadCount(); }
+      if (activeChat && activeChat.id === chatId) closeChat();
+      renderChatList();
+      showToast("Chat deleted for everyone");
+    }).catch(function () { showToast("Could not delete the chat — try again."); });
+  }
+
+  /* ---------- Clear chat (?v=24, queue #19) ----------
+     Hides ALL messages in this chat from MY view only — the other
+     person keeps everything, the admin is unaffected, and no doc is
+     ever deleted (client-side hide via clearedChats on my users doc).
+     New messages after clearing show normally. Starred messages stay
+     in Saved Messages (explicit saves are untouched). Clearing also
+     clears the unread badge for that chat for me. */
+  function doClearChat(chatId) {
+    if (!fb || !currentUser) return;
+    var now = Date.now();
+    var patch = {}; patch["clearedChats." + chatId] = now;
+    fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), patch).catch(function () {});
+    var u = usersByUid[currentUser.uid];
+    if (u) { u.clearedChats = u.clearedChats || {}; u.clearedChats[chatId] = now; }
+    // Clear the unread badge for this chat (in-memory + stored mark).
+    delete unreadChats[chatId];
+    var mu = (me() && me().unreadChats) || [];
+    if (mu.indexOf(chatId) !== -1) {
+      var keptUnread = mu.filter(function (id) { return id !== chatId; });
+      if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].unreadChats = keptUnread;
+      fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid), { unreadChats: keptUnread }).catch(function () {});
+    }
+    recalcUnreadCount();
+    // Drop the cached list-preview fallback so a cleared message never
+    // shows again; the next fallback fetch skips cleared messages.
+    delete lastMsgFallback[chatId]; delete lastMsgFallbackAt[chatId]; delete lastMsgFallbackDone[chatId];
+    if (activeChat && activeChat.id === chatId) renderMessages();
+    renderChatList();
+    showToast("Chat cleared for you");
+  }
+
   /* ---------- Chat menu: pinned / wallpaper / export / report ---------- */
   function renderPinnedList() {
-    var pinned = chatMsgs.filter(function (item) { return item.data.pinned; });
+    // (?v=24) Admin-chat oversight: messages hidden from me (sender-
+    // deleted, expired) never show in the pinned list either.
+    // (?v=24, queue #19) Cleared messages never show either.
+    var pinned = chatMsgs.filter(function (item) { return item.data.pinned && !isHiddenFromMe(item.data) && !(activeChat && msgClearedForMe(item.data, activeChat.id)); });
     $("pinnedList").innerHTML = pinned.map(function (item) {
       return '<li data-pinned-msg="' + item.id + '"><span>' + esc((item.data.senderName || "") + ": " + (item.data.text || "")) + '</span></li>';
     }).join("") || '<li class="muted">No pinned messages in this chat.</li>';
@@ -1900,9 +4564,28 @@
     $("wallpaperRow").innerHTML = WP_NAMES.map(function (n, i) {
       return '<button type="button" class="wp-swatch' + (i === cur ? " active" : "") + '" data-wp="' + i + '" title="' + n + '" aria-label="' + n + ' wallpaper"></button>';
     }).join("");
+    // (?v=24, queue #23) Custom color input follows the saved value.
+    var cc = $("wallpaperCustomColor");
+    if (cc) cc.value = (typeof cur === "string" && cur) ? cur : "#eef3f2";
+  }
+  // (?v=24, queue #23) Wallpaper custom color: stored per-chat in
+  // localStorage in the same map as the presets (a string value
+  // instead of a preset number). The 6 presets stay as they are.
+  function setWallpaperCustom(color) {
+    if (!activeChat || !color) return;
+    var all = getWallpapers();
+    all[activeChat.id] = color;
+    try { localStorage.setItem("trexibook-wallpaper", JSON.stringify(all)); } catch (err) {}
+    trackFeature("chatWallpaper");
+    applyWallpaper(activeChat.id);
+    renderWallpaperRow();
   }
   function doExportChat() {
     if (!activeChat) return;
+    // (?v=24) No export for chats with the admin: the other side cannot
+    // export the conversation. The admin himself can still export (he
+    // keeps everything, like every other admin rule in this app).
+    if (adminOversight(activeChat)) { showToast("You can't export chats with the admin"); return; }
     var lines = ["TRexiBook chat with " + (activeChat.title || ""), "Exported " + new Date().toLocaleString("en-GB"), ""];
     chatMsgs.forEach(function (item) {
       var m = item.data;
@@ -1941,6 +4624,12 @@
     ul.innerHTML = list.map(function (s) {
       var key = s.chatId + "/" + s.msgId;
       var c = savedCache[key];
+      // (?v=24, queue #25) A chat deleted for everyone by the admin:
+      // the starred entry renders neutrally, never a raw error.
+      if (c && c.gone) {
+        return '<li><span class="chat-text"><span class="chat-name">⭐ Saved message</span>' +
+          '<span class="chat-preview">Message no longer available</span></span></li>';
+      }
       var label = c ? (esc(c.sender) + ": " + esc(c.text)) : "Loading…";
       return '<li><button type="button" class="chat-item" data-chat="' + esc(s.chatId) + '" data-msg="' + esc(s.msgId) + '">' +
         '<span class="chat-text"><span class="chat-name">⭐ ' + esc(c ? c.chatName : "Saved message") + '</span>' +
@@ -1950,15 +4639,32 @@
       var key = s.chatId + "/" + s.msgId;
       if (savedCache[key]) return;
       fb.getDoc(fb.doc(fb.db, "chats", s.chatId)).then(function (cd) {
-        if (!cd.exists()) return;
+        if (!cd.exists()) {
+          // (?v=24, queue #25) Chat deleted for everyone by the admin.
+          savedCache[key] = { chatName: "Chat", sender: "", text: "Message no longer available", otherUid: "", gone: true };
+          renderSavedList();
+          return;
+        }
         var parts = cd.data().participants || [];
         var otherUid = parts.filter(function (p) { return p !== currentUser.uid; })[0] || "";
         var other = usersByUid[otherUid];
-        var chatName = (other && (other.displayName || other.email)) || "Chat";
+        var chatName = publicName(other, "Chat");
         return fb.getDoc(fb.doc(fb.db, "chats", s.chatId, "messages", s.msgId)).then(function (md) {
-          if (!md.exists()) return;
+          if (!md.exists()) {
+            savedCache[key] = { chatName: chatName, sender: "", text: "Message no longer available", otherUid: otherUid, gone: true };
+            renderSavedList();
+            return;
+          }
           var m = md.data();
-          savedCache[key] = { chatName: chatName, sender: m.senderName || "", text: (m.text || "").slice(0, 80), otherUid: otherUid };
+          // (?v=24) Admin-chat oversight: a starred message I deleted for
+          // myself, or one expired under the timer, shows only a neutral
+          // line here — never its text.
+          var txt = (m.text || "").slice(0, 80);
+          if (!isAdminUser() && (cd.data().participants || []).indexOf(ADMIN_UID) !== -1) {
+            if (m.deletedForSender && m.senderId === currentUser.uid) txt = "🗑️ Deleted message";
+            else if ((cd.data().disappearTimer || 0) > 0 && msgExpired(m, cd.data().disappearTimer)) txt = "⏳ Disappeared message";
+          }
+          savedCache[key] = { chatName: chatName, sender: m.senderName || "", text: txt, otherUid: otherUid };
           renderSavedList();
         });
       }).catch(function () {});
@@ -1966,6 +4672,8 @@
   }
   function openSavedChat(chatId, msgId) {
     var c = savedCache[chatId + "/" + msgId];
+    // (?v=24, queue #25) A deleted-for-everyone chat never opens.
+    if (c && c.gone) return;
     function openWith(otherUid, name) {
       pendingJumpMsgId = msgId;
       openChat({ kind: "direct", id: chatId, title: name, otherUid: otherUid, path: "chats/" + chatId + "/messages" });
@@ -1976,7 +4684,7 @@
       var parts = cd.data().participants || [];
       var otherUid = parts.filter(function (p) { return p !== currentUser.uid; })[0] || "";
       var other = usersByUid[otherUid];
-      openWith(otherUid, (other && (other.displayName || other.email)) || "Chat");
+      openWith(otherUid, publicName(other, "Chat"));
     }).catch(function () {});
   }
 
@@ -2005,33 +4713,103 @@
     }).join("") || '<li class="muted">No saved words yet.</li>';
   }
 
-  /* ---------- My Notes ---------- */
-  function renderNotesList() {
-    var ul = $("notesList");
-    if (!ul) return;
-    // Signature check (?v=22 quality): skip the rebuild when nothing changed.
-    var sig = myNotes.map(function (n) { return n.id + ":" + (n.data.text || "") + ":" + ((n.data.updatedAt && n.data.updatedAt.toMillis) ? n.data.updatedAt.toMillis() : 0); }).join(";");
-    if (sig === notesSig) return;
-    notesSig = sig;
-    ul.innerHTML = myNotes.map(function (n) {
-      return '<li data-note="' + esc(n.id) + '"><span class="note-text">' + esc(n.data.text || "") + '</span>' +
-        '<span class="note-date small">' + esc(fmtDate(n.data.updatedAt || n.data.createdAt)) + '</span>' +
-        '<span class="note-btns"><button type="button" class="btn small secondary" data-note-edit="' + esc(n.id) + '">Edit</button>' +
-        '<button type="button" class="btn small danger" data-note-del="' + esc(n.id) + '">Delete</button></span></li>';
-    }).join("") || '<li class="muted">No notes yet.</li>';
-  }
-
   /* ---------- Message privacy + blocked users (Settings) ---------- */
-  // Read receipts + online status toggles (?v=22): both default ON.
+  // Read receipts toggle (?v=22): default ON. It lives in the Privacy
+  // section now (?v=24); behavior unchanged — in chats with the admin
+  // receipts always work both ways (silent exception).
   function renderSettingsToggles() {
     if (!currentUser) return;
     var my = me() || {};
     var rr = my.readReceipts !== false;
     $("readReceiptsOnBtn").className = "btn small " + (rr ? "" : "secondary");
     $("readReceiptsOffBtn").className = "btn small " + (rr ? "secondary" : "");
-    var os = my.showOnlineStatus !== false;
-    $("onlineStatusOnBtn").className = "btn small " + (os ? "" : "secondary");
-    $("onlineStatusOffBtn").className = "btn small " + (os ? "secondary" : "");
+    renderMsgSound(); // (?v=24, queue #18) message-sound toggle
+    renderWordFx(); // (?v=24, queue #21) word-effects toggle + custom list
+  }
+  /* ---------- Privacy section (?v=24) ----------
+     WhatsApp-style rows under "Privacy — Who can see my personal
+     info". Each row opens a small chooser sheet; the value under the
+     row title always shows the current choice. Defaults: Last seen
+     Everyone, Online Same as last seen, Photo/About/Links Everyone,
+     Status Everyone. The old v22 "Show online status" toggle and the
+     staged #6 standalone Last seen buttons are gone — the chooser
+     replaces them (lastSeenPrivacy is reused, not duplicated). */
+  function renderPrivacySection() {
+    if (!currentUser) return;
+    var my = me() || {};
+    var ls = my.lastSeenPrivacy || "everyone";
+    var on = my.onlinePrivacy || "same";
+    $("privacyLastSeenVal").textContent = privacyValLabel(ls) + " · " + privacyValLabel(on);
+    $("privacyPhotoVal").textContent = privacyValLabel(my.photoPrivacy);
+    $("privacyAboutVal").textContent = privacyValLabel(my.bioPrivacy);
+    $("privacyLinksVal").textContent = privacyValLabel(my.linksPrivacy);
+    $("privacyStatusVal").textContent = privacyValLabel(my.statusPrivacy);
+  }
+  var privacySheetGroups = [];
+  function openPrivacyChooser(title, groups) {
+    privacySheetGroups = groups;
+    $("privacySheetTitle").textContent = title;
+    $("privacySheetBody").innerHTML = groups.map(function (g, gi) {
+      return '<p class="muted privacy-opt-label">' + esc(g.label) + '</p>' +
+        g.options.map(function (o) {
+          return '<button type="button" class="sheet-btn" data-pg="' + gi + '" data-pv="' + esc(o.value) + '">' +
+            (o.value === g.current ? "✓ " : "") + esc(o.label) + '</button>';
+        }).join("");
+    }).join("");
+    $("privacySheetBackdrop").classList.remove("hidden");
+    $("privacySheet").classList.remove("hidden");
+  }
+  function closePrivacyChooser() {
+    privacySheetGroups = [];
+    $("privacySheetBackdrop").classList.add("hidden");
+    $("privacySheet").classList.add("hidden");
+  }
+  // Save one privacy field on my users doc (owner-writable — the
+  // users update rule already allows it; no rules change needed).
+  // Saving Last seen / Online also clears the legacy v22
+  // showOnlineStatus flag so the new fields are the single source
+  // of truth for users who open the chooser.
+  function savePrivacyField(field, value) {
+    if (!fb || !currentUser) return;
+    var patch = {};
+    patch[field] = value;
+    if (field === "lastSeenPrivacy" || field === "onlinePrivacy") patch.showOnlineStatus = true;
+    fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), patch, { merge: true }).then(function () {
+      var my = usersByUid[currentUser.uid];
+      if (my) {
+        my[field] = value;
+        if (field === "lastSeenPrivacy" || field === "onlinePrivacy") my.showOnlineStatus = true;
+      }
+      renderPrivacySection();
+      renderFindResults(); renderChatList(); updateChatStatus(); refreshOwnAvatar();
+    }).catch(function () { toast("Could not save — check your connection and try again."); });
+  }
+  // Profile link (?v=24): one URL on my profile. Scheme added when
+  // omitted; must look like a domain. Saved on the users doc.
+  function normalizeProfileLink(raw) {
+    var v = (raw || "").trim();
+    if (!v) return "";
+    if (!/^https?:\/\//i.test(v)) v = "https://" + v;
+    if (!/^https?:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/\S*)?$/i.test(v)) return null;
+    return v;
+  }
+  function updateLinkUI() {
+    var el = $("linkInput");
+    if (!el) return;
+    var my = me();
+    // Never clobber what the user is typing when a profile snapshot lands.
+    if (document.activeElement !== el) el.value = (my && my.profileLink) || "";
+  }
+  function saveProfileLink(raw, msgEl) {
+    if (!fb || !currentUser) return;
+    var v = normalizeProfileLink(raw);
+    if (v === null) { msgEl.textContent = "Enter a valid link, e.g. example.com"; return; }
+    fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { profileLink: v }, { merge: true }).then(function () {
+      if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].profileLink = v;
+      msgEl.textContent = v ? "Link saved." : "Link removed.";
+      updateLinkUI();
+      renderFindResults();
+    }).catch(function () { msgEl.textContent = "Could not save — check your connection and try again."; });
   }
   function renderPrivacyUI() {
     if (!currentUser) return;
@@ -2043,7 +4821,7 @@
     var allowed = my.allowedUsers || [];
     $("allowedList").innerHTML = allowed.map(function (uid) {
       var u = usersByUid[uid];
-      var name = (u && (u.displayName || u.email)) || uid;
+      var name = publicName(u, uid);
       var handle = u && u.username ? " @" + u.username : "";
       return '<li><span>' + esc(name) + esc(handle) + '</span><button type="button" class="btn small secondary" data-allowed-del="' + esc(uid) + '">Remove</button></li>';
     }).join("");
@@ -2054,7 +4832,7 @@
     $("blockedEmpty").classList.toggle("hidden", blocked.length > 0);
     $("blockedList").innerHTML = blocked.map(function (uid) {
       var u = usersByUid[uid];
-      var name = (u && (u.displayName || u.email)) || uid;
+      var name = publicName(u, uid);
       return '<li><span>' + esc(name) + '</span><button type="button" class="btn small secondary" data-unblock="' + esc(uid) + '">Unblock</button></li>';
     }).join("");
   }
@@ -2085,29 +4863,52 @@
   }
 
   /* ---------- Account deletion ---------- */
-  function doDeleteAccount() {
+  // (?v=24) Deleting asks for the password first: the confirm box
+  // shows a password field, and this re-authenticates with it before
+  // anything is deleted. Wrong password -> "Wrong password", the box
+  // stays open, nothing is deleted. The password is used for this one
+  // re-authentication only — never stored, logged or sent elsewhere.
+  function doDeleteAccount(password) {
     if (!fb || !currentUser) return;
     var uid = currentUser.uid;
     var username = (me() && me().username) || "";
-    var vocabQ = fb.getDocs(fb.collection(fb.db, "users", uid, "vocab"));
-    var notesQ = fb.getDocs(fb.collection(fb.db, "users", uid, "notes"));
-    Promise.all([vocabQ, notesQ]).then(function (results) {
-      var jobs = [];
-      results[0].forEach(function (d) { jobs.push(fb.deleteDoc(d.ref)); });
-      results[1].forEach(function (d) { jobs.push(fb.deleteDoc(d.ref)); });
-      if (username) jobs.push(fb.deleteDoc(fb.doc(fb.db, "usernames", username)));
-      jobs.push(fb.deleteDoc(fb.doc(fb.db, "users", uid)));
-      return Promise.all(jobs);
-    }).then(function () {
-      return fb.deleteUser(currentUser);
-    }).then(function () {
-      showToast("Account deleted.");
+    var phone = (myContacts && myContacts.phone) || (me() && me().phone) || "";
+    var email = currentUser.email || "";
+    fb.reauth(currentUser, fb.emailCred(email, password || "")).then(function () {
+      closeConfirm();
+      var vocabQ = fb.getDocs(fb.collection(fb.db, "users", uid, "vocab"));
+      var notesQ = fb.getDocs(fb.collection(fb.db, "users", uid, "notes"));
+      return Promise.all([vocabQ, notesQ]).then(function (results) {
+        var jobs = [];
+        results[0].forEach(function (d) { jobs.push(fb.deleteDoc(d.ref)); });
+        results[1].forEach(function (d) { jobs.push(fb.deleteDoc(d.ref)); });
+        if (username) jobs.push(fb.deleteDoc(fb.doc(fb.db, "usernames", username)));
+        if (phone) jobs.push(fb.deleteDoc(fb.doc(fb.db, "phones", phone)));
+        if (email) jobs.push(fb.deleteDoc(fb.doc(fb.db, "emails", email.toLowerCase())));
+        jobs.push(fb.deleteDoc(fb.doc(fb.db, "privateContacts", uid)));
+        jobs.push(fb.deleteDoc(fb.doc(fb.db, "users", uid)));
+        return Promise.all(jobs);
+      }).then(function () {
+        return fb.deleteUser(currentUser);
+      }).then(function () {
+        showToast("Account deleted.");
+      }).catch(function (e) {
+        if (e && e.code === "auth/requires-recent-login") {
+          $("deleteAccountMsg").textContent = "Please log out, log back in, then tap Delete account again to finish.";
+        } else {
+          $("deleteAccountMsg").textContent = "Could not delete your account — check your connection and try again.";
+        }
+      });
     }).catch(function (e) {
-      if (e && e.code === "auth/requires-recent-login") {
-        $("deleteAccountMsg").textContent = "Please log out, log back in, then tap Delete account again to finish.";
+      var m = $("confirmPasswordMsg");
+      if (e && (e.code === "auth/wrong-password" || e.code === "auth/invalid-credential")) {
+        if (m) { m.textContent = "Wrong password."; m.classList.remove("hidden"); }
+      } else if (e && e.code === "auth/too-many-requests") {
+        if (m) { m.textContent = "Too many attempts — try again later."; m.classList.remove("hidden"); }
       } else {
-        $("deleteAccountMsg").textContent = "Could not delete your account — check your connection and try again.";
+        if (m) { m.textContent = "Could not verify — check your connection and try again."; m.classList.remove("hidden"); }
       }
+      // The confirm box stays open: nothing was deleted.
     });
   }
 
@@ -2170,15 +4971,38 @@
     starMessage: "Star message", messageSearch: "Message search",
     chatWallpaper: "Chat wallpaper", translateMessage: "Translate message",
     storyPosted: "Story posted", vocabSaved: "Vocabulary saved",
-    noteCreated: "Note created", blockUser: "Block user", reportSent: "Report sent"
+    blockUser: "Block user", reportSent: "Report sent",
+    shareContact: "Contact shared"
   };
   function openUserDetail(uid, doScroll) {
     var u = usersByUid[uid];
     if (!u) return;
-    $("userDetailName").textContent = u.displayName || u.email || "User";
+    renderUserDetail(uid);
+    if (doScroll) $("userDetailCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    loadUserDetailChats(uid);
+  }
+  function renderUserDetail(uid) {
+    var u = usersByUid[uid];
+    if (!u) return;
+    // Admin sees the real contact: privateContacts first, legacy users-doc field as fallback.
+    var contact = contactsCache[uid];
+    var email = (contact && contact.email) || u.email || "";
+    var phone = (contact && contact.phone) || u.phone || "";
+    var name = publicName(u, email);
+    $("userDetailName").textContent = name;
     var joined = "";
     try { if (u.createdAt && u.createdAt.toDate) joined = u.createdAt.toDate().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); } catch (e) {}
-    $("userDetailMeta").innerHTML = esc(u.email || "") + (u.username ? ' · @' + esc(u.username) : '') + '<br>Joined ' + esc(joined || "—");
+    var meta = esc(email) + (u.username ? ' · @' + esc(u.username) : '');
+    if (u.bio) meta += '<br>Bio: ' + esc(u.bio);
+    if (u.profileLink) meta += '<br>Link: ' + esc(u.profileLink);
+    meta += '<br>Gender: ' + esc(genderLabel(u.gender));
+    if (phone) meta += '<br>Phone: ' + esc(phone);
+    // (?v=24) Old numbers, with dates, for the admin.
+    (contact && contact.phoneHistory || []).forEach(function (h) {
+      meta += '<br>Old number: ' + esc(h.number || "") + (historyDate(h) ? ' (' + esc(historyDate(h)) + ')' : '');
+    });
+    meta += '<br>Joined ' + esc(joined || "—");
+    $("userDetailMeta").innerHTML = meta;
     // True online / last-seen status: the admin always sees the truth.
     var st = u.banned === true ? "Banned" : (isOnline(u) ? "Online" : (statusText(u) || "Offline"));
     $("userDetailStatus").textContent = "Status: " + st;
@@ -2190,9 +5014,9 @@
     }).join("");
     $("userDetailCard").classList.remove("hidden");
     $("userDetailCard").setAttribute("data-uid", uid);
-    $("userDetailCard").setAttribute("data-name", u.displayName || u.email || "");
-    if (doScroll) $("userDetailCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
-    loadUserDetailChats(uid);
+    $("userDetailCard").setAttribute("data-name", name);
+    // Fetch the private contacts once (cached) and re-render with the real ones.
+    if (contactsCache[uid] === undefined) loadPrivateContact(uid, function () { renderUserDetail(uid); });
   }
   function closeUserDetail() { $("userDetailCard").classList.add("hidden"); }
   function loadUserDetailChats(uid) {
@@ -2210,7 +5034,7 @@
       ul.innerHTML = rows.map(function (c) {
         var otherUid = (c.participants || []).filter(function (p) { return p !== uid; })[0] || "";
         var other = usersByUid[otherUid];
-        var name = (other && (other.displayName || other.email)) || otherUid;
+        var name = (other && (other.displayName || other.username || other.email)) || otherUid;
         var handle = other && other.username ? " @" + other.username : "";
         return '<li><button type="button" class="chat-item" data-preview-chat="' + esc(c.id) + '" data-preview-title="' + esc(name) + '">' +
           '<span class="avatar-wrap">' + avatarHtml(other) + '</span>' +
@@ -2253,7 +5077,7 @@
         var otherUid = parts.filter(function (p) { return p !== m.senderId; })[0] || "";
         var seen = seenBy[otherUid];
         var read = !!(seen && seen.toMillis && m.createdAt && m.createdAt.toMillis && seen.toMillis() >= m.createdAt.toMillis());
-        return item.id + ":" + (m.text || "") + ":" + (m.edited ? 1 : 0) + ":" + read;
+        return item.id + ":" + (m.text || "") + ":" + (m.edited ? 1 : 0) + ":" + read + ":" + (m.deletedForSender ? 1 : 0) + ":" + (m.contact ? m.contact.uid : "") + ":" + (m.poll ? m.poll.question : "");
       }).join(";");
       if (sig === chatPreviewSig) return;
       chatPreviewSig = sig;
@@ -2264,7 +5088,11 @@
         var read = !!(seen && seen.toMillis && m.createdAt && m.createdAt.toMillis && seen.toMillis() >= m.createdAt.toMillis());
         return '<li><div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(fmtTime(m.createdAt)) + "</span>" +
           '<span class="tick' + (read ? " read" : "") + '">' + (read ? "✓✓" : "✓") + "</span></div>" +
-          '<div class="msg-text">' + linkifyText(m.text || "") + (m.edited ? ' <span class="small">(edited)</span>' : "") + "</div></li>";
+          '<div class="msg-text">' + (m.contact ? contactHtml(m) : (m.poll ? "📊 Poll: " + esc(m.poll.question || "") : linkifyText(m.text || ""))) + (m.edited ? ' <span class="small">(edited)</span>' : "") + "</div>" +
+          // (?v=24) The admin preview shows the red marker too: this is
+          // the admin reading the chat, and the sender deleted it for
+          // themself. The admin always sees the full text.
+          (m.deletedForSender ? '<div class="msg-deleted-mark">🗑 Deleted</div>' : "") + "</li>";
       }).join("") || '<li class="muted">No messages in this chat.</li>';
       var el = $("chatPreviewMessages");
       el.scrollTop = el.scrollHeight;
@@ -2284,35 +5112,36 @@
     renderPrivacyUI();
     renderBlockedList();
     renderMyVocab();
-    renderNotesList();
   }
-  // Messaging-only listeners (?v=22 quality): notes, announcements,
+  // Messaging-only listeners (?v=22 quality): announcements,
   // reports and stories run only while the Messaging view is on screen,
   // so Dictionary use costs no extra reads.
   function startMsgExtras() {
     if (!fb || !currentUser) return;
     var uid = currentUser.uid;
-    if (unsubNotes) unsubNotes();
-    unsubNotes = fb.onSnapshot(fb.query(fb.collection(fb.db, "users", uid, "notes"), fb.orderBy("updatedAt", "desc")), function (snap) {
-      myNotes = [];
-      snap.forEach(function (d) { myNotes.push({ id: d.id, data: d.data() }); });
-      renderNotesList();
-    });
     startAnnListener();
     startReportsListener();
     startStoriesListeners();
     startRequestListeners();
+    // (?v=24, queue #19) Typing in the chat list: re-render every 3s so
+    // a "typing…" row clears itself once the 6s staleness passes, even
+    // with no new snapshot. renderChatList is signature-guarded, so a
+    // no-change tick costs almost nothing.
+    if (typingListTick) clearInterval(typingListTick);
+    typingListTick = setInterval(function () { renderChatList(); }, 3000);
   }
   function stopMsgExtras() {
-    [unsubNotes, unsubAnn, unsubReports].forEach(function (u) { if (u) { try { u(); } catch (e) {} } });
-    unsubNotes = unsubAnn = unsubReports = null;
+    [unsubAnn, unsubReports].forEach(function (u) { if (u) { try { u(); } catch (e) {} } });
+    unsubAnn = unsubReports = null;
+    if (typingListTick) { clearInterval(typingListTick); typingListTick = null; }
     stopStoriesListeners();
     stopRequestListeners();
-    myNotes = [];
   }
   function stopSubListeners() {
     if (unsubVocab) { try { unsubVocab(); } catch (e) {} }
     unsubVocab = null;
+    if (feedbackUnsub) { try { feedbackUnsub(); } catch (e) {} }
+    feedbackUnsub = null;
     stopMsgExtras();
     myVocabWords = [];
   }
@@ -2359,7 +5188,7 @@
     if (!activeChat || !currentUser || !activeChat.otherUid) return;
     var otherUid = activeChat.otherUid;
     fb.addDoc(fb.collection(fb.db, "messageRequests"), {
-      fromUid: currentUser.uid, fromName: currentUser.displayName || currentUser.email,
+      fromUid: currentUser.uid, fromName: ownName(),
       fromUsername: (me() && me().username) || "", toUid: otherUid,
       text: text, createdAt: fb.serverTimestamp(), status: "pending"
     }).then(function (ref) {
@@ -2374,13 +5203,19 @@
     if (!r || r.status !== "accepted" || postedRequestIds[r.id] || !currentUser) return;
     postedRequestIds[r.id] = true;
     var chatId = directChatId(currentUser.uid, r.toUid);
-    var data = { senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
+    var data = { senderId: currentUser.uid, senderName: ownName(),
       text: r.text || "", type: "text", fileURL: "", fileName: "", createdAt: fb.serverTimestamp() };
     // Fixed message ID (req_<requestId>) so a re-delivery after a
     // restart overwrites the same message instead of duplicating it.
-    fb.setDoc(fb.doc(fb.db, "chats", chatId, "messages", "req_" + r.id), data).then(function () {
-      fb.setDoc(fb.doc(fb.db, "chats", chatId), { type: "direct", participants: [currentUser.uid, r.toUid],
-        lastMessage: r.text || "", lastMessageAt: fb.serverTimestamp() }, { merge: true }).catch(function () {});
+    // (?v=24) The parent chat doc must be created BEFORE the message:
+    // the message-create rule reads the parent's participants, so a
+    // message into a not-yet-created chat is denied.
+    fb.setDoc(fb.doc(fb.db, "chats", chatId), { type: "direct", participants: [currentUser.uid, r.toUid],
+      // (?v=24) Never write "" as lastMessage: this is the only
+      // lastMessage write on the accept path, so "" would stick.
+      createdAt: fb.serverTimestamp(), lastMessage: r.text || "[text]", lastMessageAt: fb.serverTimestamp() }, { merge: true }).then(function () {
+      return fb.setDoc(fb.doc(fb.db, "chats", chatId, "messages", "req_" + r.id), data);
+    }).then(function () {
       fb.deleteDoc(fb.doc(fb.db, "messageRequests", r.id)).catch(function () {});
     }).catch(function () { delete postedRequestIds[r.id]; });
   }
@@ -2460,6 +5295,10 @@
      Custom. No Storage, no photos, no video. Admin sees all stories;
      admin views are never recorded (silent, never shown in the UI). */
   var STORY_BGS = ["#0d9488", "#7c3aed", "#dc2626", "#d97706", "#2563eb", "#db2777"];
+  // (?v=24, queue #22) Gradient backgrounds for stories: "" = none
+  // (solid bgColor). The composer previews the chosen gradient live.
+  var STORY_GRADS = ["", "linear-gradient(135deg,#f59e0b,#ef4444)", "linear-gradient(135deg,#8b5cf6,#ec4899)", "linear-gradient(135deg,#06b6d4,#2563eb)", "linear-gradient(135deg,#10b981,#0d9488)"];
+  var STORY_REACT_EMOJIS = ["❤️", "😂", "😮", "😢", "👍", "🙏"];
   function startStoriesListeners() {
     stopStoriesListeners();
     if (!fb || !currentUser) return;
@@ -2470,17 +5309,23 @@
           if (ch.type === "removed") delete storiesById[ch.doc.id];
           else storiesById[ch.doc.id] = ch.doc.data();
         });
-        // Lazy cleanup: delete expired stories (rules allow anyone to
-        // delete a story whose expiresAt has passed).
-        var now = Date.now();
-        Object.keys(storiesById).forEach(function (id) {
-          var s = storiesById[id];
-          if (s.expiresAt && s.expiresAt.toMillis && s.expiresAt.toMillis() < now) {
-            delete storiesById[id];
-            fb.deleteDoc(fb.doc(fb.db, "stories", id)).catch(function () {});
-          }
-        });
+        // (?v=24, queue #18) Story archive: expired stories are NOT
+        // deleted anymore — they just stop showing in the stories row.
+        // They stay in Firestore so only I can re-view them in Archive
+        // (rules already let the owner + admin read expired stories).
         renderStoriesRow();
+        renderStoryArchive();
+        // (?v=24, queue #23) Live reaction/poll counts in an open
+        // viewer — update just those blocks, not the whole text body
+        // (so the swap animation doesn't replay on every vote).
+        if (storyView) {
+          var cur = storyView.stories[storyView.idx];
+          if (cur && storiesById[cur.id]) {
+            cur.data = storiesById[cur.id];
+            renderStoryPollBlock(cur, cur.data, cur.data.userId === currentUser.uid);
+            renderStoryReactions(cur, cur.data, cur.data.userId === currentUser.uid);
+          }
+        }
       }));
     }
     if (isAdminUser()) {
@@ -2545,6 +5390,54 @@
       return '<button type="button" class="wp-swatch' + (i === storyBg ? " active" : "") + '" data-story-bg="' + i + '" style="background:' + c + '" aria-label="Background ' + (i + 1) + '"></button>';
     }).join("");
   }
+  // (?v=24, queue #22) Story text styles: size (Small/Medium/Large),
+  // Bold toggle, gradient background (solid colors + 4 gradients).
+  // The composer previews the style live on the text box itself.
+  function storyStyleFor(s) {
+    return {
+      bg: (s && s.bgGradient) || (s && s.bgColor) || "#0d9488",
+      size: (s && s.textSize) || "medium",
+      bold: !!(s && s.bold)
+    };
+  }
+  function renderStoryStyleRow() {
+    Array.prototype.forEach.call($("storyStyleRow").querySelectorAll("[data-story-size]"), function (b) {
+      var on = b.getAttribute("data-story-size") === storyTextSize;
+      b.className = "btn small " + (on ? "" : "secondary");
+    });
+    $("storyBoldBtn").className = "btn small " + (storyBold ? "" : "secondary");
+    // Live preview on the composer text box.
+    var t = $("storyTextInput");
+    t.style.fontSize = storyTextSize === "small" ? "16px" : storyTextSize === "large" ? "26px" : "20px";
+    t.style.fontWeight = storyBold ? "700" : "";
+    t.style.background = storyGrad || STORY_BGS[storyBg];
+    t.style.color = "#fff";
+  }
+  function renderStoryGradRow() {
+    $("storyGradRow").innerHTML = STORY_GRADS.map(function (g, i) {
+      var label = g === "" ? "Solid" : "Gradient " + i;
+      return '<button type="button" class="wp-swatch' + (storyGrad === g ? " active" : "") + '" data-story-grad="' + i + '" style="background:' + (g || "#64748b") + '" aria-label="' + label + ' background"></button>';
+    }).join("");
+  }
+  function renderStoryPollRow() {
+    $("storyPollOpt3Input").classList.toggle("hidden", storyPollOptCount < 3);
+    $("storyPollOpt4Input").classList.toggle("hidden", storyPollOptCount < 4);
+    $("storyPollOptCount").textContent = storyPollOptCount + " options";
+    $("storyPollAddOptBtn").classList.toggle("hidden", storyPollOptCount >= 4);
+  }
+  // (?v=24, queue #23) Poll from the composer: question + 2–4 options.
+  // Empty question = no poll. Returns {error} when the question is set
+  // but fewer than 2 options are filled in.
+  function storyPollFromComposer() {
+    var q = $("storyPollQInput").value.trim();
+    if (!q) return null;
+    var opts = [$("storyPollOpt1Input").value.trim(), $("storyPollOpt2Input").value.trim()];
+    if (storyPollOptCount >= 3) opts.push($("storyPollOpt3Input").value.trim());
+    if (storyPollOptCount >= 4) opts.push($("storyPollOpt4Input").value.trim());
+    opts = opts.filter(function (t) { return !!t; });
+    if (opts.length < 2) return { error: "A poll needs at least 2 options." };
+    return { question: q, options: opts.map(function (t) { return { text: t, votes: [] }; }) };
+  }
   function renderStoryPrivacyRow() {
     Array.prototype.forEach.call($("storyPrivacyRow").querySelectorAll("[data-story-privacy]"), function (b) {
       var on = b.getAttribute("data-story-privacy") === storyPrivacy;
@@ -2555,7 +5448,7 @@
   function renderStoryCustomList() {
     $("storyCustomList").innerHTML = storyCustomUids.map(function (uid) {
       var u = usersByUid[uid];
-      var name = (u && (u.displayName || u.email)) || uid;
+      var name = publicName(u, uid);
       return '<li><span>' + esc(name) + '</span><button type="button" class="btn small secondary" data-story-custom-del="' + esc(uid) + '">Remove</button></li>';
     }).join("");
   }
@@ -2577,12 +5470,147 @@
         '<button type="button" class="btn small danger" data-story-del="' + esc(item.id) + '">Delete</button></span></li>';
     }).join("") || '<li class="muted">No active stories.</li>';
   }
+  /* ---------- Story archive (?v=24, queue #18) ----------
+     My expired stories stay in Firestore (no more lazy cleanup) and
+     are viewable ONLY by me, in a full-screen Archive list — text on
+     its bg color, caption, time, view count. Read-only, except the
+     owner can delete one (long-press → confirm). Other users never see
+     archived stories; the admin preview includes them marked Expired. */
+  function renderStoryArchive() {
+    var ul = $("storyArchiveList");
+    if (!ul || !currentUser) return;
+    if ($("storyArchiveView").classList.contains("hidden")) return;
+    var now = Date.now();
+    var mine = [];
+    Object.keys(storiesById).forEach(function (id) {
+      var s = storiesById[id];
+      if (s.userId === currentUser.uid && s.expiresAt && s.expiresAt.toMillis && s.expiresAt.toMillis() < now) mine.push({ id: id, data: s });
+    });
+    mine.sort(function (a, b) { return storyTimeMs(b.data) - storyTimeMs(a.data); });
+    $("storyArchiveEmpty").classList.toggle("hidden", mine.length > 0);
+    ul.innerHTML = mine.map(function (item) {
+      var s = item.data;
+      var st = storyStyleFor(s);
+      // (?v=24, queue #23) Expired stories keep their poll results in
+      // the archive (read-only): question + total votes.
+      var pollTxt = "";
+      if (s.poll && s.poll.question) {
+        var tv = 0;
+        (s.poll.options || []).forEach(function (o) { tv += (o.votes || []).length; });
+        pollTxt = ' · 📊 ' + esc(s.poll.question) + ' (' + tv + ' votes)';
+      }
+      return '<li data-archive-story="' + esc(item.id) + '"><span class="story-text-' + st.size + (st.bold ? " story-text-bold" : "") + '" style="display:inline-block;background:' + esc(st.bg) + ';color:#fff;border-radius:8px;padding:6px 10px">' + esc(s.content || "") + '</span>' +
+        '<span class="small">' + (s.caption ? esc(s.caption) + ' · ' : '') + esc(s.privacy || "everyone") + ' · 👁 ' + (s.viewCount || 0) + ' views · ' + esc(relTime(s.createdAt)) + ' · ⏰ Expired' + pollTxt + '</span></li>';
+    }).join("");
+  }
+  /* ---------- Story drafts (?v=24, queue #24) ----------
+     LocalStorage only ("trexibook-story-drafts"), device-local like
+     chat drafts. Drafts never expire and are never visible to anyone
+     else. Tapping a draft reopens it in the composer (it stays saved
+     until posted or re-saved); long-press deletes it. */
+  function getStoryDrafts() {
+    try { var d = JSON.parse(localStorage.getItem("trexibook-story-drafts") || "[]"); return Array.isArray(d) ? d : []; } catch (e) { return []; }
+  }
+  function saveStoryDrafts(list) {
+    try { localStorage.setItem("trexibook-story-drafts", JSON.stringify(list)); } catch (e) {}
+  }
+  function saveStoryDraft() {
+    var text = $("storyTextInput").value.trim();
+    if (!text) { $("storyCreateMsg").textContent = "Write something for your story first."; return; }
+    var poll = storyPollFromComposer();
+    if (poll && poll.error) { $("storyCreateMsg").textContent = poll.error; return; }
+    var draft = {
+      id: editingDraftId || ("d" + Date.now().toString(36)),
+      text: text, bg: storyBg, grad: storyGrad, textSize: storyTextSize, bold: storyBold,
+      caption: $("storyCaptionInput").value.trim(), privacy: storyPrivacy,
+      poll: poll || null, savedAt: Date.now()
+    };
+    var list = getStoryDrafts();
+    var idx = -1;
+    list.forEach(function (d, i) { if (d.id === draft.id) idx = i; });
+    if (idx !== -1) list[idx] = draft; else list.unshift(draft);
+    saveStoryDrafts(list);
+    editingDraftId = null;
+    closeStoryCreate();
+    showToast("Draft saved");
+  }
+  function loadStoryDraft(id) {
+    var d = null;
+    getStoryDrafts().forEach(function (x) { if (x.id === id) d = x; });
+    if (!d) return;
+    openStoryCreate();
+    editingDraftId = d.id;
+    storyBg = (typeof d.bg === "number") ? d.bg : 0;
+    storyGrad = d.grad || "";
+    storyTextSize = d.textSize || "medium";
+    storyBold = !!d.bold;
+    storyPrivacy = d.privacy || "everyone";
+    $("storyTextInput").value = d.text || "";
+    $("storyCaptionInput").value = d.caption || "";
+    if (d.poll) {
+      $("storyPollQInput").value = d.poll.question || "";
+      var opts = d.poll.options || [];
+      storyPollOptCount = Math.max(2, Math.min(4, opts.length));
+      $("storyPollOpt1Input").value = (opts[0] && opts[0].text) || "";
+      $("storyPollOpt2Input").value = (opts[1] && opts[1].text) || "";
+      $("storyPollOpt3Input").value = (opts[2] && opts[2].text) || "";
+      $("storyPollOpt4Input").value = (opts[3] && opts[3].text) || "";
+    }
+    renderStoryBgRow(); renderStoryStyleRow(); renderStoryGradRow(); renderStoryPrivacyRow(); renderStoryPollRow();
+  }
+  function deleteStoryDraft(id, silent) {
+    saveStoryDrafts(getStoryDrafts().filter(function (d) { return d.id !== id; }));
+    if (!silent) { renderStoryDrafts(); showToast("Draft deleted"); }
+  }
+  function renderStoryDrafts() {
+    var ul = $("storyDraftsList");
+    if (!ul || !currentUser) return;
+    if ($("storyDraftsView").classList.contains("hidden")) return;
+    var list = getStoryDrafts().slice().sort(function (a, b) { return (b.savedAt || 0) - (a.savedAt || 0); });
+    $("storyDraftsEmpty").classList.toggle("hidden", list.length > 0);
+    ul.innerHTML = list.map(function (d) {
+      var when = "";
+      try { when = new Date(d.savedAt || 0).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) {}
+      return '<li data-story-draft="' + esc(d.id) + '"><span style="display:inline-block;background:' + esc(d.grad || STORY_BGS[d.bg || 0] || "#0d9488") + ';color:#fff;border-radius:8px;padding:6px 10px">' + esc((d.text || "").slice(0, 60)) + '</span>' +
+        '<span class="small">' + (d.caption ? esc(d.caption) + ' · ' : '') + esc(d.privacy || "everyone") + (d.poll ? ' · 📊 Poll' : '') + ' · ' + esc(when) + '</span></li>';
+    }).join("");
+  }
+  function openStoryDrafts() {
+    closeAllViews();
+    openFullView("storyDraftsView", "story-drafts-open");
+    renderStoryDrafts();
+  }
+  function closeStoryDrafts() { closeFullView("storyDraftsView", "story-drafts-open"); }
+  function openStoryArchive() {
+    closeAllViews();
+    openFullView("storyArchiveView", "story-archive-open");
+    renderStoryArchive();
+  }
+  function closeStoryArchive() { closeFullView("storyArchiveView", "story-archive-open"); }
   function openStoryCreate() {
-    storyBg = 0; storyPrivacy = "everyone"; storyCustomUids = [];
+    // (?v=24) The story composer pre-selects the Status privacy
+    // default (Everyone / My contacts); the per-story choice here
+    // still overrides it.
+    storyBg = 0;
+    storyPrivacy = (me() && me().statusPrivacy === "contacts") ? "contacts" : "everyone";
+    storyCustomUids = [];
+    storyTextSize = "medium";
+    storyBold = false;
+    storyGrad = "";
+    storyPollOptCount = 2;
+    editingDraftId = null;
     $("storyTextInput").value = "";
     $("storyCaptionInput").value = "";
+    $("storyPollQInput").value = "";
+    $("storyPollOpt1Input").value = "";
+    $("storyPollOpt2Input").value = "";
+    $("storyPollOpt3Input").value = "";
+    $("storyPollOpt4Input").value = "";
     $("storyCreateMsg").textContent = "";
     renderStoryBgRow();
+    renderStoryStyleRow();
+    renderStoryGradRow();
+    renderStoryPollRow();
     renderStoryPrivacyRow();
     renderStoryCustomList();
     renderMyActiveStories();
@@ -2598,7 +5626,7 @@
     var my = me() || {};
     var data = {
       userId: currentUser.uid,
-      userName: currentUser.displayName || currentUser.email,
+      userName: ownName(),
       username: my.username || "",
       type: "text",
       content: "",
@@ -2617,6 +5645,14 @@
     data.content = text;
     data.bgColor = STORY_BGS[storyBg];
     data.caption = $("storyCaptionInput").value.trim();
+    // (?v=24, queue #22) Text styles: size + bold + gradient (or solid bgColor).
+    data.textSize = storyTextSize;
+    data.bold = storyBold;
+    if (storyGrad) data.bgGradient = storyGrad;
+    // (?v=24, queue #23) Optional poll on the story.
+    var poll = storyPollFromComposer();
+    if (poll && poll.error) { $("storyCreateMsg").textContent = poll.error; return; }
+    if (poll) data.poll = poll;
     if (storyPrivacy === "contacts") {
       data.allowedUids = chatListData.chats.map(function (c) {
         return (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0];
@@ -2628,6 +5664,8 @@
     $("storyPostBtn").disabled = true;
     fb.addDoc(fb.collection(fb.db, "stories"), data).then(function () {
       trackFeature("storyPosted");
+      // (?v=24, queue #24) Posting a loaded draft removes that draft.
+      if (editingDraftId) { deleteStoryDraft(editingDraftId, true); editingDraftId = null; }
       $("storyPostBtn").disabled = false;
       closeStoryCreate();
       showToast("Story posted");
@@ -2661,19 +5699,23 @@
     var u = usersByUid[storyView.ownerUid] || {};
     var isMine = storyView.ownerUid === currentUser.uid;
     setAvatarEl($("storyViewerAvatar"), u);
-    $("storyViewerName").textContent = (u.displayName || u.email || "User") + (u.username ? " @" + u.username : "");
+    var svName = publicName(u, "User");
+    $("storyViewerName").textContent = svName + ((u.username && svName !== u.username) ? " @" + u.username : "");
     $("storyViewerTime").textContent = relTime(s.createdAt);
     $("storyViewerProgress").innerHTML = storyView.stories.map(function (_, i) {
       return '<span class="story-seg' + (i < storyView.idx ? " done" : "") + (i === storyView.idx ? " active" : "") + '"></span>';
     }).join("");
     var body = $("storyViewerBody");
-    body.innerHTML = '<div class="story-text-body story-swap" style="background:' + esc(s.bgColor || "#0d9488") + '">' + esc(s.content || "") + '</div>';
+    var st = storyStyleFor(s);
+    body.innerHTML = '<div class="story-text-body story-swap story-text-' + st.size + (st.bold ? " story-text-bold" : "") + '" style="background:' + esc(st.bg) + '">' + esc(s.content || "") + '</div>';
     $("storyViewerCaption").textContent = s.caption || "";
+    renderStoryPollBlock(item, s, isMine);
+    renderStoryReactions(item, s, isMine);
     var viewsEl = $("storyViewerViews");
     if (isMine) {
       var viewers = Object.keys(s.viewedBy || {});
       viewsEl.classList.remove("hidden");
-      viewsEl.innerHTML = "<strong>👁 " + (s.viewCount || 0) + " views</strong>" + (viewers.length ? "<div>" + viewers.map(function (uid) { var vu = usersByUid[uid]; return esc((vu && (vu.displayName || vu.email)) || uid); }).join(", ") + "</div>" : "<div>No views yet.</div>");
+      viewsEl.innerHTML = "<strong>👁 " + (s.viewCount || 0) + " views</strong>" + (viewers.length ? "<div>" + viewers.map(function (uid) { var vu = usersByUid[uid]; return esc(publicName(vu, uid)); }).join(", ") + "</div>" : "<div>No views yet.</div>");
     } else {
       viewsEl.classList.add("hidden");
     }
@@ -2690,6 +5732,95 @@
       fb.updateDoc(fb.doc(fb.db, "stories", item.id), patch).catch(function () {});
     }
   }
+  // (?v=24, queue #23) Story polls: question + 2–4 options, one vote
+  // per user (tap another to move, same again to remove — mirror
+  // message polls). Results show counts + % bars live; the owner also
+  // sees voter names under each option. The poll dies with the story
+  // (24h expiry); expired stories keep results in the archive view
+  // (read-only). Voting UI is HIDDEN for the admin — admin sees
+  // results only, admin votes are never recorded.
+  function renderStoryPollBlock(item, s, isMine) {
+    var block = $("storyPollBlock");
+    var poll = s.poll;
+    if (!poll || !poll.question) { block.classList.add("hidden"); block.innerHTML = ""; return; }
+    var admin = isAdminUser();
+    var total = 0;
+    (poll.options || []).forEach(function (o) { total += (o.votes || []).length; });
+    var html = '<p style="margin:0 0 6px"><strong>📊 ' + esc(poll.question) + '</strong></p>';
+    (poll.options || []).forEach(function (o, i) {
+      var votes = (o.votes || []).length;
+      var pct = total ? Math.round(votes * 100 / total) : 0;
+      var mine = (o.votes || []).indexOf(currentUser.uid) !== -1;
+      var names = "";
+      if (isMine) {
+        names = (o.votes || []).map(function (uid) { var vu = usersByUid[uid]; return esc(publicName(vu, uid)); }).join(", ");
+      }
+      html += '<div class="story-poll-opt' + (mine ? " mine" : "") + '">' +
+        (admin ? '<span class="story-poll-text">' + esc(o.text || "") + '</span>'
+          : '<button type="button" class="story-poll-btn" data-story-poll-vote="' + i + '">' + esc(o.text || "") + '</button>') +
+        '<div class="story-poll-bar"><span style="width:' + pct + '%"></span></div>' +
+        '<span class="small">' + votes + ' vote' + (votes === 1 ? "" : "s") + ' · ' + pct + '%</span>' +
+        (names ? '<span class="small">' + names + '</span>' : '') + '</div>';
+    });
+    html += '<p class="muted small" style="margin:4px 0 0">' + (admin ? "Admin sees results only — admin votes are never recorded." : total + ' vote' + (total === 1 ? "" : "s") + ' · tap an option to vote, tap again to remove') + '</p>';
+    block.innerHTML = html;
+    block.classList.remove("hidden");
+    block.setAttribute("data-story-id", item.id);
+  }
+  function voteStoryPoll(storyId, optIdx) {
+    if (!fb || !currentUser || isAdminUser()) return; // admin votes never recorded
+    var s = storiesById[storyId];
+    if (!s || !s.poll) return;
+    var poll = JSON.parse(JSON.stringify(s.poll));
+    var mine = currentUser.uid;
+    var cur = -1;
+    poll.options.forEach(function (o, i) { if ((o.votes || []).indexOf(mine) !== -1) cur = i; });
+    if (cur === optIdx) {
+      poll.options[optIdx].votes = (poll.options[optIdx].votes || []).filter(function (u) { return u !== mine; });
+    } else {
+      if (cur !== -1) poll.options[cur].votes = (poll.options[cur].votes || []).filter(function (u) { return u !== mine; });
+      poll.options[optIdx].votes = (poll.options[optIdx].votes || []).concat([mine]);
+    }
+    fb.updateDoc(fb.doc(fb.db, "stories", storyId), { poll: poll }).catch(function () { showToast("Could not vote — try again."); });
+  }
+  // (?v=24, queue #23) Story reactions: the 6 quick emojis, same
+  // pattern as message reactions {emoji: [uids]}; tapping my own
+  // reaction removes it. The owner sees counts + who reacted. The
+  // reaction row is HIDDEN for the admin (a reaction would be a
+  // record, and admin views are never recorded — silent).
+  function renderStoryReactions(item, s, isMine) {
+    var row = $("storyReactionsRow");
+    if (isAdminUser()) { row.classList.add("hidden"); row.innerHTML = ""; return; }
+    var reactions = s.reactions || {};
+    var html = STORY_REACT_EMOJIS.map(function (e) {
+      var uids = reactions[e] || [];
+      var mine = uids.indexOf(currentUser.uid) !== -1;
+      return '<button type="button" class="story-react-btn' + (mine ? " mine" : "") + '" data-story-react="' + esc(e) + '">' + esc(e) + (uids.length ? ' <span>' + uids.length + '</span>' : '') + '</button>';
+    }).join("");
+    if (isMine) {
+      var parts = [];
+      STORY_REACT_EMOJIS.forEach(function (e) {
+        var uids = reactions[e] || [];
+        if (!uids.length) return;
+        parts.push(e + " " + uids.map(function (uid) { var vu = usersByUid[uid]; return esc(publicName(vu, uid)); }).join(", "));
+      });
+      if (parts.length) html += '<div class="small" style="width:100%;text-align:center">' + parts.join(" · ") + '</div>';
+    }
+    row.innerHTML = html;
+    row.classList.remove("hidden");
+    row.setAttribute("data-story-id", item.id);
+  }
+  function toggleStoryReaction(storyId, emoji) {
+    if (!fb || !currentUser || isAdminUser()) return;
+    var s = storiesById[storyId];
+    if (!s) return;
+    var reactions = JSON.parse(JSON.stringify(s.reactions || {}));
+    var mine = currentUser.uid;
+    var had = (reactions[emoji] || []).indexOf(mine) !== -1;
+    Object.keys(reactions).forEach(function (e) { reactions[e] = (reactions[e] || []).filter(function (u) { return u !== mine; }); });
+    if (!had) { reactions[emoji] = (reactions[emoji] || []).concat([mine]); }
+    fb.updateDoc(fb.doc(fb.db, "stories", storyId), { reactions: reactions }).catch(function () { showToast("Could not react — try again."); });
+  }
   function storyNav(dir) {
     if (!storyView) return;
     var next = storyView.idx + dir;
@@ -2704,9 +5835,8 @@
     if (!text) return;
     var ownerUid = storyView.ownerUid;
     var id = directChatId(currentUser.uid, ownerUid);
-    fb.setDoc(fb.doc(fb.db, "chats", id), { type: "direct", participants: [currentUser.uid, ownerUid], createdAt: fb.serverTimestamp(), lastMessage: "", lastMessageAt: fb.serverTimestamp() }, { merge: true }).then(function () {
-      return sendToChat(id, "direct", text, {});
-    }).then(function () {
+    // (?v=24) No chat doc on reply-open: the first send creates it.
+    sendToChat(id, "direct", text, { otherUid: ownerUid }).then(function () {
       $("storyViewerReplyInput").value = "";
       showToast("Reply sent");
     }).catch(function () {});
@@ -2733,9 +5863,15 @@
   /* ---------- Init ---------- */
   function init() {
     // Rishú's rule (2026-12-01): the app ALWAYS starts on the Dictionary,
-    // like before — even after opening Messaging via Rishu5426 and
+    // like before — even after opening Messaging via TRexiBook and
     // exiting the app, reopening shows the Dictionary again.
     switchView("dict");
+    // (?v=24, queue #24) QR deep link ?u=<username>: remember it until
+    // sign-in, then openFindView pre-fills it (see onAuthChanged).
+    try {
+      var uParam = new URLSearchParams(window.location.search).get("u");
+      if (uParam) pendingFindUsername = uParam.replace(/^@/, "").trim().toLowerCase();
+    } catch (e) {}
     if (!firebaseConfigured()) $("setupBanner").classList.remove("hidden");
 
     $("navDictBtn").addEventListener("click", function () { switchView("dict"); });
@@ -2776,9 +5912,155 @@
       b.addEventListener("click", function () { applyTheme(b.getAttribute("data-theme")); });
     });
     applyTheme(savedTheme());
+    refreshCustomThemeBtn();
+    // (?v=24, queue #20) Custom theme builder: native color pickers,
+    // saved in localStorage; "Custom" appears in the picker once saved.
+    $("customThemeBtn").addEventListener("click", function () {
+      var box = $("customThemeBox");
+      box.classList.toggle("hidden");
+      if (!box.classList.contains("hidden")) {
+        var c = getCustomTheme();
+        if (c) {
+          $("ctGradStart").value = c.gradStart; $("ctGradEnd").value = c.gradEnd;
+          $("ctAccent").value = c.accent; $("ctBg").value = c.bg; $("ctBubble").value = c.bubble;
+        }
+      }
+    });
+    $("customThemeSaveBtn").addEventListener("click", function () {
+      var c = { gradStart: $("ctGradStart").value, gradEnd: $("ctGradEnd").value, accent: $("ctAccent").value, bg: $("ctBg").value, bubble: $("ctBubble").value };
+      try { localStorage.setItem("trexibook-custom-theme", JSON.stringify(c)); } catch (e) {}
+      refreshCustomThemeBtn();
+      applyTheme("custom");
+      $("customThemeMsg").textContent = "Custom theme saved and applied.";
+    });
+    $("customThemeResetBtn").addEventListener("click", function () {
+      try { localStorage.removeItem("trexibook-custom-theme"); } catch (e) {}
+      refreshCustomThemeBtn();
+      applyTheme("teal");
+      $("customThemeBox").classList.add("hidden");
+      $("customThemeMsg").textContent = "";
+      showToast("Custom theme cleared.");
+    });
+    // (?v=24, queue #18) Auto theme follows the system live: when the
+    // phone switches dark/light while the app is open, re-resolve.
+    try {
+      var __mq = window.matchMedia("(prefers-color-scheme: dark)");
+      var __onSysTheme = function () { if (savedTheme() === "auto") applyTheme("auto"); };
+      if (__mq.addEventListener) __mq.addEventListener("change", __onSysTheme);
+      else if (__mq.addListener) __mq.addListener(__onSysTheme);
+    } catch (e) {}
+    applyFontSize(savedFontSize());
+    renderVersionLine();
     $("findUserInput").addEventListener("input", renderFindResults);
-    $("saveUsernameBtn").addEventListener("click", function () {
-      claimUsername($("usernameInput").value, $("usernameMsg"));
+    // Account section (?v=24): these rows are the SINGLE home for
+    // password / username / phone / log out — the old standalone
+    // Settings rows were removed, nothing is duplicated. The sheet
+    // body is built per flow and wired by delegation (class hooks,
+    // no dynamic ids).
+    $("accountAddRow").addEventListener("click", openAccountSwitcher);
+    $("accountPasswordRow").addEventListener("click", openChangePasswordSheet);
+    $("accountEmailRow").addEventListener("click", openChangeEmailSheet);
+    $("accountUsernameRow").addEventListener("click", openChangeUsernameSheet);
+    $("accountPhoneRow").addEventListener("click", openChangePhoneSheet);
+    // (?v=24, queue #18) App lock row + PIN sheet + lock-screen pad.
+    $("accountLockRow").addEventListener("click", openPinSheet);
+    // (?v=24, queue #26) Secret word: every user can change their own.
+    $("accountSecretRow").addEventListener("click", openSecretWordSheet);
+    $("secretWordSaveBtn").addEventListener("click", saveSecretWord);
+    $("secretWordCancel").addEventListener("click", closeSecretWordSheet);
+    $("secretWordBackdrop").addEventListener("click", closeSecretWordSheet);
+    $("pinSaveBtn").addEventListener("click", savePin);
+    $("pinRemoveBtn").addEventListener("click", removePin);
+    $("pinCancelBtn").addEventListener("click", closePinSheet);
+    $("pinSheetBackdrop").addEventListener("click", closePinSheet);
+    $("lockPad").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("button") : null;
+      if (!b) return;
+      if (b.hasAttribute("data-lock-digit")) lockDigit(b.getAttribute("data-lock-digit"));
+      else if (b.hasAttribute("data-lock-back")) { lockBuf = lockBuf.slice(0, -1); renderLockDots(); }
+      else if (b.hasAttribute("data-lock-clear")) { lockBuf = ""; renderLockDots(); $("lockMsg").textContent = ""; }
+    });
+    document.addEventListener("keydown", function (e) {
+      if ($("lockScreen").classList.contains("hidden")) return;
+      if (/^[0-9]$/.test(e.key)) lockDigit(e.key);
+      else if (e.key === "Backspace") { lockBuf = lockBuf.slice(0, -1); renderLockDots(); }
+    });
+    $("accountLogoutRow").addEventListener("click", doLogout);
+    $("accountSheetCancel").addEventListener("click", closeAccountSheet);
+    $("accountSheetBackdrop").addEventListener("click", closeAccountSheet);
+    $("accountSheetBody").addEventListener("click", function (e) {
+      var t = e.target.closest ? e.target.closest("[data-email],.acct-new,.acct-email-save,.acct-pw-save,.acct-user-save,.acct-phone-save") : null;
+      if (!t) return;
+      var body = $("accountSheetBody");
+      if (t.classList.contains("acct-switch")) switchToAccount(t.getAttribute("data-email"));
+      else if (t.classList.contains("acct-new")) useAnotherAccount();
+      else if (t.classList.contains("acct-email-save")) changeEmail(body.querySelector(".acct-email-input").value, body.querySelector(".acct-email-pw").value, body.querySelector(".acct-email-msg"));
+      else if (t.classList.contains("acct-pw-save")) changePassword(body.querySelector(".acct-pw-old").value, body.querySelector(".acct-pw-new").value, body.querySelector(".acct-pw-confirm").value, body.querySelector(".acct-pw-msg"));
+      else if (t.classList.contains("acct-user-save")) claimUsername(body.querySelector(".acct-user-input").value, body.querySelector(".acct-user-msg"));
+      else if (t.classList.contains("acct-phone-save")) savePhone(body.querySelector(".acct-phone-input").value, body.querySelector(".acct-phone-msg"));
+    });
+    $("saveBioBtn").addEventListener("click", function () {
+      saveBio($("bioInput").value, $("bioMsg"));
+    });
+    $("bioInput").addEventListener("input", function () {
+      $("bioCount").textContent = String($("bioInput").value.length) + "/150";
+    });
+    // Gender (?v=24): signup choice + Settings change.
+    $("authGenderMaleBtn").addEventListener("click", function () { signupGender = "male"; renderGenderUI(); });
+    $("authGenderFemaleBtn").addEventListener("click", function () { signupGender = "female"; renderGenderUI(); });
+    $("genderMaleBtn").addEventListener("click", function () { saveGender("male", $("genderMsg")); });
+    $("genderFemaleBtn").addEventListener("click", function () { saveGender("female", $("genderMsg")); });
+    // Message text size (?v=24): Small / Medium / Large, per device.
+    $("fontSmallBtn").addEventListener("click", function () { applyFontSize("small"); });
+    $("fontMediumBtn").addEventListener("click", function () { applyFontSize("medium"); });
+    $("fontLargeBtn").addEventListener("click", function () { applyFontSize("large"); });
+    // Invite friends (?v=24): system share sheet, or copy + toast.
+    $("inviteBtn").addEventListener("click", function () {
+      var u = me();
+      var handle = (u && u.username) ? "@" + u.username : "me";
+      var text = "Chat with me on TRexiBook: " + handle + "\nhttps://taslimrishu-17.github.io/TRexiBook/";
+      if (navigator.share) {
+        navigator.share({ text: text }).catch(function () {});
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { showToast("Invite link copied"); }).catch(function () { showToast("Could not copy the invite link."); });
+      } else {
+        showToast("Sharing is not available on this device.");
+      }
+    });
+    // (?v=24, queue #22) Send feedback to admin.
+    $("feedbackRowBtn").addEventListener("click", openFeedbackSheet);
+    $("feedbackSendBtn").addEventListener("click", sendFeedback);
+    $("feedbackCancel").addEventListener("click", closeFeedbackSheet);
+    $("feedbackBackdrop").addEventListener("click", closeFeedbackSheet);
+    // (?v=24, queue #24) My QR code.
+    $("qrRowBtn").addEventListener("click", openQrView);
+    $("qrBackBtn").addEventListener("click", closeQrView);
+    // Attach (?v=24, queue #16): "＋" opens a sheet with Poll + Share contact.
+    $("attachBtn").addEventListener("click", openAttachSheet);
+    $("attachBackdrop").addEventListener("click", closeAttachSheet);
+    $("attachCancelBtn").addEventListener("click", closeAttachSheet);
+    $("attachPollBtn").addEventListener("click", function () { closeAttachSheet(); openPollSheet(); });
+    $("attachContactBtn").addEventListener("click", function () { closeAttachSheet(); openContactSheet(); });
+    // Share contact picker (?v=24, queue #16).
+    $("contactChatList").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-contact-pick]") : null;
+      if (b) sendContactCard(b.getAttribute("data-contact-pick"));
+    });
+    $("contactUserBtn").addEventListener("click", contactToUser);
+    $("contactCancel").addEventListener("click", closeContactSheet);
+    $("contactBackdrop").addEventListener("click", closeContactSheet);
+    // Polls (?v=24): sheet + vote taps.
+    $("pollCancelBtn").addEventListener("click", closePollSheet);
+    $("pollBackdrop").addEventListener("click", closePollSheet);
+    $("pollSendBtn").addEventListener("click", sendPoll);
+    $("pollAddOptionBtn").addEventListener("click", function () { if (pollOptionInputs().length < 5) { addPollOption(""); } });
+    $("pollOptions").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest(".poll-opt-del") : null;
+      if (b && pollOptionInputs().length > 2) { b.parentNode.remove(); refreshPollAddBtn(); }
+    });
+    $("chatMessages").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-poll-vote]") : null;
+      if (b) votePoll(b.getAttribute("data-poll-msg"), parseInt(b.getAttribute("data-poll-vote"), 10));
     });
     $("bannerSaveUsernameBtn").addEventListener("click", function () {
       claimUsername($("bannerUsernameInput").value, $("bannerUsernameMsg"));
@@ -2808,10 +6090,13 @@
       var q = $("searchInput").value.trim();
       if (!q) return;
       // Rishú's rule (corrected 2026-12-01): ONLY searching exactly
-      // "Rishu5426" in the Dictionary opens the 2nd interface
+      // "TRexiBook" in the Dictionary opens the 2nd interface
       // (Messaging). Any other word or number stays in the Dictionary
       // and shows its result normally.
-      if (q.toLowerCase() === "rishu5426") {
+      // (?v=24, queue #26) The secret word is changeable per user
+      // (localStorage trexibook-secret-word); default "TRexiBook".
+      // A wrong word behaves exactly like any other search — no hint.
+      if (q.toLowerCase() === getSecretWord()) {
         switchView("msg");
         return;
       }
@@ -2831,8 +6116,12 @@
 
     // Messaging wiring (safe even before Firebase loads)
     $("loginBtn").addEventListener("click", function () { if (fb) authAction("login"); });
+    // (?v=24, queue #22) Forgot password: identifier → reset email.
+    $("forgotPasswordLink").addEventListener("click", openForgotSheet);
+    $("forgotSendBtn").addEventListener("click", sendForgotReset);
+    $("forgotCancel").addEventListener("click", closeForgotSheet);
+    $("forgotBackdrop").addEventListener("click", closeForgotSheet);
     $("signupBtn").addEventListener("click", function () { if (fb) authAction("signup"); });
-    $("logoutBtn").addEventListener("click", function () { if (fb) fb.signOutFn(fb.auth); });
     $("saveNameBtn").addEventListener("click", function () {
       if (!fb || !currentUser) return;
       var name = $("editNameInput").value.trim();
@@ -2856,10 +6145,10 @@
       var t = $("chatInput").value.trim();
       if (!t) return;
       sendMessage(t); $("chatInput").value = "";
-      $("emojiPanel").classList.add("hidden");
+      hideEmojiPanel();
     });
     $("chatInput").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; $("emojiPanel").classList.add("hidden"); } }
+      if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; hideEmojiPanel(); } }
     });
     $("chatInput").addEventListener("input", sendTyping);
     // Drafts (?v=22): save what is typed, per chat, as it is typed.
@@ -2871,6 +6160,7 @@
     var lpTimer = null, lpId = null, lpX = 0, lpY = 0;
     function lpCancel() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } lpId = null; }
     function lpStart(e, id) {
+      if (selectMode) return; // (?v=24, queue #16) no sheet in selection mode
       if (document.querySelector(".msg-edit-input")) return;
       var t = e.target;
       if (t && t.closest && t.closest("button, input, a")) return;
@@ -2907,6 +6197,44 @@
       var li = e.target && e.target.closest ? e.target.closest("li[data-id]") : null;
       if (li) { lpCancel(); openMsgSheet(li.getAttribute("data-id")); }
     });
+    // Swipe right on a message to reply (?v=24, queue #16): a mostly-
+    // horizontal swipe past 60px starts a reply. The long-press timer is
+    // cancelled by the movement itself (lpMove), so the two never fight.
+    // Disabled in selection mode, and in the read-only admin preview
+    // (that list is a different element, #chatPreviewMessages).
+    var swStartX = 0, swStartY = 0, swId = null, swLi = null, swFired = false;
+    function swReset() {
+      if (swLi) { swLi.style.transform = ""; swLi.style.animation = ""; swLi.classList.remove("swipe-replying"); }
+      swStartX = 0; swStartY = 0; swId = null; swLi = null; swFired = false;
+    }
+    cm.addEventListener("touchstart", function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest("button, input, a")) return;
+      var li = t && t.closest ? t.closest("li[data-id]") : null;
+      if (!li) return;
+      var p = (e.touches && e.touches[0]) || e;
+      swStartX = p.clientX; swStartY = p.clientY; swId = li.getAttribute("data-id"); swLi = li; swFired = false;
+    }, { passive: true });
+    cm.addEventListener("touchmove", function (e) {
+      if (!swLi || !swId || swFired || selectMode) return;
+      var p = (e.touches && e.touches[0]) || e;
+      var dx = p.clientX - swStartX, dy = p.clientY - swStartY;
+      if (Math.abs(dy) > Math.abs(dx)) return; // mostly vertical: scrolling
+      if (dx > 0) {
+        swLi.style.animation = "none"; // the msg-new fill would override the slide
+        swLi.style.transform = "translateX(" + Math.min(dx, 70) + "px)";
+        if (dx > 24) swLi.classList.add("swipe-replying"); else swLi.classList.remove("swipe-replying");
+      }
+      if (dx > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        swFired = true;
+        var id = swId;
+        swReset();
+        lpCancel();
+        startReplyTo(id);
+      }
+    }, { passive: true });
+    cm.addEventListener("touchend", swReset);
+    cm.addEventListener("touchcancel", swReset);
     // Long-press a chat row to open its options sheet (pin/archive/mute/block).
     var cl = $("chatList");
     var clTimer = null, clChat = null, clX = 0, clY = 0;
@@ -2941,8 +6269,69 @@
       var b = e.target && e.target.closest ? e.target.closest("button[data-id]") : null;
       if (b) { clCancel(); suppressChatClickUntil = Date.now() + 800; openChatSheet(b.getAttribute("data-id"), b.getAttribute("data-uid"), b.getAttribute("data-title")); }
     });
+    // Swipe a chat row to reveal Archive + Mute (?v=24, queue #16): a
+    // mostly-horizontal swipe past 60px slides the row aside (a left
+    // swipe reveals the right-side actions, a right swipe the left-side
+    // ones). The long-press timer is cancelled by the movement itself.
+    var rowSwX = 0, rowSwY = 0, rowSwId = null, rowSwLi = null, rowSwFired = false;
+    function rowSwReset() {
+      if (rowSwLi) { var rb = rowSwLi.querySelector(".chat-item"); if (rb) rb.style.transform = ""; }
+      rowSwX = 0; rowSwY = 0; rowSwId = null; rowSwLi = null; rowSwFired = false;
+    }
+    cl.addEventListener("touchstart", function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest("[data-row-archive], [data-row-mute]")) return;
+      var li = t && t.closest ? t.closest("li.chat-row") : null;
+      if (!li) return;
+      var p = (e.touches && e.touches[0]) || e;
+      rowSwX = p.clientX; rowSwY = p.clientY; rowSwId = li.getAttribute("data-row-id"); rowSwLi = li; rowSwFired = false;
+    }, { passive: true });
+    cl.addEventListener("touchmove", function (e) {
+      if (!rowSwLi || !rowSwId || rowSwFired) return;
+      var p = (e.touches && e.touches[0]) || e;
+      var dx = p.clientX - rowSwX, dy = p.clientY - rowSwY;
+      if (Math.abs(dy) > Math.abs(dx)) return; // mostly vertical: scrolling
+      var btn = rowSwLi.querySelector(".chat-item");
+      if (!btn) return;
+      if (dx < 0) btn.style.transform = "translateX(" + Math.max(dx, -128) + "px)";
+      else btn.style.transform = "translateX(" + Math.min(dx, 128) + "px)";
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        rowSwFired = true;
+        var id = rowSwId, dir = dx < 0 ? -1 : 1;
+        rowSwReset();
+        openSwipedRow(id, dir);
+      }
+    }, { passive: true });
+    cl.addEventListener("touchend", rowSwReset);
+    cl.addEventListener("touchcancel", rowSwReset);
+    // Quick-action buttons behind the rows (same Archive/Mute logic as
+    // the long-press sheet).
+    cl.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("[data-row-archive]") : null;
+      var m = e.target && e.target.closest ? e.target.closest("[data-row-mute]") : null;
+      if (a) { var id = a.getAttribute("data-row-archive"); closeSwipedRow(); toggleProfileList("archivedChats", id); renderChatList(); }
+      else if (m) { var id2 = m.getAttribute("data-row-mute"); closeSwipedRow(); toggleProfileList("mutedChats", id2); renderChatList(); }
+    });
+    // A tap anywhere else returns a slid-aside row to place.
+    document.addEventListener("click", function (e) {
+      if (!swipedRowId) return;
+      var li = e.target && e.target.closest ? e.target.closest("li.chat-row") : null;
+      if (!li || li.getAttribute("data-row-id") !== swipedRowId) closeSwipedRow();
+    }, true);
     // Sheet buttons.
     $("msgSheetReacts").addEventListener("click", function (e) {
+      // (?v=24, queue #17) "+" = any-emoji reaction: close the sheet and
+      // open the existing composer emoji picker in react mode — tapping
+      // any of the 40 emojis reacts on this message.
+      var more = e.target && e.target.closest ? e.target.closest("[data-react-more]") : null;
+      if (more && sheetMsgId) {
+        reactMsgId = sheetMsgId;
+        closeMsgSheet();
+        setEmojiPanelTab("emoji"); // react mode is always the Emoji tab
+        $("emojiPanel").classList.add("react-mode");
+        $("emojiPanel").classList.remove("hidden");
+        return;
+      }
       var b = e.target && e.target.closest ? e.target.closest("[data-emoji]") : null;
       if (!b || !sheetMsgId) return;
       var id = sheetMsgId;
@@ -2950,10 +6339,14 @@
       doReact(id, b.getAttribute("data-emoji"));
     });
     $("msgSheetReply").addEventListener("click", function () {
-      var item = sheetItem(sheetMsgId);
       var id = sheetMsgId;
       closeMsgSheet();
-      if (item) { replyTo = { id: id, text: item.data.text || "", senderName: item.data.senderName || "" }; showReplyBar(); $("chatInput").focus(); }
+      if (id) startReplyTo(id);
+    });
+    $("msgSheetSelect").addEventListener("click", function () {
+      var id = sheetMsgId;
+      closeMsgSheet();
+      if (id) enterSelectMode(id);
     });
     $("msgSheetForward").addEventListener("click", function () { var id = sheetMsgId; closeMsgSheet(); if (id) openForwardSheet(id); });
     $("msgSheetPin").addEventListener("click", function () { var id = sheetMsgId; closeMsgSheet(); if (id) doPinMessage(id); });
@@ -2976,8 +6369,31 @@
     $("msgSheetDelete").addEventListener("click", function () { if (sheetMsgId) openDeleteConfirm(); });
     $("msgSheetCancel").addEventListener("click", closeMsgSheet);
     $("msgSheetBackdrop").addEventListener("click", closeMsgSheet);
+    // (?v=24, queue #18) Delete choice sheet (normal chats only).
+    $("deleteChoiceEveryone").addEventListener("click", function () { var id = deleteChoiceMsgId; closeDeleteChoice(); if (id) doDelete(id); });
+    $("deleteChoiceMe").addEventListener("click", function () { var id = deleteChoiceMsgId; closeDeleteChoice(); if (id) doDelete(id, true); });
+    $("deleteChoiceCancel").addEventListener("click", closeDeleteChoice);
+    $("deleteChoiceBackdrop").addEventListener("click", closeDeleteChoice);
     $("confirmDelete").addEventListener("click", function () {
       var cb = confirmCallback;
+      if (confirmPasswordMode) {
+        // Password mode: the callback decides when the box closes.
+        // A wrong password keeps it open with the error shown.
+        var pw = ($("confirmPassword") && $("confirmPassword").value) || "";
+        if (!pw) {
+          var m = $("confirmPasswordMsg");
+          if (m) { m.textContent = "Enter your password."; m.classList.remove("hidden"); }
+          return;
+        }
+        if (cb) cb(pw);
+        return;
+      }
+      if (confirmTextMode) {
+        var v = ($("confirmTextInput") && $("confirmTextInput").value) || "";
+        closeConfirm();
+        if (cb) cb(v);
+        return;
+      }
       closeConfirm();
       if (cb) cb();
     });
@@ -2987,15 +6403,83 @@
     $("chatSheetPin").addEventListener("click", function () { if (sheetChat) { toggleProfileList("pinnedChats", sheetChat.id); renderChatList(); } closeChatSheet(); });
     $("chatSheetArchive").addEventListener("click", function () { if (sheetChat) { toggleProfileList("archivedChats", sheetChat.id); renderChatList(); } closeChatSheet(); });
     $("chatSheetMute").addEventListener("click", function () { if (sheetChat) { toggleProfileList("mutedChats", sheetChat.id); renderChatList(); } closeChatSheet(); });
+    // (?v=24, queue #17) Mark as unread / Mark as read toggle. The
+    // local cache is updated optimistically (same pattern as username /
+    // phone / bio elsewhere) so the list + badge change instantly; the
+    // server snapshot confirms it right after.
+    $("chatSheetUnread").addEventListener("click", function () {
+      if (!sheetChat) return;
+      var id = sheetChat.id;
+      var added = toggleProfileList("unreadChats", id);
+      var u = usersByUid[currentUser.uid];
+      if (u) {
+        var arr = (u.unreadChats || []).slice();
+        var ix = arr.indexOf(id);
+        if (added && ix === -1) arr.push(id);
+        if (!added && ix !== -1) arr.splice(ix, 1);
+        u.unreadChats = arr;
+      }
+      recalcUnreadCount();
+      renderChatList();
+      closeChatSheet();
+    });
+    // Nickname (?v=24): only I see it — chat list + chat header.
+    $("chatSheetNickname").addEventListener("click", function () {
+      if (!sheetChat) return;
+      var chatId = sheetChat.id;
+      var current = chatNickname(chatId);
+      closeChatSheet();
+      openTextConfirm("Set nickname", "Only you see this name — in the chat list and the chat header. Leave it empty to remove it.", "Save", current, "Nickname…", function (v) { setNickname(chatId, v); });
+    });
     $("chatSheetBlock").addEventListener("click", function () { if (sheetChat) doBlockUser(sheetChat.otherUid); closeChatSheet(); });
+    $("chatSheetDelete").addEventListener("click", function () {
+      if (!sheetChat) return;
+      var chatId = sheetChat.id, name = sheetChat.name;
+      closeChatSheet();
+      openConfirm("Delete this chat?", "This removes the chat from your list only. " + (name || "The other person") + " will still have it.", "Delete", function () { doDeleteChat(chatId); });
+    });
+    // (?v=24, queue #25) Admin delete: TWO options, admin only.
+    // "Delete for me" is one-sided (like #1); "Delete for everyone"
+    // removes the chat from both sides.
+    $("chatSheetDeleteMe").addEventListener("click", function () {
+      if (!sheetChat) return;
+      var chatId = sheetChat.id, name = sheetChat.name;
+      closeChatSheet();
+      openConfirm("Delete this chat for you?", "This removes the chat from your list only. " + (name || "The other person") + " will still have it.", "Delete", function () { doDeleteChat(chatId); });
+    });
+    $("chatSheetDeleteEveryone").addEventListener("click", function () {
+      if (!sheetChat) return;
+      var chatId = sheetChat.id;
+      closeChatSheet();
+      openConfirm("Delete this chat for both sides? This cannot be undone.", "All messages in this chat will be deleted for both of you.", "Delete", function () { doDeleteChatForEveryone(chatId); });
+    });
+    // (?v=24, queue #19) Clear chat: two-tap inline confirm (never
+    // window.confirm). Hides all messages from my view only.
+    $("chatSheetClear").addEventListener("click", function () {
+      if (!sheetChat) return;
+      var chatId = sheetChat.id;
+      closeChatSheet();
+      openConfirm("Clear this chat?", "Clear all messages in this chat for you? The other person will still see them.", "Clear", function () { doClearChat(chatId); });
+    });
     $("chatSheetCancel").addEventListener("click", closeChatSheet);
     $("chatSheetBackdrop").addEventListener("click", closeChatSheet);
+    // Disappearing messages (?v=24, admin chats only).
+    $("chatSheetDisappear").addEventListener("click", function () { if (sheetChat) openDisappearSheet(); });
+    $("disappearSheetBody").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-disappear]") : null;
+      if (!b) return;
+      setDisappearTimer(Number(b.getAttribute("data-disappear")) || 0);
+      closeDisappearSheet();
+    });
+    $("disappearSheetCancel").addEventListener("click", closeDisappearSheet);
+    $("disappearSheetBackdrop").addEventListener("click", closeDisappearSheet);
     // Forward sheet.
     $("forwardChatList").addEventListener("click", function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-fwd-chat]") : null;
-      if (b) doForwardToChat(b.getAttribute("data-fwd-chat"));
+      if (b) toggleFwdSelect(b.getAttribute("data-fwd-chat"));
     });
     $("forwardUserBtn").addEventListener("click", forwardToUser);
+    $("forwardSendBtn").addEventListener("click", doForwardToSelected);
     $("forwardCancel").addEventListener("click", closeForwardSheet);
     $("forwardBackdrop").addEventListener("click", closeForwardSheet);
     // Report sheet.
@@ -3010,13 +6494,53 @@
     $("historyBackdrop").addEventListener("click", closeHistoryBox);
     // Emoji picker (presentation only — message sending logic untouched).
     // Phone-keyboard emoji still works: the input is a plain text field.
+    // (?v=24, queue #18) Stickers tab: the same 40 emojis shown large;
+    // tapping one sends it immediately as a sticker message.
     var EMOJIS = "😀 😁 😂 🤣 😊 😍 😘 😎 🥳 🙂 😉 😅 😇 🤔 😴 🤗 😢 😭 😡 👍 👎 🙏 👏 💪 ❤️ 💔 🔥 🎉 ✨ ⭐ 💯 🌹 ☕ 📚 ✏️ 🎓 🤝 👋 ✅ ❌".split(" ");
-    $("emojiPanel").innerHTML = EMOJIS.map(function (e) {
-      return '<button type="button" class="emoji">' + e + '</button>';
-    }).join("");
+    $("emojiPanel").innerHTML =
+      '<div class="panel-tabs"><button type="button" class="panel-tab active" data-panel-tab="emoji">😊 Emoji</button>' +
+      '<button type="button" class="panel-tab" data-panel-tab="sticker">🎨 Stickers</button></div>' +
+      '<div class="emoji-grid">' + EMOJIS.map(function (e) {
+        return '<button type="button" class="emoji">' + e + '</button>';
+      }).join("") + '</div>' +
+      '<div class="sticker-grid hidden">' + EMOJIS.map(function (e) {
+        return '<button type="button" class="sticker-pick" data-sticker="' + e + '">' + e + '</button>';
+      }).join("") + '</div>';
+    function setEmojiPanelTab(tab) {
+      Array.prototype.forEach.call($("emojiPanel").querySelectorAll(".panel-tab"), function (b) {
+        b.classList.toggle("active", b.getAttribute("data-panel-tab") === tab);
+      });
+      $("emojiPanel").querySelector(".emoji-grid").classList.toggle("hidden", tab !== "emoji");
+      $("emojiPanel").querySelector(".sticker-grid").classList.toggle("hidden", tab !== "sticker");
+    }
+    $("emojiPanel").addEventListener("click", function (e) {
+      var tab = e.target && e.target.closest ? e.target.closest("[data-panel-tab]") : null;
+      if (tab) {
+        // In react mode (#17) the picker stays on the Emoji tab — a
+        // sticker tap must never hijack a reaction pick.
+        if (reactMsgId) return;
+        setEmojiPanelTab(tab.getAttribute("data-panel-tab"));
+        return;
+      }
+      var sp = e.target && e.target.closest ? e.target.closest("[data-sticker]") : null;
+      if (sp && !reactMsgId) {
+        // (?v=24, queue #18) Stickers: tap sends immediately as a
+        // sticker message (text carries the emoji, type "sticker").
+        var em = sp.getAttribute("data-sticker");
+        hideEmojiPanel();
+        sendSticker(em);
+      }
+    });
     Array.prototype.forEach.call($("emojiPanel").querySelectorAll(".emoji"), function (b) {
       b.addEventListener("click", function () {
-        var input = $("chatInput"), e = b.textContent;
+        var e = b.textContent;
+        // (?v=24, queue #17) React mode: the tap reacts on the message
+        // instead of typing into the composer. doReact toggles — tapping
+        // my own existing reaction removes it, as with quick emojis.
+        // No whitelist anywhere: the reactions map stores any emoji
+        // string, and the render groups by emoji string.
+        if (reactMsgId) { var rid = reactMsgId; hideEmojiPanel(); doReact(rid, e); return; }
+        var input = $("chatInput");
         var start = input.selectionStart == null ? input.value.length : input.selectionStart;
         var end = input.selectionEnd == null ? input.value.length : input.selectionEnd;
         input.value = input.value.slice(0, start) + e + input.value.slice(end);
@@ -3026,11 +6550,14 @@
       });
     });
     $("emojiBtn").addEventListener("click", function () {
-      $("emojiPanel").classList.toggle("hidden");
+      if ($("emojiPanel").classList.contains("hidden")) $("emojiPanel").classList.remove("hidden");
+      else hideEmojiPanel();
     });
 
     /* ---------- v22 wiring ---------- */
     // Chat filter tabs.
+    // (?v=24, queue #24) Mark all as read: one tap clears all badges.
+    $("markAllReadBtn").addEventListener("click", doMarkAllRead);
     $("chatFilters").addEventListener("click", function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-filter]") : null;
       if (!b) return;
@@ -3038,8 +6565,55 @@
       Array.prototype.forEach.call($("chatFilters").querySelectorAll(".filter-btn"), function (x) { x.classList.toggle("active", x === b); });
       renderChatList();
     });
+    // (?v=24, queue #20) Global search across all chats (debounced).
+    $("globalSearchInput").addEventListener("input", function () {
+      if (globalSearchTimer) clearTimeout(globalSearchTimer);
+      globalSearchTimer = setTimeout(runGlobalSearch, 400);
+    });
+    $("globalSearchList").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-gs-chat]") : null;
+      if (!b) return;
+      var msgId = b.getAttribute("data-gs-msg");
+      pendingJumpMsgId = msgId;
+      $("globalSearchInput").value = "";
+      $("globalSearchList").classList.add("hidden");
+      $("globalSearchEmpty").classList.add("hidden");
+      openChatById(b.getAttribute("data-gs-chat"));
+    });
+    // (?v=24, queue #20) Voice/video calls: header buttons + in-call controls.
+    $("voiceCallBtn").addEventListener("click", function () { startCall("voice"); });
+    $("videoCallBtn").addEventListener("click", function () { startCall("video"); });
+    $("callEndBtn").addEventListener("click", function () { endCall(false); });
+    $("callMuteBtn").addEventListener("click", function () {
+      if (!callState || !callStream) return;
+      callState.muted = !callState.muted;
+      callStream.getAudioTracks().forEach(function (t) { t.enabled = !callState.muted; });
+      $("callMuteBtn").textContent = callState.muted ? "🔇 Unmute" : "🎙️ Mute";
+    });
+    $("callVideoBtn").addEventListener("click", function () {
+      if (!callState || !callStream || callState.kind !== "video") return;
+      callState.videoOff = !callState.videoOff;
+      callStream.getVideoTracks().forEach(function (t) { t.enabled = !callState.videoOff; });
+      $("callVideoBtn").textContent = callState.videoOff ? "📹 Video off" : "📹 Video";
+    });
+    $("callSpeakerBtn").addEventListener("click", function () {
+      var el = (callState && callState.kind === "video") ? $("callRemoteVideo") : $("callRemoteAudio");
+      if (el && typeof el.setSinkId === "function") {
+        callSpeakerDefault = !callSpeakerDefault;
+        el.setSinkId(callSpeakerDefault ? "default" : "communications").then(function () {
+          $("callSpeakerBtn").textContent = callSpeakerDefault ? "🔊 Speaker" : "🔈 Earpiece";
+        }).catch(function () { showToast("Speaker output can't be switched on this device."); });
+      } else {
+        showToast("Speaker output can't be switched on this device.");
+      }
+    });
+    $("incomingAcceptBtn").addEventListener("click", acceptIncomingCall);
+    $("incomingDeclineBtn").addEventListener("click", declineIncomingCall);
     // Chat header menu / pinned / wallpaper / export / report.
     $("chatMenuBtn").addEventListener("click", function () {
+      // (?v=24) No export for chats with the admin — hide the option for
+      // the other side; the admin still sees it.
+      $("menuExportBtn").classList.toggle("hidden", !!activeChat && adminOversight(activeChat));
       var hidden = $("chatMenu").classList.toggle("hidden");
       $("chatMenuBtn").setAttribute("aria-expanded", hidden ? "false" : "true");
     });
@@ -3057,7 +6631,10 @@
       $("chatMenu").classList.add("hidden");
       renderWallpaperRow();
       $("wallpaperRow").classList.remove("hidden");
+      $("wallpaperCustomRow").classList.remove("hidden");
     });
+    // (?v=24, queue #23) Wallpaper custom color picker.
+    $("wallpaperCustomColor").addEventListener("input", function () { setWallpaperCustom($("wallpaperCustomColor").value); });
     $("wallpaperRow").addEventListener("click", function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-wp]") : null;
       if (!b || !activeChat) return;
@@ -3090,8 +6667,38 @@
     $("msgSearchNext").addEventListener("click", function () { jumpToSearchMatch(1); });
     $("msgSearchClose").addEventListener("click", closeMsgSearch);
     $("replyBarCancel").addEventListener("click", hideReplyBar);
+    // "↓ New messages" pill (?v=24, queue #16): tap scrolls to the bottom.
+    $("newMsgPill").addEventListener("click", function () {
+      var el = $("chatMessages");
+      el.scrollTop = el.scrollHeight;
+      hideNewMsgPill();
+    });
+    $("chatMessages").addEventListener("scroll", function () {
+      var el = $("chatMessages");
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) hideNewMsgPill();
+    });
+    // Multi-select bottom bar (?v=24, queue #16).
+    $("selectCopyBtn").addEventListener("click", doCopySelected);
+    $("selectForwardBtn").addEventListener("click", doForwardSelected);
+    $("selectDeleteBtn").addEventListener("click", doDeleteSelected);
+    $("selectCancelBtn").addEventListener("click", exitSelectMode);
     // Delegated clicks inside messages: reply-quote jump + translation hide.
     $("chatMessages").addEventListener("click", function (e) {
+      // (?v=24, queue #16) In selection mode a tap toggles the message
+      // (except on buttons/links, which keep working); nothing opens.
+      if (selectMode) {
+        var sli = e.target && e.target.closest ? e.target.closest("li[data-id]") : null;
+        var inter = e.target && e.target.closest ? e.target.closest("button, input, a") : null;
+        if (sli && !inter) toggleSelect(sli.getAttribute("data-id"));
+        return;
+      }
+      // (?v=24, queue #16) Contact card: tap opens a 1:1 chat with them.
+      var cc = e.target && e.target.closest ? e.target.closest("[data-contact-uid]") : null;
+      if (cc) {
+        var cuid = cc.getAttribute("data-contact-uid");
+        if (cuid && cuid !== currentUser.uid) openDirectChat(cuid, cc.getAttribute("data-contact-name") || "Chat");
+        return;
+      }
       var q = e.target && e.target.closest ? e.target.closest("[data-reply-id]") : null;
       if (q) { jumpToMessage(q.getAttribute("data-reply-id")); return; }
       var h = e.target && e.target.closest ? e.target.closest("[data-tr-hide]") : null;
@@ -3106,46 +6713,6 @@
       var b = e.target && e.target.closest ? e.target.closest("[data-chat]") : null;
       if (b) openSavedChat(b.getAttribute("data-chat"), b.getAttribute("data-msg"));
     });
-    // My Notes.
-    $("noteAddBtn").addEventListener("click", function () {
-      var t = $("noteInput").value.trim();
-      if (!t || !fb || !currentUser) return;
-      fb.addDoc(fb.collection(fb.db, "users", currentUser.uid, "notes"), { text: t, createdAt: fb.serverTimestamp(), updatedAt: fb.serverTimestamp() }).then(function () {
-        trackFeature("noteCreated");
-        $("noteInput").value = "";
-      }).catch(function () { showToast("Could not save the note"); });
-    });
-    $("notesList").addEventListener("click", function (e) {
-      var del = e.target && e.target.closest ? e.target.closest("[data-note-del]") : null;
-      if (del) {
-        if (fb && currentUser) fb.deleteDoc(fb.doc(fb.db, "users", currentUser.uid, "notes", del.getAttribute("data-note-del"))).catch(function () {});
-        return;
-      }
-      var ed = e.target && e.target.closest ? e.target.closest("[data-note-edit]") : null;
-      if (ed) {
-        var li = ed.closest("li[data-note]");
-        var note = null;
-        myNotes.forEach(function (n) { if (n.id === ed.getAttribute("data-note-edit")) note = n; });
-        if (!li || !note) return;
-        li.innerHTML = '<input class="note-edit-input" type="text" value="' + esc(note.data.text || "") + '">' +
-          '<span class="note-btns"><button type="button" class="btn small" data-note-save="' + esc(note.id) + '">Save</button>' +
-          '<button type="button" class="btn small secondary" data-note-cancel="1">Cancel</button></span>';
-        var input = li.querySelector(".note-edit-input");
-        input.focus();
-        try { input.setSelectionRange(input.value.length, input.value.length); } catch (err) {}
-        return;
-      }
-      var save = e.target && e.target.closest ? e.target.closest("[data-note-save]") : null;
-      if (save) {
-        var li2 = save.closest("li[data-note]");
-        var v = li2.querySelector(".note-edit-input").value.trim();
-        if (!v) return;
-        if (fb && currentUser) fb.updateDoc(fb.doc(fb.db, "users", currentUser.uid, "notes", save.getAttribute("data-note-save")), { text: v, updatedAt: fb.serverTimestamp() }).catch(function () {});
-        return;
-      }
-      var cancel = e.target && e.target.closest ? e.target.closest("[data-note-cancel]") : null;
-      if (cancel) renderNotesList();
-    });
     // Message privacy (Everyone / Selected users) + allowed users.
     $("privacyEveryoneBtn").addEventListener("click", function () {
       if (!fb || !currentUser) return;
@@ -3155,7 +6722,7 @@
       if (!fb || !currentUser) return;
       fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { msgPrivacy: "selected" }, { merge: true }).then(renderPrivacyUI);
     });
-    // Read receipts + online status toggles (?v=22, both default ON).
+    // Read receipts (?v=22, default ON) — now under the Privacy section.
     $("readReceiptsOnBtn").addEventListener("click", function () {
       if (!fb || !currentUser) return;
       fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { readReceipts: true }, { merge: true }).then(renderSettingsToggles);
@@ -3164,14 +6731,92 @@
       if (!fb || !currentUser) return;
       fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { readReceipts: false }, { merge: true }).then(renderSettingsToggles);
     });
-    $("onlineStatusOnBtn").addEventListener("click", function () {
-      if (!fb || !currentUser) return;
-      fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { showOnlineStatus: true }, { merge: true }).then(renderSettingsToggles);
+    // Message sound (?v=24, queue #18, default OFF) — per-device
+    // localStorage, next to the other messaging toggles.
+    $("msgSoundOnBtn").addEventListener("click", function () { setMsgSound(true); });
+    $("msgSoundOffBtn").addEventListener("click", function () { setMsgSound(false); });
+    // Word effects (?v=24, queue #21, default ON) — device-local custom pairs.
+    $("wordFxOnBtn").addEventListener("click", function () { var fx = getWordFx(); fx.enabled = true; saveWordFx(fx); renderWordFx(); });
+    $("wordFxOffBtn").addEventListener("click", function () { var fx = getWordFx(); fx.enabled = false; saveWordFx(fx); renderWordFx(); });
+    $("wordFxAddBtn").addEventListener("click", function () {
+      var w = $("wordFxWordInput").value.trim(), e = $("wordFxEmojiInput").value.trim();
+      var msg = $("wordFxMsg");
+      if (!w || !e) { msg.textContent = "Enter a word and an emoji."; return; }
+      var fx = getWordFx();
+      fx.custom.push({ word: w, emoji: e });
+      saveWordFx(fx);
+      $("wordFxWordInput").value = ""; $("wordFxEmojiInput").value = "";
+      msg.textContent = "Added.";
+      renderWordFx();
     });
-    $("onlineStatusOffBtn").addEventListener("click", function () {
-      if (!fb || !currentUser) return;
-      fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { showOnlineStatus: false }, { merge: true }).then(renderSettingsToggles);
+    $("wordFxList").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-wordfx-del]") : null;
+      if (!b) return;
+      var fx = getWordFx();
+      fx.custom.splice(Number(b.getAttribute("data-wordfx-del")) || 0, 1);
+      saveWordFx(fx);
+      renderWordFx();
     });
+    // Privacy section (?v=24): each row opens the chooser sheet.
+    // The old v22 "Show online status" toggle and the staged #6
+    // standalone Last seen buttons are gone — the chooser replaces
+    // them; lastSeenPrivacy is reused, not duplicated.
+    $("privacyLastSeenRow").addEventListener("click", function () {
+      var my = me() || {};
+      openPrivacyChooser("Last seen and online", [
+        { label: "Last seen", current: my.lastSeenPrivacy || "everyone",
+          options: [{ value: "everyone", label: "Everyone" }, { value: "nobody", label: "Nobody" }],
+          onPick: function (v) { savePrivacyField("lastSeenPrivacy", v); } },
+        { label: "Online", current: my.onlinePrivacy || "same",
+          options: [{ value: "everyone", label: "Everyone" }, { value: "same", label: "Same as last seen" }],
+          onPick: function (v) { savePrivacyField("onlinePrivacy", v); } }
+      ]);
+    });
+    $("privacyPhotoRow").addEventListener("click", function () {
+      var my = me() || {};
+      openPrivacyChooser("Profile picture", [
+        { label: "Who can see my profile picture", current: my.photoPrivacy || "everyone",
+          options: [{ value: "everyone", label: "Everyone" }, { value: "nobody", label: "Nobody" }],
+          onPick: function (v) { savePrivacyField("photoPrivacy", v); } }
+      ]);
+    });
+    $("privacyAboutRow").addEventListener("click", function () {
+      var my = me() || {};
+      openPrivacyChooser("About", [
+        { label: "Who can see my bio", current: my.bioPrivacy || "everyone",
+          options: [{ value: "everyone", label: "Everyone" }, { value: "nobody", label: "Nobody" }],
+          onPick: function (v) { savePrivacyField("bioPrivacy", v); } }
+      ]);
+    });
+    $("privacyLinksRow").addEventListener("click", function () {
+      var my = me() || {};
+      openPrivacyChooser("Links", [
+        { label: "Who can see my link", current: my.linksPrivacy || "everyone",
+          options: [{ value: "everyone", label: "Everyone" }, { value: "nobody", label: "Nobody" }],
+          onPick: function (v) { savePrivacyField("linksPrivacy", v); } }
+      ]);
+    });
+    $("privacyStatusRow").addEventListener("click", function () {
+      var my = me() || {};
+      openPrivacyChooser("Status", [
+        { label: "Default story privacy for new stories", current: my.statusPrivacy || "everyone",
+          options: [{ value: "everyone", label: "Everyone" }, { value: "contacts", label: "My contacts" }],
+          onPick: function (v) { savePrivacyField("statusPrivacy", v); } }
+      ]);
+    });
+    // Chooser sheet: tap an option to save it at once, then close.
+    $("privacySheetBody").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-pg]") : null;
+      if (!b) return;
+      var g = privacySheetGroups[Number(b.getAttribute("data-pg"))];
+      if (!g) return;
+      closePrivacyChooser();
+      g.onPick(b.getAttribute("data-pv"));
+    });
+    $("privacySheetCancel").addEventListener("click", closePrivacyChooser);
+    $("privacySheetBackdrop").addEventListener("click", closePrivacyChooser);
+    // Profile link (?v=24): one URL on my profile.
+    $("saveLinkBtn").addEventListener("click", function () { saveProfileLink($("linkInput").value, $("linkMsg")); });
     $("allowedAddBtn").addEventListener("click", function () {
       var q = $("allowedInput").value.trim().toLowerCase();
       if (!q) return;
@@ -3236,7 +6881,7 @@
       }
       b.removeAttribute("data-armed");
       b.textContent = "Delete my account";
-      openConfirm("Delete your account?", "This deletes your profile, username, saved words and notes. Your messages stay visible to the other side.", "Delete", doDeleteAccount);
+      openConfirm("Delete your account?", "This deletes your profile, username, saved words and notes. Your messages stay visible to the other side. Enter your password to confirm.", "Delete", doDeleteAccount, true);
     });
     // Announcements + admin search + reports.
     $("annDismissBtn").addEventListener("click", function () {
@@ -3257,6 +6902,8 @@
       }).catch(function () { $("annMsg").textContent = "Could not send — try again."; });
     });
     $("adminSearchInput").addEventListener("input", function () { adminSearchQ = $("adminSearchInput").value; renderAdminList(); });
+    // (?v=24, queue #20) Admin analytics (manual load, bounded reads).
+    $("analyticsLoadBtn").addEventListener("click", loadAnalytics);
     $("adminReportsList").addEventListener("click", function (e) {
       var ban = e.target && e.target.closest ? e.target.closest("[data-report-ban]") : null;
       if (ban) {
@@ -3271,8 +6918,22 @@
       var res = e.target && e.target.closest ? e.target.closest("[data-report-resolve]") : null;
       if (res && fb) fb.updateDoc(fb.doc(fb.db, "reports", res.getAttribute("data-report-resolve")), { status: "resolved" }).catch(function () {});
     });
-    // Admin user detail (?v=22): close, message, and the Chats list.
+    // Admin user detail (?v=22): close, message, preview, and the Chats list.
     $("userDetailClose").addEventListener("click", closeUserDetail);
+    $("userDetailPreviewBtn").addEventListener("click", function () {
+      var uid = $("userDetailCard").getAttribute("data-uid");
+      if (!uid || !isAdminUser()) return;
+      openPreviewView(uid);
+    });
+    $("previewBackBtn").addEventListener("click", closePreviewView);
+    $("previewChats").addEventListener("click", function (e) {
+      var c = e.target && e.target.closest ? e.target.closest("[data-preview-chat]") : null;
+      if (c) openChatPreview(c.getAttribute("data-preview-chat"), c.getAttribute("data-preview-title"));
+    });
+    $("previewSaved").addEventListener("click", function (e) {
+      var c = e.target && e.target.closest ? e.target.closest("[data-preview-chat]") : null;
+      if (c) openChatPreview(c.getAttribute("data-preview-chat"), c.getAttribute("data-preview-title"));
+    });
     $("userDetailMessageBtn").addEventListener("click", function () {
       var uid = $("userDetailCard").getAttribute("data-uid");
       var name = $("userDetailCard").getAttribute("data-name");
@@ -3359,6 +7020,57 @@
       renderStoryCustomList();
     });
     $("storyPostBtn").addEventListener("click", postStory);
+    // (?v=24, queue #22) Story text styles: size buttons, Bold toggle,
+    // gradient swatches (live preview on the composer text box).
+    $("storyStyleRow").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-story-size]") : null;
+      if (b) { storyTextSize = b.getAttribute("data-story-size"); renderStoryStyleRow(); return; }
+      if (e.target && e.target.closest && e.target.closest("#storyBoldBtn")) { storyBold = !storyBold; renderStoryStyleRow(); }
+    });
+    $("storyGradRow").addEventListener("click", function (e) {
+      var g = e.target && e.target.closest ? e.target.closest("[data-story-grad]") : null;
+      if (!g) return;
+      storyGrad = STORY_GRADS[parseInt(g.getAttribute("data-story-grad"), 10)] || "";
+      renderStoryGradRow(); renderStoryStyleRow();
+    });
+    $("storyPollAddOptBtn").addEventListener("click", function () {
+      if (storyPollOptCount < 4) { storyPollOptCount++; renderStoryPollRow(); }
+    });
+    // (?v=24, queue #24) Story drafts: save from the composer, open
+    // from the stories section; tap a draft to edit/post it.
+    $("storyDraftBtn").addEventListener("click", saveStoryDraft);
+    $("storyDraftsBtn").addEventListener("click", openStoryDrafts);
+    $("storyDraftsBackBtn").addEventListener("click", closeStoryDrafts);
+    var suppressDraftClickUntil = 0; // a long-press must not also open the draft
+    $("storyDraftsList").addEventListener("click", function (e) {
+      if (Date.now() < suppressDraftClickUntil) return;
+      var li = e.target && e.target.closest ? e.target.closest("[data-story-draft]") : null;
+      if (li) loadStoryDraft(li.getAttribute("data-story-draft"));
+    });
+    (function () {
+      var t = null, did = null, sx = 0, sy = 0;
+      function cancel() { if (t) { clearTimeout(t); t = null; } did = null; }
+      function arm(e, x, y) {
+        var li = e.target && e.target.closest ? e.target.closest("[data-story-draft]") : null;
+        if (!li) return;
+        did = li.getAttribute("data-story-draft"); sx = x; sy = y;
+        t = setTimeout(function () {
+          var id = did; cancel();
+          if (!id) return;
+          suppressDraftClickUntil = Date.now() + 600;
+          openConfirm("Delete this draft?", "This draft will be gone.", "Delete", function () { deleteStoryDraft(id); });
+        }, 550);
+      }
+      $("storyDraftsList").addEventListener("touchstart", function (e) { arm(e, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+      $("storyDraftsList").addEventListener("touchmove", function (e) {
+        if (!t) return;
+        if (Math.abs(e.touches[0].clientX - sx) > 12 || Math.abs(e.touches[0].clientY - sy) > 12) cancel();
+      }, { passive: true });
+      $("storyDraftsList").addEventListener("touchend", cancel);
+      $("storyDraftsList").addEventListener("mousedown", function (e) { arm(e, e.clientX, e.clientY); });
+      $("storyDraftsList").addEventListener("mouseup", cancel);
+      $("storyDraftsList").addEventListener("mouseleave", cancel);
+    })();
     $("storyCreateCancel").addEventListener("click", closeStoryCreate);
     $("storyCreateBackdrop").addEventListener("click", closeStoryCreate);
     $("storyMyList").addEventListener("click", function (e) {
@@ -3383,7 +7095,59 @@
     $("storyViewerClose").addEventListener("click", closeStoryViewer);
     $("storyViewerPrev").addEventListener("click", function () { storyNav(-1); });
     $("storyViewerNext").addEventListener("click", function () { storyNav(1); });
+    // (?v=24, queue #18) Story archive: open from the stories section;
+    // long-press a row (550ms, like message long-press) to delete it.
+    $("storyArchiveBtn").addEventListener("click", openStoryArchive);
+    $("storyArchiveBackBtn").addEventListener("click", closeStoryArchive);
+    (function () {
+      var t = null, sid = null, sx = 0, sy = 0;
+      function cancel() { if (t) { clearTimeout(t); t = null; } sid = null; }
+      $("storyArchiveList").addEventListener("touchstart", function (e) {
+        var li = e.target && e.target.closest ? e.target.closest("[data-archive-story]") : null;
+        if (!li) return;
+        sid = li.getAttribute("data-archive-story"); sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+        t = setTimeout(function () {
+          var id = sid; cancel();
+          if (!id) return;
+          openConfirm("Delete this story?", "This removes it from your archive.", "Delete", function () {
+            fb.deleteDoc(fb.doc(fb.db, "stories", id)).then(function () { renderStoryArchive(); showToast("Story deleted"); }).catch(function () { showToast("Could not delete the story"); });
+          });
+        }, 550);
+      }, { passive: true });
+      $("storyArchiveList").addEventListener("touchmove", function (e) {
+        if (!t) return;
+        if (Math.abs(e.touches[0].clientX - sx) > 12 || Math.abs(e.touches[0].clientY - sy) > 12) cancel();
+      }, { passive: true });
+      $("storyArchiveList").addEventListener("touchend", cancel);
+      $("storyArchiveList").addEventListener("mousedown", function (e) {
+        var li = e.target && e.target.closest ? e.target.closest("[data-archive-story]") : null;
+        if (!li) return;
+        sid = li.getAttribute("data-archive-story");
+        t = setTimeout(function () {
+          var id = sid; cancel();
+          if (!id) return;
+          openConfirm("Delete this story?", "This removes it from your archive.", "Delete", function () {
+            fb.deleteDoc(fb.doc(fb.db, "stories", id)).then(function () { renderStoryArchive(); showToast("Story deleted"); }).catch(function () { showToast("Could not delete the story"); });
+          });
+        }, 550);
+      });
+      $("storyArchiveList").addEventListener("mouseup", cancel);
+      $("storyArchiveList").addEventListener("mouseleave", cancel);
+    })();
     $("storyViewerReplyBtn").addEventListener("click", replyToStory);
+    // (?v=24, queue #23) Story reactions + polls in the viewer.
+    $("storyReactionsRow").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-story-react]") : null;
+      if (!b) return;
+      var id = $("storyReactionsRow").getAttribute("data-story-id");
+      if (id) toggleStoryReaction(id, b.getAttribute("data-story-react"));
+    });
+    $("storyPollBlock").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-story-poll-vote]") : null;
+      if (!b) return;
+      var id = $("storyPollBlock").getAttribute("data-story-id");
+      if (id) voteStoryPoll(id, parseInt(b.getAttribute("data-story-poll-vote"), 10));
+    });
     $("storyViewerReplyInput").addEventListener("keydown", function (e) { if (e.key === "Enter") replyToStory(); });
     $("storyViewerMuteBtn").addEventListener("click", muteStoryOwner);
     $("storyViewerReportBtn").addEventListener("click", function () {
@@ -3391,7 +7155,7 @@
       var item = storyView.stories[storyView.idx];
       if (!item) return;
       var u = usersByUid[storyView.ownerUid] || {};
-      openReportSheet({ uid: storyView.ownerUid, name: u.displayName || u.email || "", storyId: item.id, msgText: (item.data.content || item.data.caption || "").slice(0, 120) });
+      openReportSheet({ uid: storyView.ownerUid, name: publicName(u, ""), storyId: item.id, msgText: (item.data.content || item.data.caption || "").slice(0, 120) });
     });
     $("storyViewerDeleteBtn").addEventListener("click", deleteCurrentStory);
 

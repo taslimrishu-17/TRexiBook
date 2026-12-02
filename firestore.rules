@@ -11,7 +11,7 @@ service cloud.firestore {
     // blocks and message-privacy limits — enforced silently server-side,
     // never shown in the app UI.
     function isAdmin() {
-      return request.auth.token.email == 'taslim.rishu@gmail.com';
+      return request.auth.uid == 'kXPTW4rYBzd3SVYpgbDpEBEE6xj2';
     }
 
     // Direct-chat helpers: the participants of a chat, the OTHER
@@ -31,8 +31,11 @@ service cloud.firestore {
     // ---- User profiles ---------------------------------------------------
     // Anyone signed in can read profiles (needed for find-by-username
     // and the admin panel). A user can create only their own profile.
+    // (?v=24) Email/phone are NOT on the users doc anymore — they live
+    // in privateContacts/{uid} (owner+admin only). Profiles carry only
+    // display name, username, bio, presence and settings.
     // Update: the owner may edit their own profile but never the banned
-    // flag; only the admin (taslim.rishu@gmail.com) may flip banned,
+    // flag; only the admin account may flip banned,
     // and only that field — so a banned user can never unban themself.
     // NOTE: .get('banned', false) — plain .banned errors the rule on
     // docs with no banned field yet, which denied EVERY profile update
@@ -48,7 +51,7 @@ service cloud.firestore {
         (request.auth.uid == uid
           && request.resource.data.get('banned', false) == resource.data.get('banned', false)
           && request.resource.data.get('photoURL', null) == resource.data.get('photoURL', null))
-        || (request.auth.token.email == 'taslim.rishu@gmail.com'
+        || (isAdmin()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned']))
         || (isAdmin() && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL']))
@@ -57,11 +60,15 @@ service cloud.firestore {
       allow delete: if isSignedIn() && request.auth.uid == uid;
 
       // Owner-only subcollections: saved vocabulary + personal notes.
+      // (?v=24, staged) The admin may READ them for the read-only
+      // account preview; writes stay owner-only, never widened.
       match /vocab/{wordId} {
-        allow read, write: if isSignedIn() && request.auth.uid == uid;
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow write: if isSignedIn() && request.auth.uid == uid;
       }
       match /notes/{noteId} {
-        allow read, write: if isSignedIn() && request.auth.uid == uid;
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+        allow write: if isSignedIn() && request.auth.uid == uid;
       }
     }
 
@@ -72,13 +79,69 @@ service cloud.firestore {
     // The owner may release it (delete) when changing username.
     // Format: 3-20 chars, starts with a letter, letters/digits/dot/
     // underscore only, no "..", no trailing dot or underscore.
+    // (?v=24, staged) The doc also stores the owner's email so log-in
+    // can resolve a username to its account email. Single-document GET
+    // is public — log-in needs it while logged out — but LIST is
+    // forbidden, so an exact username resolves but nobody can enumerate
+    // the index.
     match /usernames/{username} {
-      allow read: if isSignedIn();
+      allow get: if true;
+      allow list: if false;
       allow create: if isSignedIn()
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
         && username.matches('^[a-z][a-z0-9._]{2,19}$')
         && !username.matches('.*\\.\\..*')
         && !username.matches('.*[._]$');
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---- Phone number index (?v=24, staged) ------------------------------
+    // Doc ID is the normalized E.164 number (+8801XXXXXXXXX). One doc =
+    // one owner; the first creator wins (create only). The owner may
+    // release it (delete) when changing number or deleting the account.
+    // Same privacy as usernames: exact-number GET is public (log-in
+    // resolves phone -> email while logged out), LIST is forbidden.
+    match /phones/{phone} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && phone.matches('^\\+8801[3-9][0-9]{8}$');
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---- Private contacts (?v=24, staged) -------------------------------
+    // Email + phone (+ phone history) live here, NOT on the public
+    // users doc — rules cannot hide single fields of a readable doc,
+    // so the contact data gets its own doc. Read: the owner, or the
+    // admin (admin panel + account preview). Write: the owner only —
+    // create (signup / self-heal) and update (phone change, history).
+    // Delete: the owner only (account deletion). Other users can
+    // never read another user's email or phone.
+    match /privateContacts/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ---- Email index (?v=24, staged) ------------------------------------
+    // Doc ID is the lowercase email. One doc = one owner; the first
+    // creator wins (create only). Same privacy as usernames/phones:
+    // exact-email GET is public (Find by email resolves while the
+    // user is signed in; the doc carries only {uid, email}), LIST is
+    // forbidden, so nobody can enumerate the index. No update; the
+    // owner may release it (delete) when deleting the account.
+    match /emails/{email} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
       allow update: if false;
       allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
@@ -95,7 +158,11 @@ service cloud.firestore {
         && request.auth.uid in request.resource.data.participants;
       allow update: if isSignedIn()
         && request.auth.uid in resource.data.participants;
-      allow delete: if false;
+      // (?v=24, staged) Admin delete for everyone: the admin may
+      // delete a chat doc (his own chats only — the client never
+      // offers it elsewhere). Messages inside are deleted first by
+      // the client (see messages delete below).
+      allow delete: if isSignedIn() && isAdmin();
 
       // Messages inside a chat: only participants may read/write.
       // Create: sender must be the caller, and a banned account may
@@ -124,13 +191,45 @@ service cloud.firestore {
           && (
             (request.auth.uid == resource.data.senderId
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited', 'editedAt', 'reactions', 'history']))
+            // (?v=24, staged) Admin-chat oversight: the sender may flag
+            // their own message as deleted-for-themself (only that field).
+            // The doc stays — the admin keeps the text with a red marker.
+            || (request.auth.uid == resource.data.senderId
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedForSender']))
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
+            // (?v=24, staged) Poll voting: any participant may update
+            // ONLY the poll field — and only the votes inside it. The
+            // question and every option's text must stay exactly as
+            // sent, and the option count must not change. (The rule
+            // cannot prove the voter only touched their own vote, so
+            // the client enforces one vote per user.)
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['poll'])
+              && request.resource.data.poll.question == resource.data.poll.question
+              && request.resource.data.poll.options.size() == resource.data.poll.options.size()
+              && (request.resource.data.poll.options.size() <= 0 || request.resource.data.poll.options[0].text == resource.data.poll.options[0].text)
+              && (request.resource.data.poll.options.size() <= 1 || request.resource.data.poll.options[1].text == resource.data.poll.options[1].text)
+              && (request.resource.data.poll.options.size() <= 2 || request.resource.data.poll.options[2].text == resource.data.poll.options[2].text)
+              && (request.resource.data.poll.options.size() <= 3 || request.resource.data.poll.options[3].text == resource.data.poll.options[3].text)
+              && (request.resource.data.poll.options.size() <= 4 || request.resource.data.poll.options[4].text == resource.data.poll.options[4].text))
           );
+        // (?v=24, staged) Admin delete for everyone: the admin may
+        // delete any message (his own chats only — the client never
+        // offers it elsewhere). Normal delete stays sender-only.
         allow delete: if isSignedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-          && request.auth.uid == resource.data.senderId;
+          && ((request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+            && request.auth.uid == resource.data.senderId)
+            || isAdmin());
       }
+    }
+
+    // ---- Calls (?v=24, staged) -----------------------------------------
+    // WebRTC 1:1 signaling: one doc per chat (id = chatId). Only the
+    // two participants may read/create/update/delete it; the doc is
+    // deleted when the call ends. No TURN, no media — signaling only.
+    match /calls/{callId} {
+      allow read, create, update, delete: if isSignedIn()
+        && request.auth.uid in chatParticipants(callId);
     }
 
     // ---- Group chats ------------------------------------------------------
@@ -202,6 +301,30 @@ service cloud.firestore {
           && request.resource.data.viewedBy.diff(resource.data.get('viewedBy', {})).affectedKeys().hasOnly([request.auth.uid])
           && request.resource.data.get('viewedBy', {}).get(request.auth.uid, false) == true
           && request.resource.data.get('viewCount', 0) == resource.data.get('viewCount', 0) + 1)
+        // (?v=24, staged) Story reactions: a viewer may update ONLY
+        // the reactions map. (The rule cannot prove the reactor only
+        // touched their own entry — the client enforces one reaction
+        // per user, like message polls.) Admin never reacts (the UI
+        // hides the row), so the branch excludes the admin.
+        || (request.auth.uid != resource.data.userId
+          && !isAdmin()
+          && (resource.data.privacy == 'everyone' || request.auth.uid in resource.data.get('allowedUids', []))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']))
+        // (?v=24, staged) Story polls: a viewer may update ONLY the
+        // poll field — and only the votes inside it. The question and
+        // every option's text must stay exactly as posted, and the
+        // option count must not change. (Same client-enforcement
+        // caveat as message polls.) Admin never votes.
+        || (request.auth.uid != resource.data.userId
+          && !isAdmin()
+          && (resource.data.privacy == 'everyone' || request.auth.uid in resource.data.get('allowedUids', []))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['poll'])
+          && request.resource.data.poll.question == resource.data.poll.question
+          && request.resource.data.poll.options.size() == resource.data.poll.options.size()
+          && (request.resource.data.poll.options.size() <= 0 || request.resource.data.poll.options[0].text == resource.data.poll.options[0].text)
+          && (request.resource.data.poll.options.size() <= 1 || request.resource.data.poll.options[1].text == resource.data.poll.options[1].text)
+          && (request.resource.data.poll.options.size() <= 2 || request.resource.data.poll.options[2].text == resource.data.poll.options[2].text)
+          && (request.resource.data.poll.options.size() <= 3 || request.resource.data.poll.options[3].text == resource.data.poll.options[3].text))
       );
       allow delete: if isSignedIn() && (
         resource.data.userId == request.auth.uid
@@ -234,6 +357,23 @@ service cloud.firestore {
         resource.data.fromUid == request.auth.uid
         || resource.data.toUid == request.auth.uid
       );
+    }
+
+    // ---- Feedback (?v=24, staged) ---------------------------------------
+    // {uid, fromName, text, createdAt, read, resolved}. fromName is a
+    // display name / @username only — never email or phone. Create by
+    // the sender (own uid only); read by the sender or admin; update
+    // (read/resolved flags only) by admin only; never deleted.
+    match /feedback/{feedbackId} {
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() && (
+        resource.data.uid == request.auth.uid
+        || isAdmin()
+      );
+      allow update: if isSignedIn() && isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'resolved']);
+      allow delete: if false;
     }
   }
 }

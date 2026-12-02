@@ -4,10 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=23">
-<script>try{var __t=localStorage.getItem("trexibook-theme");if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}</script>
+<link rel="stylesheet" href="styles.css?v=24">
+<script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
 </head>
 <body>
+<!-- App lock (?v=24, queue #18): full lock screen shown on launch when a
+     PIN is set. The inline script below unhides it synchronously so the
+     Dictionary/Messaging content is never visible before the lock. -->
+<div id="lockScreen" class="lock-screen hidden" role="dialog" aria-label="App locked">
+  <div class="lock-inner">
+    <div class="lock-logo">🔒 TRexiBook</div>
+    <p class="muted">Enter your PIN to unlock</p>
+    <div id="lockDots" class="lock-dots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+    <div class="lock-pad" id="lockPad">
+      <button type="button" data-lock-digit="1">1</button><button type="button" data-lock-digit="2">2</button><button type="button" data-lock-digit="3">3</button>
+      <button type="button" data-lock-digit="4">4</button><button type="button" data-lock-digit="5">5</button><button type="button" data-lock-digit="6">6</button>
+      <button type="button" data-lock-digit="7">7</button><button type="button" data-lock-digit="8">8</button><button type="button" data-lock-digit="9">9</button>
+      <button type="button" data-lock-clear="1" aria-label="Clear">C</button><button type="button" data-lock-digit="0">0</button><button type="button" data-lock-back="1" aria-label="Backspace">⌫</button>
+    </div>
+    <p id="lockMsg" class="form-error"></p>
+    <p class="muted small">Forgot your PIN? Clear the app data to reset it — you'll need to sign in again.</p>
+  </div>
+</div>
+<script>try{if(/^\d{4}$/.test(localStorage.getItem("trexibook-pin")||""))document.getElementById("lockScreen").classList.remove("hidden");}catch(e){}</script>
 <header class="app-header">
   <div>
     <h1>TRexiBook</h1>
@@ -117,15 +136,23 @@
     <!-- Auth (shown when signed out and Firebase is configured) -->
     <div id="authCard" class="card auth-form hidden">
       <h3 id="authTitle">Sign in to Messaging</h3>
-      <p class="muted">Create an account or sign in with email and password. Passwords are handled only by Firebase Auth — they are never stored, sent or emailed by this app.</p>
+      <p class="muted">Create an account or sign in with your username, email or phone number and password. Passwords are handled only by Firebase Auth — they are never stored, sent or emailed by this app.</p>
       <label for="authName">Display name (for sign-up)</label>
       <input id="authName" type="text" placeholder="Your name" autocomplete="name">
       <label for="authUsername">Username (for sign-up, unique)</label>
       <input id="authUsername" type="text" placeholder="e.g. taslim.rishu17" autocomplete="off">
-      <label for="authEmail">Email</label>
-      <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
+      <label for="authEmail">Email / Username / Phone number</label>
+      <input id="authEmail" type="text" placeholder="Username, email or 01XXXXXXXXX" autocomplete="username">
+      <label for="authPhone">Phone number (for sign-up, required)</label>
+      <input id="authPhone" type="tel" placeholder="01XXXXXXXXX" autocomplete="tel">
+      <label>Gender (for sign-up, required)</label>
+      <div class="row" id="authGenderRow">
+        <button id="authGenderMaleBtn" class="btn small secondary" type="button">Male</button>
+        <button id="authGenderFemaleBtn" class="btn small secondary" type="button">Female</button>
+      </div>
       <label for="authPassword">Password</label>
       <input id="authPassword" type="password" placeholder="At least 6 characters" autocomplete="current-password">
+      <div class="row" style="margin-top:6px"><button id="forgotPasswordLink" class="btn small secondary" type="button">Forgot password?</button></div>
       <p id="authError" class="form-error" role="alert"></p>
       <div class="row">
         <button id="loginBtn" class="btn" type="button">Log in</button>
@@ -169,10 +196,20 @@
         <div>
           <div class="card" id="storiesCard">
             <div id="storiesRow" class="stories-row"></div>
+            <div class="row" style="margin-top:8px">
+              <button id="storyArchiveBtn" class="btn small secondary" type="button">🗄️ Archive</button>
+              <button id="storyDraftsBtn" class="btn small secondary" type="button">📝 Drafts</button>
+            </div>
           </div>
 
+          <div class="row" style="margin-bottom:8px">
+            <input id="globalSearchInput" type="search" placeholder="🔍 Search all messages…" aria-label="Search all messages" autocomplete="off" style="width:100%">
+          </div>
+          <ul id="globalSearchList" class="chat-list hidden"></ul>
+          <p id="globalSearchEmpty" class="muted hidden">No messages found.</p>
+
           <div class="card">
-            <h3>Your chats</h3>
+            <div class="row between"><h3 style="margin:0">Your chats</h3><button id="markAllReadBtn" class="btn small secondary" type="button">✓ Mark all as read</button></div>
             <div class="chat-filters" id="chatFilters" role="tablist" aria-label="Chat filters">
               <button type="button" class="filter-btn active" data-filter="all">All</button>
               <button type="button" class="filter-btn" data-filter="unread">Unread</button>
@@ -184,14 +221,6 @@
 
           
 
-          <div class="card" id="notesCard">
-            <h3>📝 My Notes</h3>
-            <div class="row">
-              <input id="noteInput" type="text" placeholder="Write a note…" aria-label="New note" style="flex:1;min-width:150px">
-              <button id="noteAddBtn" class="btn small" type="button">Add</button>
-            </div>
-            <ul id="notesList" class="word-list"></ul>
-          </div>
 
           
 
@@ -206,6 +235,8 @@
               <h3 id="chatTitle">Select a chat</h3>
               <p id="chatStatus" class="chat-status"></p>
             </div>
+            <button id="voiceCallBtn" class="icon-btn" type="button" aria-label="Voice call">📞</button>
+            <button id="videoCallBtn" class="icon-btn" type="button" aria-label="Video call">📹</button>
             <button id="msgSearchBtn" class="icon-btn" type="button" aria-label="Search in chat">🔍</button>
             <button id="chatMenuBtn" class="icon-btn" type="button" aria-label="Chat options" aria-expanded="false">⋮</button>
           </div>
@@ -216,6 +247,9 @@
             <button id="menuReportBtn" type="button">🚩 Report user</button>
           </div>
           <div id="wallpaperRow" class="wallpaper-row hidden"></div>
+          <div id="wallpaperCustomRow" class="hidden" style="margin:6px 0"><label class="muted small">Custom color</label>
+            <input id="wallpaperCustomColor" type="color" value="#eef3f2" style="width:100%;margin-top:4px" aria-label="Custom wallpaper color">
+          </div>
           <div id="pinnedPanel" class="pinned-panel hidden">
             <div class="row between"><strong>📌 Pinned messages</strong><button id="pinnedCloseBtn" class="btn small secondary" type="button">Close</button></div>
             <ul id="pinnedList" class="word-list"></ul>
@@ -228,15 +262,27 @@
             <button id="msgSearchClose" class="btn small secondary" type="button" aria-label="Close search">✕</button>
           </div>
           <p id="chatHint" class="muted">Pick a person from Users to start messaging.</p>
+          <p id="disappearNotice" class="muted hidden"></p>
           <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
+          <button id="newMsgPill" class="new-msg-pill hidden" type="button">↓ <span id="newMsgPillText">New messages</span></button>
           <div id="replyBar" class="reply-bar hidden">
             <div class="reply-bar-text"><span id="replyBarName"></span><span id="replyBarText"></span></div>
             <button id="replyBarCancel" class="btn small secondary" type="button" aria-label="Cancel reply">✕</button>
+          </div>
+          <div id="selectBar" class="select-bar hidden">
+            <span id="selectCount" class="select-count">0 selected</span>
+            <div class="select-actions">
+              <button id="selectCopyBtn" type="button" class="btn small">📋 Copy</button>
+              <button id="selectForwardBtn" type="button" class="btn small">➡️ Forward</button>
+              <button id="selectDeleteBtn" type="button" class="btn small danger">🗑️ Delete</button>
+              <button id="selectCancelBtn" type="button" class="btn small secondary">Cancel</button>
+            </div>
           </div>
           <p id="requestHint" class="muted hidden">This person only accepts messages from selected people — send a request first.</p>
           <p id="requestPendingNote" class="muted hidden">Request pending — they will see it when they check their requests.</p>
           <div id="composer" class="composer hidden">
             <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
+            <button id="attachBtn" class="btn secondary emoji-btn" type="button" aria-label="Attach">＋</button>
             <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
             <button id="sendMsgBtn" class="btn" type="button">Send</button>
           </div>
@@ -269,12 +315,118 @@
           <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
           <button id="saveNameBtn" class="btn small" type="button">Save name</button>
         </div>
-        <div class="row">
-          <input id="usernameInput" type="text" placeholder="Change username" aria-label="Username" style="max-width:200px">
-          <button id="saveUsernameBtn" class="btn small" type="button">Save username</button>
-        </div>
-        <p id="usernameMsg" class="form-ok"></p>
         <p id="profileMsg" class="form-ok"></p>
+        <h4>Bio</h4>
+        <p class="muted">A short line about you, shown in search results (max 150 characters)</p>
+        <textarea id="bioInput" maxlength="150" rows="3" placeholder="Write a short bio…" aria-label="Bio" style="width:100%"></textarea>
+        <div class="row between">
+          <button id="saveBioBtn" class="btn small" type="button">Save bio</button>
+          <span id="bioCount" class="muted small">0/150</span>
+        </div>
+        <p id="bioMsg" class="form-ok"></p>
+        <h4>Links</h4>
+        <p class="muted">A link on your profile, shown in search results</p>
+        <div class="row">
+          <input id="linkInput" type="url" placeholder="example.com" aria-label="Profile link" style="max-width:200px">
+          <button id="saveLinkBtn" class="btn small" type="button">Save link</button>
+        </div>
+        <p id="linkMsg" class="form-ok"></p>
+        <h4>Gender</h4>
+        <div class="row" id="genderRow">
+          <button id="genderMaleBtn" class="btn small secondary" type="button">Male</button>
+          <button id="genderFemaleBtn" class="btn small secondary" type="button">Female</button>
+        </div>
+        <p id="genderMsg" class="form-ok"></p>
+        <h4>My QR code</h4>
+        <p class="muted">Share your profile — anyone scanning it can find you</p>
+        <div class="row">
+          <button id="qrRowBtn" class="btn small" type="button">📷 My QR code</button>
+        </div>
+        <h4>Privacy</h4>
+        <p class="muted">Who can see my personal info</p>
+        <div id="privacyRows">
+          <button type="button" class="privacy-row" id="privacyLastSeenRow">
+            <span class="privacy-row-text"><strong>Last seen and online</strong><span id="privacyLastSeenVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyPhotoRow">
+            <span class="privacy-row-text"><strong>Profile picture</strong><span id="privacyPhotoVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyAboutRow">
+            <span class="privacy-row-text"><strong>About</strong><span id="privacyAboutVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyLinksRow">
+            <span class="privacy-row-text"><strong>Links</strong><span id="privacyLinksVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyStatusRow">
+            <span class="privacy-row-text"><strong>Status</strong><span id="privacyStatusVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+        </div>
+        <h4>Read receipts</h4>
+        <p class="muted">Let others see when you have read their messages</p>
+        <div class="row" id="readReceiptsRow">
+          <button id="readReceiptsOnBtn" class="btn small" type="button">On</button>
+          <button id="readReceiptsOffBtn" class="btn small secondary" type="button">Off</button>
+        </div>
+        <h4>Message sound</h4>
+        <p class="muted">Play a soft beep when a new message arrives in a chat that is not open</p>
+        <div class="row" id="msgSoundRow">
+          <button id="msgSoundOnBtn" class="btn small secondary" type="button">On</button>
+          <button id="msgSoundOffBtn" class="btn small" type="button">Off</button>
+        </div>
+        <h4>Word effects</h4>
+        <p class="muted">Emoji bursts when a message contains a trigger word</p>
+        <div class="row" id="wordFxRow">
+          <button id="wordFxOnBtn" class="btn small" type="button">On</button>
+          <button id="wordFxOffBtn" class="btn small secondary" type="button">Off</button>
+        </div>
+        <div id="wordFxCustomBox" style="margin-top:8px">
+          <div class="row">
+            <input id="wordFxWordInput" type="text" placeholder="Word" aria-label="Trigger word" autocomplete="off" style="max-width:140px">
+            <input id="wordFxEmojiInput" type="text" placeholder="😀" aria-label="Emoji" autocomplete="off" maxlength="4" style="max-width:64px">
+            <button id="wordFxAddBtn" class="btn small" type="button">Add</button>
+          </div>
+          <p id="wordFxMsg" class="form-ok"></p>
+          <ul id="wordFxList" class="user-list"></ul>
+        </div>
+        <h4>Account</h4>
+        <div id="accountRows">
+          <button type="button" class="privacy-row" id="accountAddRow">
+            <span class="privacy-row-text"><strong>➕ Add account</strong><span class="muted">Switch accounts on this device</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountPasswordRow">
+            <span class="privacy-row-text"><strong>Password</strong><span class="muted">Change your password</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountEmailRow">
+            <span class="privacy-row-text"><strong>Email address</strong><span id="accountEmailVal" class="muted">—</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountUsernameRow">
+            <span class="privacy-row-text"><strong>Username</strong><span id="accountUsernameVal" class="muted">—</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountPhoneRow">
+            <span class="privacy-row-text"><strong>Change phone number</strong><span id="accountPhoneVal" class="muted">—</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountLockRow">
+            <span class="privacy-row-text"><strong>🔒 App lock</strong><span id="accountLockVal" class="muted">Off</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountSecretRow">
+            <span class="privacy-row-text"><strong>🔑 Secret word</strong><span class="muted">The word that opens Messaging</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row account-row-danger" id="accountLogoutRow">
+            <span class="privacy-row-text"><strong>Log out</strong></span>
+          </button>
+        </div>
         <h4>Theme</h4>
         <div class="theme-row" id="themeRow">
           <button type="button" class="theme-btn" data-theme="teal"><span class="dot" style="background:#0d9488"></span>Teal</button>
@@ -282,6 +434,23 @@
           <button type="button" class="theme-btn" data-theme="cream"><span class="dot" style="background:#d97706"></span>Cream</button>
           <button type="button" class="theme-btn" data-theme="purple"><span class="dot" style="background:#7c3aed"></span>Purple</button>
           <button type="button" class="theme-btn" data-theme="ocean"><span class="dot" style="background:#2563eb"></span>Ocean</button>
+          <button type="button" class="theme-btn" data-theme="auto"><span class="dot" style="background:linear-gradient(135deg,#1e293b 50%,#0d9488 50%)"></span>Auto</button>
+          <button type="button" class="theme-btn hidden" data-theme="custom" id="customThemePickBtn"><span class="dot" style="background:#0d9488"></span>Custom</button>
+        </div>
+        <div class="row" style="margin-top:8px"><button id="customThemeBtn" class="btn small secondary" type="button">🎨 Custom theme</button></div>
+        <div id="customThemeBox" class="hidden" style="margin-top:8px">
+          <label class="muted">Header gradient start</label>
+          <input id="ctGradStart" type="color" value="#14b8a6" style="width:100%;margin:4px 0 8px">
+          <label class="muted">Header gradient end</label>
+          <input id="ctGradEnd" type="color" value="#0f766e" style="width:100%;margin:4px 0 8px">
+          <label class="muted">Accent</label>
+          <input id="ctAccent" type="color" value="#0d9488" style="width:100%;margin:4px 0 8px">
+          <label class="muted">Background</label>
+          <input id="ctBg" type="color" value="#eef3f2" style="width:100%;margin:4px 0 8px">
+          <label class="muted">Chat bubble (my messages)</label>
+          <input id="ctBubble" type="color" value="#0d9488" style="width:100%;margin:4px 0 8px">
+          <p id="customThemeMsg" class="form-ok"></p>
+          <div class="row"><button id="customThemeSaveBtn" class="btn small" type="button">Save custom theme</button><button id="customThemeResetBtn" class="btn small secondary" type="button">Reset</button></div>
         </div>
         <h4>Message privacy</h4>
         <p class="muted">Who can message me</p>
@@ -298,42 +467,62 @@
           <p id="allowedMsg" class="form-ok"></p>
           <ul id="allowedList" class="user-list"></ul>
         </div>
-        <h4>Read receipts</h4>
-        <p class="muted">Let others see when you have read their messages</p>
-        <div class="row" id="readReceiptsRow">
-          <button id="readReceiptsOnBtn" class="btn small" type="button">On</button>
-          <button id="readReceiptsOffBtn" class="btn small secondary" type="button">Off</button>
-        </div>
-        <h4>Online status</h4>
-        <p class="muted">Let others see when you are online</p>
-        <div class="row" id="onlineStatusRow">
-          <button id="onlineStatusOnBtn" class="btn small" type="button">On</button>
-          <button id="onlineStatusOffBtn" class="btn small secondary" type="button">Off</button>
+        <h4>Message text size</h4>
+        <p class="muted">Size of message text on this device</p>
+        <div class="row" id="fontSizeRow">
+          <button id="fontSmallBtn" class="btn small secondary" type="button">Small</button>
+          <button id="fontMediumBtn" class="btn small" type="button">Medium</button>
+          <button id="fontLargeBtn" class="btn small secondary" type="button">Large</button>
         </div>
         <h4>Blocked users</h4>
         <p class="muted" id="blockedEmpty">You haven't blocked anyone.</p>
         <ul id="blockedList" class="user-list"></ul>
+        <h4>Invite friends</h4>
+        <p class="muted">Share TRexiBook with your friends</p>
+        <div class="row">
+          <button id="inviteBtn" class="btn small" type="button">📩 Invite friends</button>
+        </div>
+        <p id="inviteMsg" class="form-ok"></p>
+        <h4>Feedback</h4>
+        <p class="muted">Tell the admin what could be better</p>
+        <div class="row">
+          <button id="feedbackRowBtn" class="btn small" type="button">💬 Send feedback to admin</button>
+        </div>
         <div id="adminPhotoBox" class="hidden">
           <h4>Profile photo</h4>
           <div class="row">
             <button id="photoPickBtn" class="btn small" type="button">Add profile photo</button>
             <button id="photoRemoveBtn" class="btn small secondary hidden" type="button">Remove photo</button>
           </div>
-          <p class="muted">Your photo is shown to everyone in chats and search.</p>
+          <p class="muted">Who sees your photo is set under Privacy.</p>
           <input id="photoInput" type="file" accept="image/*" class="hidden">
           <p id="photoMsg" class="form-ok"></p>
         </div>
         <h4 style="color:var(--danger)">Delete account</h4>
-        <p class="muted">This deletes your profile, username, saved words and notes. Your messages stay visible to the other side.</p>
+        <p class="muted">This deletes your profile, username, phone number, saved words and notes. Your messages stay visible to the other side.</p>
         <div class="row">
           <button id="deleteAccountBtn" class="btn small danger" type="button">Delete my account</button>
         </div>
         <p id="deleteAccountMsg" class="form-error"></p>
         <div class="row">
           <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
-          <button id="logoutBtn" class="btn small danger" type="button">Log out</button>
         </div>
+        <p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v24</p>
       </div>
+  </section>
+
+  <!-- My QR code (?v=24, queue #24): username-only link, scanned by any phone camera -->
+  <section id="qrView" class="full-view hidden" aria-label="My QR code">
+    <div class="msg-head">
+      <button id="qrBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
+      <h2>📷 My QR code</h2>
+    </div>
+    <div style="text-align:center;padding:16px 8px">
+      <img id="qrCodeImg" alt="QR code for my profile" style="width:260px;height:260px;max-width:80vw;border-radius:12px;background:#fff;padding:8px">
+      <p><strong id="qrCodeName">—</strong></p>
+      <p id="qrCodeUrl" class="muted small" style="word-break:break-all">—</p>
+      <p class="muted">Anyone scanning this with their phone camera lands on your profile in TRexiBook.</p>
+    </div>
   </section>
 
   <!-- Full-screen Find user (?v=23): opens from 🔍 or the ⋮ menu -->
@@ -347,8 +536,8 @@
       <ul id="msgRequestsList" class="user-list"></ul>
     </div>
 <div id="findUserCard">
-            <p class="muted">Type a username to find someone to chat with.</p>
-            <input id="findUserInput" type="text" placeholder="Type a username… e.g. taslim.rishu17" aria-label="Find user by username" autocomplete="off" style="width:100%">
+            <p class="muted">Search by username, email or phone number.</p>
+            <input id="findUserInput" type="text" placeholder="Username, email or 01XXXXXXXXX…" aria-label="Find user by username, email or phone number" autocomplete="off" style="width:100%">
             <ul id="findUserList" class="user-list"></ul>
             <p id="findUserEmpty" class="muted hidden">No user found with that username.</p>
           </div>
@@ -367,6 +556,28 @@
   </section>
 
   <!-- Full-screen Admin Panel (?v=23): opens from inside Settings -->
+  <!-- Story archive (?v=24, queue #18): my expired stories, only I can see them -->
+  <section id="storyArchiveView" class="full-view hidden" aria-label="Story archive">
+    <div class="msg-head">
+      <button id="storyArchiveBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
+      <h2>🗄️ Story archive</h2>
+    </div>
+    <p class="muted">Your expired stories — only you can see them. Long-press a story to delete it.</p>
+    <ul id="storyArchiveList" class="word-list"></ul>
+    <p id="storyArchiveEmpty" class="muted hidden">No archived stories yet.</p>
+  </section>
+
+  <!-- Story drafts (?v=24, queue #24): localStorage only, never expire, only mine -->
+  <section id="storyDraftsView" class="full-view hidden" aria-label="Story drafts">
+    <div class="msg-head">
+      <button id="storyDraftsBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
+      <h2>📝 Story drafts</h2>
+    </div>
+    <p class="muted">Drafts live only on this phone. Tap one to edit and post it; long-press to delete it.</p>
+    <ul id="storyDraftsList" class="word-list"></ul>
+    <p id="storyDraftsEmpty" class="muted hidden">No drafts yet.</p>
+  </section>
+
   <section id="adminView" class="full-view hidden" aria-label="Admin Panel">
     <div class="msg-head">
       <button id="adminBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
@@ -379,6 +590,21 @@
               <div class="stat-box"><span class="stat-num" id="statBanned">—</span><span class="stat-label">Banned</span></div>
               <div class="stat-box"><span class="stat-num" id="statNew">—</span><span class="stat-label">New today</span></div>
             </div>
+            <h4>📊 Analytics</h4>
+            <p class="muted">Message and story activity, read from Firestore (daily counts cover the last 14 days).</p>
+            <div class="row"><button id="analyticsLoadBtn" class="btn small" type="button">Load analytics</button></div>
+            <p id="analyticsMsg" class="form-ok"></p>
+            <div id="analyticsBox" class="hidden">
+              <p><strong>Messages per user</strong></p>
+              <canvas id="chartMsgUser" width="600" height="160" style="width:100%;height:auto"></canvas>
+              <p><strong>Messages per day (last 14 days)</strong></p>
+              <canvas id="chartMsgDay" width="600" height="160" style="width:100%;height:auto"></canvas>
+              <p><strong>Stories per user</strong></p>
+              <canvas id="chartStories" width="600" height="160" style="width:100%;height:auto"></canvas>
+              <p><strong>Most active hour</strong></p>
+              <p id="analyticsHour" class="muted">—</p>
+              <canvas id="chartHour" width="600" height="120" style="width:100%;height:auto"></canvas>
+            </div>
             <h4>Send announcement</h4>
             <div class="row">
               <input id="annInput" type="text" placeholder="Announcement for all users…" aria-label="Announcement text" style="flex:1;min-width:150px">
@@ -388,6 +614,9 @@
             <h4>Reports</h4>
             <p class="muted" id="reportsEmpty">No open reports.</p>
             <ul id="adminReportsList" class="user-list"></ul>
+            <h4>💬 Feedback</h4>
+            <p class="muted" id="feedbackEmpty">No feedback yet.</p>
+            <ul id="adminFeedbackList" class="user-list"></ul>
             <h4>Users</h4>
             <input id="adminSearchInput" type="text" placeholder="Search name, username or email…" aria-label="Search users" style="width:100%;margin-bottom:8px">
             <p class="muted" id="adminCount">—</p>
@@ -396,13 +625,41 @@
               <div class="row between"><h3 id="userDetailName" style="margin:0">—</h3><button id="userDetailClose" class="btn small secondary" type="button">Close</button></div>
               <p class="muted" id="userDetailMeta"></p>
               <p id="userDetailStatus" class="muted"></p>
-              <div class="row"><button id="userDetailMessageBtn" class="btn small" type="button">💬 Message</button></div>
+              <div class="row"><button id="userDetailMessageBtn" class="btn small" type="button">💬 Message</button><button id="userDetailPreviewBtn" class="btn small" type="button">👁️ Preview account</button></div>
               <h4>Features used</h4>
               <ul id="userDetailFeatures" class="word-list"></ul>
               <h4>Chats</h4>
               <ul id="userDetailChats" class="chat-list"></ul>
             </div>
           </div>
+  </section>
+
+  <!-- Admin account preview (read-only, ?v=24) -->
+  <section id="previewView" class="full-view hidden" aria-label="Account preview">
+    <div class="msg-head">
+      <button id="previewBackBtn" class="back-btn" type="button" aria-label="Back to user detail">←</button>
+      <h2>👁️ Account preview</h2>
+    </div>
+    <p class="muted" style="margin-top:0">Read-only — nothing here changes their account. You stay signed in as admin.</p>
+    <div class="settings-account">
+      <span id="previewAvatar" class="avatar large">?</span>
+      <div class="settings-account-text">
+        <strong id="previewName">—</strong>
+        <p id="previewMeta" class="muted" style="margin:2px 0">—</p>
+        <p id="previewStatus" class="muted" style="margin:2px 0">—</p>
+      </div>
+    </div>
+    <h4>Chats</h4>
+    <ul id="previewChats" class="chat-list"></ul>
+    <h4>Stories</h4>
+    <ul id="previewStories" class="word-list"></ul>
+    <h4>Settings</h4>
+    <ul id="previewSettings" class="word-list"></ul>
+    <h4>Saved Messages</h4>
+    <p class="muted" id="previewSavedEmpty">No saved messages.</p>
+    <ul id="previewSaved" class="chat-list"></ul>
+    <h4>Vocabulary</h4>
+    <ul id="previewVocab" class="word-list"></ul>
   </section>
 
   <!-- Long-press message sheet + delete confirm (added ?v=17) -->
@@ -415,6 +672,7 @@
     <button id="msgSheetPin" type="button" class="sheet-btn">📌 Pin</button>
     <button id="msgSheetStar" type="button" class="sheet-btn">⭐ Star</button>
     <button id="msgSheetCopy" type="button" class="sheet-btn">📋 Copy</button>
+    <button id="msgSheetSelect" type="button" class="sheet-btn">✅ Select</button>
     <button id="msgSheetTranslate" type="button" class="sheet-btn">🌐 Translate</button>
     <button id="msgSheetHistory" type="button" class="sheet-btn">🕘 Edit history</button>
     <button id="msgSheetReport" type="button" class="sheet-btn danger-text">🚩 Report message</button>
@@ -426,6 +684,9 @@
   <div id="confirmBox" class="confirm-box hidden" role="alertdialog" aria-modal="true" aria-label="Confirm">
     <h3 id="confirmTitle">Delete this message?</h3>
     <p id="confirmText">This will delete it for everyone.</p>
+    <input id="confirmPassword" type="password" placeholder="Enter your password" autocomplete="current-password" class="hidden" style="width:100%;margin:6px 0 0">
+    <input id="confirmTextInput" type="text" placeholder="" autocomplete="off" class="hidden" style="width:100%;margin:6px 0 0">
+    <p id="confirmPasswordMsg" class="form-error hidden"></p>
     <div class="confirm-btns">
       <button id="confirmCancel" type="button" class="btn secondary">Cancel</button>
       <button id="confirmDelete" type="button" class="btn danger">Delete</button>
@@ -439,8 +700,53 @@
     <button id="chatSheetPin" type="button" class="sheet-btn">📌 Pin chat</button>
     <button id="chatSheetArchive" type="button" class="sheet-btn">📥 Archive chat</button>
     <button id="chatSheetMute" type="button" class="sheet-btn">🔇 Mute chat</button>
+    <button id="chatSheetUnread" type="button" class="sheet-btn">🔵 Mark as unread</button>
+    <button id="chatSheetNickname" type="button" class="sheet-btn">✏️ Set nickname</button>
+    <button id="chatSheetDisappear" type="button" class="sheet-btn">⏳ Disappearing messages</button>
     <button id="chatSheetBlock" type="button" class="sheet-btn danger-text">🚫 Block user</button>
+    <button id="chatSheetDelete" type="button" class="sheet-btn danger-text">🗑️ Delete chat</button>
+    <button id="chatSheetDeleteMe" type="button" class="sheet-btn danger-text hidden">🗑️ Delete for me</button>
+    <button id="chatSheetDeleteEveryone" type="button" class="sheet-btn danger-text hidden">🗑️ Delete for everyone</button>
+    <button id="chatSheetClear" type="button" class="sheet-btn danger-text">🧹 Clear chat</button>
     <button id="chatSheetCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Attach sheet (?v=24, queue #16): poll + share contact -->
+  <div id="attachBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="attachSheet" class="msg-sheet hidden" role="dialog" aria-label="Attach">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <button id="attachPollBtn" type="button" class="sheet-btn">📊 Poll</button>
+    <button id="attachContactBtn" type="button" class="sheet-btn">👤 Share contact</button>
+    <button id="attachCancelBtn" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Share contact picker (?v=24, queue #16): recent chats + username -->
+  <div id="contactBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="contactSheet" class="msg-sheet hidden" role="dialog" aria-label="Share contact">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">Share contact</h3>
+    <ul id="contactChatList" class="user-list"></ul>
+    <div class="row" style="margin-top:10px">
+      <input id="contactUserInput" type="text" placeholder="Or type a username…" aria-label="Share contact of username" style="flex:1;min-width:120px">
+      <button id="contactUserBtn" class="btn small" type="button">Send</button>
+    </div>
+    <p id="contactMsg" class="form-ok"></p>
+    <button id="contactCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Poll creator (?v=24) -->
+  <div id="pollBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="pollSheet" class="msg-sheet hidden" role="dialog" aria-label="Create a poll">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">📊 Create a poll</h3>
+    <input id="pollQuestion" type="text" placeholder="Ask a question…" maxlength="200" aria-label="Poll question" style="width:100%;margin-bottom:8px">
+    <div id="pollOptions"></div>
+    <button id="pollAddOptionBtn" type="button" class="btn small secondary" style="margin:4px 0 10px">＋ Add option</button>
+    <div class="row">
+      <button id="pollSendBtn" class="btn" type="button">Send poll</button>
+      <button id="pollCancelBtn" type="button" class="btn secondary">Cancel</button>
+    </div>
+    <p id="pollMsg" class="form-ok"></p>
   </div>
 
   <!-- Forward picker -->
@@ -450,11 +756,57 @@
     <h3 style="margin:0 0 8px">Forward to…</h3>
     <ul id="forwardChatList" class="user-list"></ul>
     <div class="row" style="margin-top:10px">
+      <button id="forwardSendBtn" class="btn" type="button" style="flex:1">Forward to selected chats</button>
+    </div>
+    <div class="row" style="margin-top:10px">
       <input id="forwardUserInput" type="text" placeholder="Or type a username…" aria-label="Forward to username" style="flex:1;min-width:120px">
       <button id="forwardUserBtn" class="btn small" type="button">Send</button>
     </div>
     <p id="forwardMsg" class="form-ok"></p>
     <button id="forwardCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Forgot password (?v=24, queue #22) -->
+  <div id="forgotBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="forgotSheet" class="msg-sheet hidden" role="dialog" aria-label="Forgot password">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">Forgot password?</h3>
+    <p class="muted">Enter your username, email or phone number. We'll email you a password reset link.</p>
+    <input id="forgotIdentifierInput" type="text" placeholder="Username, email or 01XXXXXXXXX" aria-label="Username, email or phone number" style="width:100%">
+    <p id="forgotMsg" class="form-ok"></p>
+    <div class="row" style="margin-top:10px">
+      <button id="forgotSendBtn" class="btn" type="button">Send reset link</button>
+      <button id="forgotCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
+    <p class="muted small">The link comes from Firebase (noreply@trexibook.firebaseapp.com) — check spam if it doesn't arrive.</p>
+  </div>
+
+  <!-- Send feedback to admin (?v=24, queue #22) -->
+  <div id="feedbackBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="feedbackSheet" class="msg-sheet hidden" role="dialog" aria-label="Send feedback to admin">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">💬 Send feedback to admin</h3>
+    <textarea id="feedbackTextInput" rows="4" placeholder="Write your feedback…" style="width:100%"></textarea>
+    <p id="feedbackMsg" class="form-ok"></p>
+    <div class="row" style="margin-top:10px">
+      <button id="feedbackSendBtn" class="btn" type="button">Send</button>
+      <button id="feedbackCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Change secret word (?v=24, queue #26): every user, localStorage only -->
+  <div id="secretWordBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="secretWordSheet" class="msg-sheet hidden" role="dialog" aria-label="Change secret word">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">🔑 Secret word</h3>
+    <p class="muted">The word you type in Dictionary search to open Messaging. 4–8 letters or numbers, no spaces.</p>
+    <input id="secretWordNewInput" type="text" placeholder="New secret word" aria-label="New secret word" autocomplete="off" maxlength="8" style="width:100%">
+    <input id="secretWordConfirmInput" type="text" placeholder="Confirm new secret word" aria-label="Confirm new secret word" autocomplete="off" maxlength="8" style="width:100%;margin-top:8px">
+    <p id="secretWordMsg" class="form-ok"></p>
+    <div class="row" style="margin-top:10px">
+      <button id="secretWordSaveBtn" class="btn" type="button">Save secret word</button>
+      <button id="secretWordCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
   </div>
 
   <!-- Report reason picker -->
@@ -490,6 +842,15 @@
       <textarea id="storyTextInput" rows="3" placeholder="Write your story…" style="width:100%"></textarea>
       <p class="muted" style="margin:6px 0">Background</p>
       <div class="row" id="storyBgRow"></div>
+      <p class="muted" style="margin:6px 0">Text style</p>
+      <div class="row" id="storyStyleRow">
+        <button type="button" class="btn small secondary" data-story-size="small">Small</button>
+        <button type="button" class="btn small" data-story-size="medium">Medium</button>
+        <button type="button" class="btn small secondary" data-story-size="large">Large</button>
+        <button type="button" class="btn small secondary" id="storyBoldBtn">B Bold</button>
+      </div>
+      <p class="muted" style="margin:6px 0">Gradient background</p>
+      <div class="row" id="storyGradRow"></div>
       <input id="storyCaptionInput" type="text" placeholder="Caption (optional)" style="width:100%;margin-top:8px">
     </div>
     <h4>Who can see it</h4>
@@ -505,12 +866,89 @@
       </div>
       <ul id="storyCustomList" class="user-list"></ul>
     </div>
+    <h4>Poll (optional)</h4>
+    <div id="storyPollBox">
+      <input id="storyPollQInput" type="text" placeholder="Poll question…" aria-label="Poll question" style="width:100%">
+      <input id="storyPollOpt1Input" type="text" placeholder="Option 1" aria-label="Poll option 1" style="width:100%;margin-top:6px">
+      <input id="storyPollOpt2Input" type="text" placeholder="Option 2" aria-label="Poll option 2" style="width:100%;margin-top:6px">
+      <div class="row" style="margin-top:6px"><button id="storyPollAddOptBtn" class="btn small secondary" type="button">+ Add option</button><span id="storyPollOptCount" class="muted small">2 options</span></div>
+      <input id="storyPollOpt3Input" type="text" placeholder="Option 3" aria-label="Poll option 3" style="width:100%;margin-top:6px" class="hidden">
+      <input id="storyPollOpt4Input" type="text" placeholder="Option 4" aria-label="Poll option 4" style="width:100%;margin-top:6px" class="hidden">
+      <p class="muted small">Leave the question empty for no poll. 2–4 options.</p>
+    </div>
     <h4>Your active stories</h4>
     <ul id="storyMyList" class="word-list"></ul>
     <p id="storyCreateMsg" class="form-ok"></p>
     <div class="row" style="margin-top:10px">
       <button id="storyPostBtn" class="btn" type="button">Post story</button>
+      <button id="storyDraftBtn" class="btn secondary" type="button">Save draft</button>
       <button id="storyCreateCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- App lock PIN sheet (?v=24, queue #18): PIN lives in localStorage only -->
+  <div id="pinSheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="pinSheet" class="msg-sheet hidden" role="dialog" aria-label="App lock">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 id="pinSheetTitle" style="margin:0 0 8px">App lock</h3>
+    <div id="pinCurrentBox">
+      <label class="muted">Current PIN</label>
+      <input id="pinCurrentInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Current 4-digit PIN" autocomplete="off" style="width:100%;margin:4px 0 8px">
+    </div>
+    <label class="muted">New PIN (4 digits)</label>
+    <input id="pinNewInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="New 4-digit PIN" autocomplete="off" style="width:100%;margin:4px 0 8px">
+    <label class="muted">Confirm new PIN</label>
+    <input id="pinConfirmInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="Confirm new PIN" autocomplete="off" style="width:100%;margin:4px 0 8px">
+    <p id="pinMsg" class="form-error"></p>
+    <p class="muted small">Your PIN is stored on this device only — never on your account. This is a casual privacy lock, not bank-grade security.</p>
+    <p class="muted small">If you forget the PIN, clear the app data to reset it — you'll need to sign in again.</p>
+    <div class="row" style="margin-top:10px">
+      <button id="pinSaveBtn" class="btn" type="button">Set PIN</button>
+      <button id="pinRemoveBtn" class="btn secondary danger-text hidden" type="button">Remove PIN</button>
+      <button id="pinCancelBtn" class="btn secondary" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Delete choice (?v=24, queue #18): "Delete for everyone" or "Delete for me" in normal chats -->
+  <div id="deleteChoiceBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="deleteChoiceSheet" class="msg-sheet hidden" role="dialog" aria-label="Delete message">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">Delete this message?</h3>
+    <button id="deleteChoiceEveryone" type="button" class="sheet-btn danger-text">🗑️ Delete for everyone</button>
+    <button id="deleteChoiceMe" type="button" class="sheet-btn">🙈 Delete for me</button>
+    <button id="deleteChoiceCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Account sheet (?v=24): switch account + change email/password/username/phone -->
+  <div id="accountSheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="accountSheet" class="msg-sheet hidden" role="dialog" aria-label="Account">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 id="accountSheetTitle" style="margin:0 0 8px">Account</h3>
+    <div id="accountSheetBody"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="accountSheetCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Privacy chooser (?v=24) -->
+  <div id="privacySheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="privacySheet" class="msg-sheet hidden" role="dialog" aria-label="Privacy setting">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 id="privacySheetTitle" style="margin:0 0 8px">Privacy</h3>
+    <div id="privacySheetBody"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="privacySheetCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Disappearing messages chooser (?v=24, admin chats only) -->
+  <div id="disappearSheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="disappearSheet" class="msg-sheet hidden" role="dialog" aria-label="Disappearing messages">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">⏳ Disappearing messages</h3>
+    <div id="disappearSheetBody"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="disappearSheetCancel" class="btn secondary" type="button">Cancel</button>
     </div>
   </div>
 
@@ -524,6 +962,8 @@
     <div id="storyViewerProgress" class="story-progress"></div>
     <div id="storyViewerBody" class="story-viewer-body"></div>
     <div id="storyViewerCaption" class="story-viewer-caption"></div>
+    <div id="storyPollBlock" class="hidden" style="margin:8px 0"></div>
+    <div id="storyReactionsRow" class="story-reactions hidden"></div>
     <div id="storyViewerViews" class="story-viewer-views hidden"></div>
     <div class="story-viewer-actions">
       <button id="storyViewerPrev" class="icon-btn" type="button" aria-label="Previous story">‹</button>
@@ -548,6 +988,30 @@
   </div>
 </main>
 
+<!-- Voice/video calls (?v=24, queue #20): WebRTC 1:1, Firestore signaling -->
+<div id="callScreen" class="call-screen hidden" role="dialog" aria-label="Call">
+  <video id="callRemoteVideo" autoplay playsinline></video>
+  <audio id="callRemoteAudio" autoplay playsinline></audio>
+  <video id="callLocalVideo" autoplay playsinline muted></video>
+  <div class="call-info"><strong id="callName">—</strong><p id="callStatus" class="muted">Calling…</p><p id="callTimer" class="muted"></p></div>
+  <div class="call-controls">
+    <button id="callMuteBtn" class="call-btn" type="button">🎙️ Mute</button>
+    <button id="callVideoBtn" class="call-btn" type="button">📹 Video</button>
+    <button id="callSpeakerBtn" class="call-btn" type="button">🔊 Speaker</button>
+    <button id="callEndBtn" class="call-btn danger" type="button">📞 End</button>
+  </div>
+</div>
+<div id="incomingCallSheet" class="call-screen hidden" role="dialog" aria-label="Incoming call">
+  <div class="call-info"><strong id="incomingCallName">—</strong><p id="incomingCallKind" class="muted">Incoming voice call</p></div>
+  <div class="call-controls">
+    <button id="incomingAcceptBtn" class="call-btn ok" type="button">✅ Accept</button>
+    <button id="incomingDeclineBtn" class="call-btn danger" type="button">❌ Decline</button>
+  </div>
+</div>
+
+<!-- Word effects layer (?v=24, queue #21): emoji bursts float up here -->
+<div id="wordFxLayer" class="word-fx-layer" aria-hidden="true"></div>
+
 <nav class="bottom-nav" aria-label="Main navigation">
   <button id="navDictBtn" class="active" type="button" aria-current="page">
     <span class="nav-icon" aria-hidden="true">📖</span><span>Dictionary</span>
@@ -558,7 +1022,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=23"></script>
-<script src="app.js?v=23" defer></script>
+<script src="firebase-config.js?v=24"></script>
+<script src="app.js?v=24" defer></script>
 </body>
 </html>

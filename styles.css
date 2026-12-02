@@ -291,10 +291,11 @@ input[type="search"] { border-radius: 999px; padding-left: 16px; }
   border-radius: 16px; border-top-left-radius: 5px;
   box-shadow: 0 4px 12px -8px rgba(15, 23, 42, .2);
   align-self: flex-start;
+  transition: transform .15s ease-out; /* swipe-to-reply slide snaps back */
 }
 .msg-list li.msg-own {
   align-self: flex-end;
-  background: var(--accent-grad); color: #fff; border: none;
+  background: var(--bubble-grad, var(--accent-grad)); color: #fff; border: none;
   border-radius: 16px; border-top-right-radius: 5px;
   box-shadow: 0 8px 18px -8px rgba(15, 118, 110, .55);
 }
@@ -469,6 +470,10 @@ body.chat-open .composer { margin-top: auto; }
 .msg-edit-input { width: 100%; border-radius: 10px; padding: 8px 10px; margin-top: 4px; }
 .msg-edit-btns { display: flex; gap: 6px; margin-top: 6px; }
 .edited { font-weight: 400; opacity: .8; }
+/* (?v=24) Admin-chat oversight: red "Deleted" marker under a message the
+   sender deleted for themself, and the disappearing-messages notice. */
+.msg-deleted-mark { color: var(--danger); font-size: 12px; font-weight: 700; margin-top: 2px; }
+#disappearNotice { text-align: center; font-size: 13px; padding: 6px 10px; background: var(--surface2); border-radius: 10px; margin: 6px 0; }
 .typing-text { color: var(--accent-deep); font-weight: 700; }
 
 /* Audio messages */
@@ -477,11 +482,11 @@ body.chat-open .composer { margin-top: auto; }
 /* Emoji picker */
 .emoji-btn { padding: 10px 13px; border-radius: 999px; font-size: 19px; line-height: 1; }
 .emoji-panel {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
-  gap: 2px; margin-top: 10px; padding: 10px;
+  display: block;
+  margin-top: 10px; padding: 10px;
   background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius); box-shadow: var(--shadow);
-  max-height: 176px; overflow-y: auto;
+  max-height: 220px; overflow-y: auto;
   animation: popIn .22s var(--ease) both;
 }
 .emoji-panel .emoji {
@@ -491,6 +496,18 @@ body.chat-open .composer { margin-top: auto; }
 }
 .emoji-panel .emoji:hover { background: var(--surface2); }
 .emoji-panel .emoji:active { transform: scale(1.25); background: var(--accent-soft); }
+/* (?v=24, queue #18) Stickers tab inside the emoji picker. */
+.panel-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.panel-tab { flex: 1; border: 1px solid var(--line); background: var(--surface2); color: var(--ink); border-radius: 999px; padding: 6px 10px; font-size: 13px; font-weight: 700; }
+.panel-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.emoji-grid, .sticker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px; }
+.sticker-grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); }
+.sticker-grid .sticker-pick { background: none; border: none; font-size: 44px; line-height: 1; padding: 8px 2px; border-radius: 12px; transition: background .15s var(--ease), transform .15s var(--ease); }
+.sticker-grid .sticker-pick:hover { background: var(--surface2); }
+.sticker-grid .sticker-pick:active { transform: scale(1.2); background: var(--accent-soft); }
+/* (?v=24, queue #18) Sticker messages: one large emoji, no bubble. */
+.msg-list li.sticker, .msg-list li.msg-own.sticker { background: transparent; border: none; box-shadow: none; padding: 4px 6px; }
+.sticker-msg { font-size: 72px; line-height: 1.1; }
 
 /* ---------- Long-press message sheet + delete confirm (?v=17) ---------- */
 /* No text-selection callout on long-press: the press opens the sheet. */
@@ -511,9 +528,27 @@ body.chat-open .composer { margin-top: auto; }
 .sheet-reacts { display: flex; justify-content: space-around; padding: 4px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
 .sheet-reacts button { background: transparent; border: none; font-size: 28px; line-height: 1; padding: 6px; border-radius: 999px; }
 .sheet-reacts button.mine { background: var(--accent-soft); outline: 2px solid var(--accent); }
+/* (?v=24, queue #17) "+" at the end of the quick-reaction row opens the
+   full emoji picker; react mode gets an accent outline so it is clear
+   the tap will react, not type. */
+.sheet-reacts button.react-more { font-size: 22px; border: 1.5px dashed var(--line); width: 40px; height: 40px; padding: 0; }
+.emoji-panel.react-mode { outline: 2px solid var(--accent); }
 .sheet-btn { display: block; width: 100%; text-align: left; background: transparent; border: none; color: var(--ink); font-size: 16px; font-weight: 600; padding: 12px 6px; border-radius: 10px; }
 .sheet-btn:active { background: var(--surface2); }
 .sheet-btn.danger-text { color: var(--danger); }
+
+/* ---------- Privacy section (?v=24) ---------- */
+.privacy-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: transparent; border: none; border-bottom: 1px solid var(--line); padding: 12px 2px; color: var(--ink); }
+.privacy-row:active { background: var(--surface2); }
+.privacy-row-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.privacy-row-text strong { font-size: 16px; font-weight: 600; }
+.privacy-row-text .muted { font-size: 14px; }
+.privacy-row-chev { color: var(--ink2); font-size: 20px; line-height: 1; flex: none; }
+
+/* ---------- Account section (?v=24) ---------- */
+.account-row-danger strong { color: var(--danger); }
+.privacy-opt-label { margin: 10px 0 4px; }
+.find-link { display: block; padding: 2px 12px 8px 56px; font-size: 14px; word-break: break-all; }
 #confirmBackdrop { z-index: 60; }
 .confirm-box {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 61;
@@ -685,7 +720,7 @@ mark.search-hit { background: #fde047; color: #0f172a; border-radius: 3px; paddi
 .full-view.slide-in { animation: slideFromRight .3s var(--ease) both; }
 .full-view.slide-out { animation: slideToRight .25s var(--ease) both; }
 @keyframes slideToRight { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(48px); } }
-body.settings-open, body.find-open, body.saved-open, body.admin-open { overflow: hidden; }
+body.settings-open, body.find-open, body.saved-open, body.admin-open, body.preview-open { overflow: hidden; }
 /* Cards moved into full-screen views lose their card chrome. */
 .full-view #settingsCard, .full-view #findUserCard, .full-view #savedCard, .full-view #adminCard { border: none; box-shadow: none; background: transparent; margin: 0; padding: 0; }
 /* Messaging top row (?v=23): account pill left, Find user button right. */
@@ -701,3 +736,145 @@ body.chat-open #msgMain .msg-top-row { display: none !important; }
 .settings-account { display: flex; align-items: center; gap: 14px; padding: 12px 4px; }
 .settings-account .avatar.large { width: 56px; height: 56px; font-size: 24px; }
 .settings-account-text strong { font-size: 18px; }
+
+/* Polls (?v=24): vote with counts + percentage bars, one vote per user. */
+.poll { margin-top: 2px; }
+.poll-q { font-weight: 800; font-size: 15px; margin-bottom: 8px; }
+.poll-opt { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; background: var(--surface2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; cursor: pointer; overflow: hidden; }
+.poll-opt .poll-bar { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(13, 148, 136, .18); }
+.poll-opt .poll-text { position: relative; flex: 1; font-weight: 600; }
+.poll-opt .poll-count { position: relative; font-size: 12px; font-weight: 700; opacity: .8; white-space: nowrap; }
+.poll-opt.mine { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.msg-own .poll-opt { background: rgba(255, 255, 255, .16); color: #fff; border-color: rgba(255, 255, 255, .35); }
+.msg-own .poll-opt .poll-bar { background: rgba(255, 255, 255, .25); }
+.poll-total { font-size: 12px; opacity: .75; margin-top: 2px; }
+
+/* Message text size (?v=24, Settings — per device, like theme). */
+html[data-font-size="small"] .msg-text { font-size: 13px; }
+html[data-font-size="small"] .chat-item .chat-preview { font-size: 12px; }
+html[data-font-size="large"] .msg-text { font-size: 18px; }
+html[data-font-size="large"] .chat-item .chat-preview { font-size: 14px; }
+
+/* ---------- Queue #16 (?v=24): swipe to reply, new-messages pill,
+   chat-row swipe actions, contact cards, multi-select ---------- */
+#chatCard { position: relative; }
+.msg-list li { position: relative; }
+/* Swipe-to-reply visual: the bubble slides right and a ↩️ shows. */
+.msg-list li.swipe-replying::after {
+  content: "↩️"; position: absolute; left: 6px; top: 50%;
+  transform: translateY(-50%); font-size: 20px; pointer-events: none;
+}
+/* Multi-select: selected bubbles get an accent outline + a ✓ badge. */
+.msg-list li.selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+.msg-list li.selected::before {
+  content: "✓"; position: absolute; left: -7px; top: -7px; z-index: 2;
+  width: 22px; height: 22px; border-radius: 50%; background: var(--accent);
+  color: #fff; font-size: 13px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+}
+/* "↓ New messages" pill, floating above the composer. */
+.new-msg-pill {
+  position: absolute; left: 50%; bottom: 120px; z-index: 30;
+  transform: translateX(-50%); background: var(--accent-grad); color: #fff;
+  border: none; border-radius: 999px; padding: 8px 16px;
+  font-weight: 700; font-size: 14px; box-shadow: var(--shadow-lg);
+  white-space: nowrap;
+}
+.new-msg-pill:active { transform: translateX(-50%) scale(.97); }
+/* Multi-select bottom bar. */
+.select-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--surface2); border-radius: 12px; padding: 8px 10px; margin-top: 8px;
+}
+.select-count { font-weight: 700; flex: 1; min-width: 80px; }
+.select-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Contact card message. */
+.contact-card {
+  display: flex; gap: 10px; align-items: center; width: 100%;
+  background: var(--surface2); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; cursor: pointer;
+  text-align: left; color: var(--ink);
+}
+.contact-card:active { transform: scale(.98); }
+.msg-own .contact-card { background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .35); color: #fff; }
+.contact-card .contact-text { flex: 1; min-width: 0; }
+.contact-card .contact-name { display: block; font-weight: 700; }
+.contact-card .contact-user { display: block; font-size: 13px; opacity: .8; }
+.contact-card .contact-tap { display: block; font-size: 12px; opacity: .75; margin-top: 2px; }
+/* Chat-row swipe: quick actions hide behind the row, revealed by a
+   horizontal swipe. The row button gets a solid background so the
+   actions only show while the row is slid aside. */
+.chat-row { position: relative; overflow: hidden; }
+.chat-row .chat-item { position: relative; z-index: 1; background: var(--surface); transition: transform .18s var(--ease); }
+.row-actions { position: absolute; top: 6px; bottom: 6px; display: flex; z-index: 0; }
+.row-actions-left { left: 2px; }
+.row-actions-right { right: 2px; }
+.row-actions button {
+  width: 64px; border: none; color: #fff; font-weight: 700; font-size: 13px;
+  padding: 0 4px;
+}
+.row-actions-left button:first-child { border-radius: 10px 0 0 10px; }
+.row-actions-left button:last-child { border-radius: 0 10px 10px 0; }
+.row-actions-right button:first-child { border-radius: 10px 0 0 10px; }
+.row-actions-right button:last-child { border-radius: 0 10px 10px 0; }
+.row-actions button[data-row-archive] { background: var(--accent); }
+.row-actions button[data-row-mute] { background: var(--ink2); }
+.chat-row.swiped-left .chat-item { transform: translateX(-128px); }
+.chat-row.swiped-right .chat-item { transform: translateX(128px); }
+
+/* ---------- App lock (?v=24, queue #18) ----------
+   Full-screen PIN lock covering everything on launch when a PIN is set. */
+.lock-screen { position: fixed; inset: 0; z-index: 200; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.lock-inner { width: 100%; max-width: 320px; text-align: center; }
+.lock-logo { font-size: 26px; font-weight: 800; color: var(--accent-deep); margin-bottom: 4px; }
+.lock-dots { display: flex; justify-content: center; gap: 12px; margin: 18px 0; }
+.lock-dots span { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent); }
+.lock-dots span.filled { background: var(--accent); }
+.lock-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 12px; }
+.lock-pad button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 16px 0; font-size: 22px; font-weight: 700; }
+.lock-pad button:active { background: var(--accent-soft); transform: scale(.96); }
+.lock-screen.lock-shake .lock-inner { animation: lockShake .3s ease; }
+@keyframes lockShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+
+/* ---------- Voice/video calls (?v=24, queue #20) ---------- */
+.call-screen { position: fixed; inset: 0; z-index: 150; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; }
+#callRemoteVideo { width: 100%; max-width: 520px; aspect-ratio: 4/3; background: #0f172a; border-radius: var(--radius); object-fit: cover; }
+#callLocalVideo { position: fixed; right: 16px; top: 16px; width: 96px; aspect-ratio: 3/4; background: #0f172a; border-radius: 12px; object-fit: cover; border: 2px solid var(--surface); }
+.call-info { text-align: center; }
+.call-info strong { font-size: 22px; }
+.call-controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.call-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 12px 18px; font-size: 15px; font-weight: 700; }
+.call-btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.call-btn.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+/* Call log system message: centered pill, no bubble. */
+.msg-list li.call-sys { background: transparent; border: none; box-shadow: none; align-self: center; max-width: 100%; padding: 2px 6px; }
+.call-msg { text-align: center; color: var(--ink2); font-size: 13px; background: var(--surface2); border-radius: 999px; padding: 6px 12px; }
+
+/* ---------- Word effects (?v=24, queue #21) ----------
+   Emoji burst floating up from the bottom of the chat. Pointer-events
+   none, non-blocking; suppressed entirely under reduced motion. */
+.word-fx-layer { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 30; }
+.word-fx-emoji { position: absolute; bottom: -40px; animation: wordFxUp 2.6s ease-out forwards; }
+@keyframes wordFxUp { 0% { transform: translateY(0) scale(.6) rotate(0deg); opacity: 0; } 12% { opacity: 1; } 100% { transform: translateY(-72vh) scale(1.15) rotate(24deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .word-fx-emoji { animation: none !important; display: none !important; } }
+
+/* ---------- Queues #22–#26 (?v=24) ---------- */
+/* Story text styles (#22): sizes + bold. The viewer body defaults to
+   26px/800 (see .story-text-body); these classes override per story. */
+.story-text-small { font-size: 18px !important; }
+.story-text-medium { font-size: 26px; }
+.story-text-large { font-size: 34px !important; }
+.story-text-bold { font-weight: 800; }
+/* Story reactions + polls in the dark viewer (#23). */
+.story-reactions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin: 8px 0; }
+.story-react-btn { font-size: 22px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 4px 10px; cursor: pointer; color: #fff; }
+.story-react-btn.mine { outline: 2px solid #fff; background: rgba(255,255,255,.28); }
+.story-poll-opt { margin: 6px 0; }
+.story-poll-btn { width: 100%; text-align: left; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; }
+.story-poll-opt.mine .story-poll-btn { outline: 2px solid #fff; }
+.story-poll-text { display: block; padding: 8px 10px; font-weight: 600; }
+.story-poll-bar { height: 8px; background: rgba(255,255,255,.2); border-radius: 4px; margin: 4px 0 2px; overflow: hidden; }
+.story-poll-bar span { display: block; height: 100%; background: #fff; border-radius: 4px; }
+/* Forward picker multi-select (#24): ticked rows + checkmark. */
+.chat-item.fwd-selected { background: var(--accent-soft); }
+.fwd-check { margin-left: auto; color: var(--accent-deep); font-weight: 800; font-size: 18px; }
