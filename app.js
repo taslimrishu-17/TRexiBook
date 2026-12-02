@@ -520,6 +520,55 @@
   }
   window.addEventListener("trexibook-fcm-token", saveFcmToken);
 
+  /* ---------- Unique usernames (?v=19) ----------
+     A username is lowercase, 3-20 chars, starts with a letter, letters /
+     digits / dot / underscore only, no "..", no trailing dot/underscore.
+     Uniqueness lives in the `usernames` collection: doc ID is the name,
+     first creator wins (rules allow create only, never update). */
+  function validUsername(name) {
+    if (!name || name.length < 3 || name.length > 20) return false;
+    if (!/^[a-z][a-z0-9._]*$/.test(name)) return false;
+    if (name.indexOf("..") !== -1) return false;
+    if (/[._]$/.test(name)) return false;
+    return true;
+  }
+  function updateUsernameUI() {
+    var u = currentUser && usersByUid[currentUser.uid];
+    var name = u && u.username;
+    $("usernameCurrent").textContent = name ? ("@" + name) : "No username yet — others can't find you without one.";
+    $("usernameBanner").classList.toggle("hidden", !!name);
+  }
+  function claimUsername(raw, msgEl) {
+    var clean = (raw || "").trim().toLowerCase();
+    if (!fb || !currentUser) return;
+    if (!validUsername(clean)) {
+      msgEl.textContent = "Username must be 3–20 characters, start with a letter, and use only letters, numbers, dot or underscore.";
+      return;
+    }
+    var oldName = (usersByUid[currentUser.uid] && usersByUid[currentUser.uid].username) || "";
+    if (clean === oldName) { msgEl.textContent = "This is already your username."; return; }
+    msgEl.textContent = "Checking…";
+    fb.getDoc(fb.doc(fb.db, "usernames", clean)).then(function (d) {
+      if (d.exists() && d.data().uid !== currentUser.uid) {
+        msgEl.textContent = "That username is taken — try another.";
+        return;
+      }
+      var jobs = [];
+      if (!d.exists()) jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", clean), { uid: currentUser.uid }));
+      if (oldName && oldName !== clean) jobs.push(fb.deleteDoc(fb.doc(fb.db, "usernames", oldName)));
+      jobs.push(fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { username: clean }, { merge: true }));
+      return Promise.all(jobs).then(function () {
+        if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].username = clean;
+        msgEl.textContent = "Username saved: @" + clean;
+        updateUsernameUI();
+        renderFindResults();
+        renderAdminList();
+      });
+    }).catch(function (e) {
+      msgEl.textContent = (e && e.code === "permission-denied") ? "That username is taken — try another." : "Could not save — check your connection and try again.";
+    });
+  }
+
   function onAuthChanged(user) {
     var prevUid = currentUser && currentUser.uid;
     currentUser = user;
@@ -528,6 +577,7 @@
       markOfflineUid(prevUid);
       $("authCard").classList.remove("hidden");
       $("msgMain").classList.add("hidden");
+      $("bannedCard").classList.add("hidden");
       $("adminBtn").classList.add("hidden");
       $("headerUserName").textContent = "";
       $("headerAvatar").classList.add("hidden");
@@ -543,6 +593,7 @@
     $("profileName").textContent = name;
     $("profileEmail").textContent = user.email;
     $("adminBtn").classList.toggle("hidden", user.email !== ADMIN_EMAIL);
+    updateUsernameUI();
     startPresence();
     saveFcmToken();
     loadUsers(); loadChatsAndGroups();
@@ -556,16 +607,24 @@
     if (!email || !password) { setAuthError("Enter email and password."); return; }
     if (password.length < 6) { setAuthError("Password must be at least 6 characters."); return; }
     if (mode === "signup") {
-      fb.createUser(fb.auth, email, password).then(function (cred) {
-        var u = cred.user;
-        var jobs = [];
-        if (name) jobs.push(fb.updateProfile(u, { displayName: name }));
-        // Profile doc: uid, displayName, email, photoURL, createdAt — NO password.
-        jobs.push(fb.setDoc(fb.doc(fb.db, "users", u.uid), {
-          uid: u.uid, displayName: name || email.split("@")[0], email: email,
-          photoURL: u.photoURL || "", createdAt: fb.serverTimestamp()
-        }));
-        return Promise.all(jobs);
+      var username = $("authUsername").value.trim().toLowerCase();
+      if (!username) { setAuthError("Choose a username."); return; }
+      if (!validUsername(username)) { setAuthError("Username must be 3–20 characters, start with a letter, and use only letters, numbers, dot or underscore."); return; }
+      // Availability check first (rules also enforce first-come).
+      fb.getDoc(fb.doc(fb.db, "usernames", username)).then(function (d) {
+        if (d.exists()) { setAuthError("That username is taken — try another."); return; }
+        return fb.createUser(fb.auth, email, password).then(function (cred) {
+          var u = cred.user;
+          var jobs = [];
+          if (name) jobs.push(fb.updateProfile(u, { displayName: name }));
+          // Profile doc: uid, displayName, email, photoURL, username, createdAt — NO password.
+          jobs.push(fb.setDoc(fb.doc(fb.db, "users", u.uid), {
+            uid: u.uid, displayName: name || email.split("@")[0], email: email,
+            photoURL: u.photoURL || "", username: username, createdAt: fb.serverTimestamp()
+          }));
+          jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", username), { uid: u.uid }));
+          return Promise.all(jobs);
+        });
       }).catch(function (e) { setAuthError(e.message || "Sign-up failed."); });
     } else {
       fb.signIn(fb.auth, email, password).catch(function (e) { setAuthError(e.message || "Login failed."); });
@@ -575,24 +634,68 @@
   function loadUsers() {
     if (unsubUsers) unsubUsers();
     unsubUsers = fb.onSnapshot(fb.collection(fb.db, "users"), function (snap) {
-      var users = [];
       snap.forEach(function (d) {
         var u = d.data();
         usersByUid[u.uid] = u;
-        if (u.uid !== currentUser.uid) users.push(u);
       });
-      $("userListEmpty").classList.toggle("hidden", users.length > 0);
-      $("userList").innerHTML = users.map(function (u) {
-        return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
-          '<span class="avatar-wrap"><span class="list-avatar">' + esc(initialOf(u.displayName || u.email)) + '</span>' + presenceDot(u) + '</span>' +
-          '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + '</span>' +
-          '<span class="chat-preview">' + esc(statusText(u) || u.email) + '</span></span></button></li>';
-      }).join("");
-      $("usersToggleBtn").textContent = "👥 Users (" + users.length + ")";
-      Array.prototype.forEach.call($("userList").querySelectorAll("button"), function (b) {
-        b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
-      });
+      updateUsernameUI();
       renderAdminList();
+      renderFindResults();
+      // Banned account: block Messaging at once (live — fires the moment
+      // the admin bans, and on every later sign-in).
+      var me = currentUser && usersByUid[currentUser.uid];
+      if (me && me.banned === true) {
+        stopPresence();
+        if (me.online !== false) markOfflineUid(currentUser.uid);
+        $("authCard").classList.add("hidden");
+        $("msgMain").classList.add("hidden");
+        $("bannedCard").classList.remove("hidden");
+      } else {
+        $("bannedCard").classList.add("hidden");
+        if (currentUser) $("msgMain").classList.remove("hidden");
+      }
+    });
+  }
+
+  /* ---------- Find user by username (?v=19) ----------
+     No browsable user list: results appear only for a typed username.
+     Matches on the unique username (contains, case-insensitive). */
+  function renderFindResults() {
+    var input = $("findUserInput");
+    if (!input || !currentUser) return;
+    var q = input.value.trim().toLowerCase();
+    var list = $("findUserList");
+    var empty = $("findUserEmpty");
+    // The admin is always findable: pinned at the top so anyone can
+    // message him without knowing his username.
+    var admin = null;
+    Object.keys(usersByUid).forEach(function (uid) {
+      var u = usersByUid[uid];
+      if (u.email === ADMIN_EMAIL && u.uid !== currentUser.uid) admin = u;
+    });
+    function findRow(u, isAdmin) {
+      var status = isOnline(u) ? "Online" : (statusText(u) || u.email);
+      var handle = u.username ? ' · @' + esc(u.username) : "";
+      var tag = isAdmin ? ' · <span style="color:var(--accent)">Admin</span>' : "";
+      return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
+        '<span class="avatar-wrap"><span class="list-avatar">' + esc(initialOf(u.displayName || u.email)) + '</span>' + presenceDot(u) + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + '</span>' +
+        '<span class="chat-preview">' + esc(status) + handle + tag + '</span></span></button></li>';
+    }
+    var rows = admin ? findRow(admin, true) : "";
+    if (!q) {
+      list.innerHTML = rows;
+      empty.classList.add("hidden");
+    } else {
+      var matches = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; }).filter(function (u) {
+        return u.uid !== currentUser.uid && (!admin || u.uid !== admin.uid) && u.banned !== true && u.username && u.username.toLowerCase().indexOf(q) !== -1;
+      });
+      rows += matches.map(function (u) { return findRow(u, false); }).join("");
+      list.innerHTML = rows;
+      empty.classList.toggle("hidden", matches.length > 0 || !!admin);
+    }
+    Array.prototype.forEach.call(list.querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
     });
   }
 
@@ -617,16 +720,36 @@
           joined = u.createdAt.toDate().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
         }
       } catch (e) {}
-      var you = (currentUser && u.uid === currentUser.uid) ? " (you)" : "";
-      var status = isOnline(u) ? "Online" : (statusText(u) || "—");
-      return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
+      var isSelf = currentUser && u.uid === currentUser.uid;
+      var you = isSelf ? " (you)" : "";
+      var banned = u.banned === true;
+      var status = banned ? "Banned" : (isOnline(u) ? "Online" : (statusText(u) || "—"));
+      var row = '<li class="admin-row"><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
         '<span class="avatar-wrap"><span class="list-avatar">' + esc(initialOf(u.displayName || u.email)) + '</span>' + presenceDot(u) + '</span>' +
-        '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + you + '</span>' +
-        '<span class="chat-preview">' + esc(u.email) + ' · ' + esc(status) + '</span>' +
-        '<span class="chat-preview">Joined ' + esc(joined || "—") + '</span></span></button></li>';
+        '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + you + (banned ? ' <span style="color:var(--danger)">· Banned</span>' : '') + '</span>' +
+        '<span class="chat-preview">' + esc(u.email) + (u.username ? ' · @' + esc(u.username) : '') + ' · ' + esc(status) + '</span>' +
+        '<span class="chat-preview">Joined ' + esc(joined || "—") + '</span></span></button>';
+      if (!isSelf) {
+        row += '<button type="button" class="btn small ' + (banned ? "secondary" : "danger") + ' admin-ban-btn" data-uid="' + esc(u.uid) + '" data-banned="' + (banned ? "1" : "0") + '">' + (banned ? "Unban" : "Ban") + "</button>";
+      }
+      return row + "</li>";
     }).join("");
-    Array.prototype.forEach.call($("adminUserList").querySelectorAll("button"), function (b) {
+    Array.prototype.forEach.call($("adminUserList").querySelectorAll(".chat-item"), function (b) {
       b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
+    });
+    Array.prototype.forEach.call($("adminUserList").querySelectorAll(".admin-ban-btn"), function (b) {
+      b.addEventListener("click", function () {
+        var uid = b.getAttribute("data-uid");
+        var wasBanned = b.getAttribute("data-banned") === "1";
+        if (!b.hasAttribute("data-armed")) {
+          b.setAttribute("data-armed", "1");
+          b.textContent = wasBanned ? "Sure? Unban" : "Sure? Ban";
+          setTimeout(function () { b.removeAttribute("data-armed"); b.textContent = wasBanned ? "Unban" : "Ban"; }, 3000);
+          return;
+        }
+        b.removeAttribute("data-armed");
+        fb.updateDoc(fb.doc(fb.db, "users", uid), { banned: !wasBanned }).catch(function () {});
+      });
     });
   }
 
@@ -974,10 +1097,18 @@
       var open = $("profileBox").classList.toggle("expanded");
       $("profileToggle").setAttribute("aria-expanded", open ? "true" : "false");
     });
-    $("usersToggleBtn").addEventListener("click", function () {
-      var wasOpen = !$("peopleCard").classList.contains("hidden");
-      $("peopleCard").classList.toggle("hidden", wasOpen);
-      $("usersToggleBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
+    $("findUserBtn").addEventListener("click", function () {
+      var wasOpen = !$("findUserCard").classList.contains("hidden");
+      $("findUserCard").classList.toggle("hidden", wasOpen);
+      $("findUserBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
+      if (!wasOpen) { renderFindResults(); $("findUserInput").focus(); }
+    });
+    $("findUserInput").addEventListener("input", renderFindResults);
+    $("saveUsernameBtn").addEventListener("click", function () {
+      claimUsername($("usernameInput").value, $("usernameMsg"));
+    });
+    $("bannerSaveUsernameBtn").addEventListener("click", function () {
+      claimUsername($("bannerUsernameInput").value, $("bannerUsernameMsg"));
     });
     $("adminBtn").addEventListener("click", function () {
       var wasOpen = !$("adminCard").classList.contains("hidden");

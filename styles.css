@@ -510,3 +510,8 @@ body.chat-open .composer { margin-top: auto; }
 .confirm-box p { margin: 0 0 16px; color: var(--ink2); font-size: 14px; }
 .confirm-btns { display: flex; gap: 10px; justify-content: center; }
 .confirm-btns .btn { flex: 1; }
+
+/* ---------- Admin panel rows (?v=19) ---------- */
+.admin-row { display: flex; align-items: center; gap: 8px; }
+.admin-row .chat-item { flex: 1; min-width: 0; width: auto; }
+.admin-row .admin-ban-btn { flex-shrink: 0; }

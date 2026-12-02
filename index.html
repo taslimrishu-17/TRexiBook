@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
 <header class="app-header">
@@ -91,6 +91,12 @@
     </div>
     <p class="lede">Personal Chat · One-to-One</p>
 
+    <!-- Shown when the signed-in account is banned by the admin -->
+    <div id="bannedCard" class="card hidden">
+      <h3>Your account has been banned</h3>
+      <p class="muted">You can't use Messaging right now. Contact the admin if you think this is a mistake.</p>
+    </div>
+
     <!-- Shown when Firebase is not configured -->
     <div id="msgSetup" class="card hidden">
       <h3>Messaging needs Firebase setup</h3>
@@ -103,6 +109,8 @@
       <p class="muted">Create an account or sign in with email and password. Passwords are handled only by Firebase Auth — they are never stored, sent or emailed by this app.</p>
       <label for="authName">Display name (for sign-up)</label>
       <input id="authName" type="text" placeholder="Your name" autocomplete="name">
+      <label for="authUsername">Username (for sign-up, unique)</label>
+      <input id="authUsername" type="text" placeholder="e.g. taslim.rishu17" autocomplete="off">
       <label for="authEmail">Email</label>
       <input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email">
       <label for="authPassword">Password</label>
@@ -116,6 +124,16 @@
 
     <!-- Messaging main (shown when signed in) -->
     <div id="msgMain" class="hidden">
+      <div id="usernameBanner" class="card hidden">
+        <h3>Choose your username</h3>
+        <p class="muted">Others can find you only by your username. Pick a unique one — e.g. taslim.rishu17.</p>
+        <div class="row">
+          <input id="bannerUsernameInput" type="text" placeholder="e.g. taslim.rishu17" aria-label="Choose a username" style="max-width:200px">
+          <button id="bannerSaveUsernameBtn" class="btn small" type="button">Save username</button>
+        </div>
+        <p id="bannerUsernameMsg" class="form-ok"></p>
+      </div>
+
       <div class="card profile-box" id="profileBox">
         <button id="profileToggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="profileDetails">
           <span id="profileAvatar" class="avatar large">?</span>
@@ -124,12 +142,18 @@
         </button>
         <div class="profile-details" id="profileDetails">
           <p id="profileEmail" class="muted" style="margin:2px 0 8px">—</p>
+          <p id="usernameCurrent" class="muted" style="margin:2px 0 8px"></p>
           <div class="row">
             <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
             <button id="saveNameBtn" class="btn small" type="button">Save name</button>
             <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
             <button id="logoutBtn" class="btn small danger" type="button">Log out</button>
           </div>
+          <div class="row">
+            <input id="usernameInput" type="text" placeholder="Change username" aria-label="Username" style="max-width:200px">
+            <button id="saveUsernameBtn" class="btn small" type="button">Save username</button>
+          </div>
+          <p id="usernameMsg" class="form-ok"></p>
           <p id="profileMsg" class="form-ok"></p>
         </div>
       </div>
@@ -142,18 +166,19 @@
           </div>
 
           <div style="margin:12px 0">
-            <button id="usersToggleBtn" class="btn secondary" type="button" style="width:100%" aria-expanded="false" aria-controls="peopleCard">👥 Users</button>
+            <button id="findUserBtn" class="btn secondary" type="button" style="width:100%" aria-expanded="false" aria-controls="findUserCard">🔍 Find user</button>
           </div>
 
           <div style="margin:12px 0">
             <button id="adminBtn" class="btn secondary hidden" type="button" style="width:100%" aria-expanded="false" aria-controls="adminCard">🛡️ Admin Panel</button>
           </div>
 
-          <div class="card hidden" id="peopleCard">
-            <h3>People — One-to-One</h3>
-            <p class="muted">Tap a person to start a personal chat.</p>
-            <ul id="userList" class="user-list"></ul>
-            <p id="userListEmpty" class="muted hidden">No other users yet. Ask a friend to sign up.</p>
+          <div class="card hidden" id="findUserCard">
+            <h3>Find user</h3>
+            <p class="muted">Type a username to find someone to chat with.</p>
+            <input id="findUserInput" type="text" placeholder="Type a username… e.g. taslim.rishu17" aria-label="Find user by username" autocomplete="off" style="width:100%">
+            <ul id="findUserList" class="user-list"></ul>
+            <p id="findUserEmpty" class="muted hidden">No user found with that username.</p>
           </div>
 
           <div class="card hidden" id="adminCard">
@@ -214,7 +239,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=18"></script>
-<script src="app.js?v=18" defer></script>
+<script src="firebase-config.js?v=19"></script>
+<script src="app.js?v=19" defer></script>
 </body>
 </html>
