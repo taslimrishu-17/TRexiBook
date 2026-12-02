@@ -873,32 +873,42 @@ html[data-font-size="large"] .chat-item .chat-preview { font-size: 14px; }
 .chat-item.fwd-selected { background: var(--accent-soft); }
 .fwd-check { margin-left: auto; color: var(--accent-deep); font-weight: 800; font-size: 18px; }
 
-/* ---------- Crystal Settings (?v=26, queue #31) ----------
+/* ---------- Crystal Settings (?v=27, queue #32) ----------
    Soft pink-to-lavender crystal look for Settings + its Privacy /
    Account views ONLY. The rest of the app (Dictionary, Messaging,
    chat) is untouched. CSS-only crystals: gradient + sparkle dots +
-   two faceted diamond shapes. No images, no external assets. */
+   three faceted diamond shapes. No images, no external assets.
+   NOTE (?v=27): the ?v=26 gradient was far too pale (#fdeee6 →
+   #e2dcf8, all near-white) so the live screen read as plain white
+   on Rishú's phone. The base gradient below is deliberately much
+   more saturated — vivid peach-pink top → pink → lavender-purple
+   bottom, matching the demo — so it reads as pink/lavender, not
+   white. Diamonds + sparkles are bigger and more opaque too. */
 .full-view.crystal {
   background:
-    radial-gradient(3px 3px at 12% 18%, rgba(255,255,255,.95), transparent 70%),
-    radial-gradient(2px 2px at 78% 8%, rgba(255,255,255,.9), transparent 70%),
-    radial-gradient(2px 2px at 88% 42%, rgba(255,255,255,.85), transparent 70%),
-    radial-gradient(3px 3px at 6% 62%, rgba(255,255,255,.8), transparent 70%),
-    radial-gradient(2px 2px at 92% 78%, rgba(255,255,255,.85), transparent 70%),
-    radial-gradient(520px 260px at 85% 0%, rgba(255,255,255,.5), transparent 70%),
-    linear-gradient(180deg, #fdeee6 0%, #fbe8f2 28%, #efe6fb 62%, #e2dcf8 100%);
+    radial-gradient(5px 5px at 12% 18%, #ffffff, transparent 70%),
+    radial-gradient(3px 3px at 78% 8%, #ffffff, transparent 70%),
+    radial-gradient(3px 3px at 88% 42%, #ffffff, transparent 70%),
+    radial-gradient(5px 5px at 6% 62%, #ffffff, transparent 70%),
+    radial-gradient(3px 3px at 92% 78%, #ffffff, transparent 70%),
+    radial-gradient(3px 3px at 30% 45%, #ffffff, transparent 70%),
+    radial-gradient(4px 4px at 65% 88%, #ffffff, transparent 70%),
+    radial-gradient(420px 220px at 85% 0%, rgba(255,255,255,.3), transparent 70%),
+    linear-gradient(180deg, #ffdfce 0%, #f9c6e3 30%, #e6c2f6 62%, #c9aef1 100%);
 }
 .full-view.crystal::before,
-.full-view.crystal::after {
+.full-view.crystal::after,
+.full-view.crystal .crystal-shard {
   content: "";
   position: fixed;
   pointer-events: none;
   z-index: 0;
-  background: linear-gradient(135deg, rgba(255,255,255,.75), rgba(196,181,253,.45) 55%, rgba(255,255,255,.25));
+  background: linear-gradient(135deg, rgba(255,255,255,.95), rgba(216,180,254,.7) 50%, rgba(167,139,250,.55));
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
-.full-view.crystal::before { width: 54px; height: 54px; right: 8%; top: 16%; transform: rotate(18deg); opacity: .55; }
-.full-view.crystal::after { width: 34px; height: 34px; left: 5%; bottom: 12%; transform: rotate(-14deg); opacity: .45; }
+.full-view.crystal::before { width: 84px; height: 84px; right: 6%; top: 12%; transform: rotate(18deg); opacity: .85; }
+.full-view.crystal::after { width: 56px; height: 56px; left: 4%; bottom: 8%; transform: rotate(-14deg); opacity: .8; }
+.full-view.crystal .crystal-shard { width: 44px; height: 44px; left: 2%; top: 38%; transform: rotate(24deg); opacity: .75; }
 .full-view.crystal .msg-head,
 .full-view.crystal .settings-account,
 .full-view.crystal #settingsCard,
@@ -910,10 +920,10 @@ html[data-font-size="large"] .chat-item .chat-preview { font-size: 14px; }
 .full-view.crystal .crystal-title { flex: 1; min-width: 0; }
 .full-view.crystal .crystal-title h2 { margin: 0; font-size: 22px; font-weight: 800; color: #1e1b2e; }
 .full-view.crystal .crystal-sub { margin: 2px 0 0; font-size: 13px; color: #6b7280; }
-.full-view.crystal .settings-account { background: rgba(255,255,255,.72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.85); border-radius: 20px; padding: 12px 14px; margin: 10px 0; box-shadow: 0 8px 24px -14px rgba(124,93,250,.35); }
+.full-view.crystal .settings-account { background: rgba(255,255,255,.85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.85); border-radius: 20px; padding: 12px 14px; margin: 10px 0; box-shadow: 0 8px 24px -14px rgba(124,93,250,.35); }
 .full-view.crystal #settingsCard,
 .full-view.crystal #privacyCard,
-.full-view.crystal #accountCard { background: rgba(255,255,255,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.85); border-radius: 24px; box-shadow: 0 14px 34px -18px rgba(124,93,250,.4); padding: 4px 16px 14px; }
+.full-view.crystal #accountCard { background: rgba(255,255,255,.85); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.85); border-radius: 24px; box-shadow: 0 14px 34px -18px rgba(124,93,250,.4); padding: 4px 16px 14px; }
 .full-view.crystal #settingsCard h4,
 .full-view.crystal #privacyCard h4,
 .full-view.crystal #accountCard h4 { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 16px; }

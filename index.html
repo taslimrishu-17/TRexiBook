@@ -1,11 +1,10 @@
 <!DOCTYPE html>
-<!-- ?v=26 redeploy 2026-12-02 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=26">
+<link rel="stylesheet" href="styles.css?v=27">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
 </head>
 <body>
@@ -313,6 +312,7 @@
 
   <!-- Full-screen Settings (?v=23): opens from the account pill -->
   <section id="settingsView" class="full-view crystal hidden" aria-label="Settings">
+    <i class="crystal-shard" aria-hidden="true"></i>
     <div class="msg-head">
       <button id="settingsBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
       <div class="crystal-title"><h2>Settings</h2><p class="crystal-sub">TRexiBook • English-Bangla Dictionary &amp; Messaging</p></div>
@@ -506,12 +506,13 @@
         <div class="c-sec c-logout-sec">
           <button id="settingsLogoutBtn" class="crystal-logout" type="button">↩ Log Out</button>
         </div>
-<p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v26</p>
+<p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v27</p>
       </div>
   </section>
 
   <!-- Full-screen Privacy (?v=25, queue #29): collapsed tab in Settings — tap "Privacy" to open -->
   <section id="privacyView" class="full-view crystal hidden" aria-label="Privacy">
+    <i class="crystal-shard" aria-hidden="true"></i>
     <div class="msg-head">
       <button id="privacyBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
       <h2>🔒 Privacy</h2>
@@ -551,6 +552,7 @@
 
   <!-- Full-screen Account (?v=25, queue #29): collapsed tab in Settings — tap "Account" to open -->
   <section id="accountView" class="full-view crystal hidden" aria-label="Account">
+    <i class="crystal-shard" aria-hidden="true"></i>
     <div class="msg-head">
       <button id="accountBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
       <h2>👤 Account</h2>
@@ -1118,7 +1120,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=26"></script>
-<script src="app.js?v=26" defer></script>
+<script src="firebase-config.js?v=27"></script>
+<script src="app.js?v=27" defer></script>
 </body>
 </html>
