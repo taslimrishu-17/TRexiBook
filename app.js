@@ -287,6 +287,7 @@
   var msgTab = 0; // (?v=29, queue #34) POC tabs: 0 Chats, 1 Stories, 2 You
   var chatListQuery = ""; // (?v=29) POC chat-list search (name + preview)
   var storiesGridSig = ""; // (?v=29) Stories-tab grid signature
+  var storiesMySig = ""; // (?v=31) Stories-tab My Story circle signature
   var chatListData = { chats: [], groups: [] };
   var unreadChats = {};   // chatId -> true (unread, not muted, not open)
   var unsubVocab = null, unsubAnn = null, unsubReports = null;
@@ -876,6 +877,15 @@
     if (!grid || !currentUser) return;
     var now = Date.now();
     var my = me() || {};
+    // (?v=31, queue #38) My Story moved here from the Chats tab: the
+    // create entry sits at the top of the Stories tab (same circle look
+    // as the Chats row had). Own sig so avatar changes re-render it.
+    var myStorySig = (my.username || "") + ":" + (my.photoURL ? 1 : 0) + ":" + (my.displayName || "");
+    if (myStorySig !== storiesMySig) {
+      storiesMySig = myStorySig;
+      var myRow = $("storiesMyRow");
+      if (myRow) myRow.innerHTML = '<div class="story-circle" data-story-mine="1"><div class="story-ring mine">' + avatarHtml(my) + '<span class="story-plus">+</span></div><span class="story-name">My Story</span></div>';
+    }
     var mutedOwners = my.mutedStories || [];
     var byOwner = {};
     Object.keys(storiesById).forEach(function (id) {
@@ -2287,7 +2297,6 @@
       $("bannedCard").classList.add("hidden");
       $("annCard").classList.add("hidden");
       $("adminPhotoBox").classList.add("hidden");
-      $("msgSettingsIconBtn").classList.add("hidden");
       closeAllViews();
       $("headerUserName").textContent = "";
       $("headerAvatar").classList.add("hidden");
@@ -2296,7 +2305,6 @@
     }
     $("authCard").classList.add("hidden");
     $("msgMain").classList.remove("hidden");
-    $("msgSettingsIconBtn").classList.remove("hidden");
     renderYouProfile();
     updateMsgBar();
     var name = user.displayName || user.email.split("@")[0];
@@ -2310,8 +2318,6 @@
     // switcher — email + display name only, never the password.
     recordSavedAccount(user.email, user.displayName || name);
     $("settingsAdminBtn").classList.toggle("hidden", user.uid !== ADMIN_UID);
-    var yAdmin = $("youAdminBtn");
-    if (yAdmin) yAdmin.classList.toggle("hidden", user.uid !== ADMIN_UID);
     $("adminPhotoBox").classList.toggle("hidden", user.uid !== ADMIN_UID);
     updateUsernameUI();
     startPresence();
@@ -5606,11 +5612,16 @@
         '<div class="story-ring ' + ringClass + '">' + avatarHtml(u) + '</div>' +
         '<span class="story-name">' + esc(name) + '</span></div>';
     }
-    var html = '<div class="story-circle" data-story-mine="1"><div class="story-ring mine">' + avatarHtml(my) + '<span class="story-plus">+</span></div><span class="story-name">My Story</span></div>';
+    // (?v=31, queue #38) My Story moved to the Stories tab: the Chats
+    // row shows other users' stories only. With none, hide the whole
+    // card so there is no broken empty card.
+    var storiesCardEl = $("storiesCard");
+    if (storiesCardEl) storiesCardEl.classList.toggle("hidden", unseen.length + viewed.length === 0);
+    var html = '';
     unseen.forEach(function (uid) { html += circleHtml(uid, "unseen"); });
     viewed.forEach(function (uid) { html += circleHtml(uid, "viewed"); });
     // Signature check (?v=22 quality): view-count writes must not blink the row.
-    var sig = "mine:" + ((my.username || "") + ":" + (my.photoURL ? 1 : 0)) + "|muted:" + mutedOwners.join(",") + "|unseen:" + unseen.join(",") + "|viewed:" + viewed.join(",") + "|" + Object.keys(byOwner).map(function (uid) {
+    var sig = "muted:" + mutedOwners.join(",") + "|unseen:" + unseen.join(",") + "|viewed:" + viewed.join(",") + "|" + Object.keys(byOwner).map(function (uid) {
       var u = usersByUid[uid];
       var list = byOwner[uid];
       return uid + ":" + ((u && u.username) || "") + ":" + ((u && u.displayName) || "") + ":" + ((u && u.photoURL) ? 1 : 0) + ":" + list.map(function (item) { return item.id + ":" + ((item.data.viewedBy && item.data.viewedBy[currentUser.uid]) ? 1 : 0); }).join(",");
@@ -6117,7 +6128,6 @@
     $("msgBackBtn").addEventListener("click", function () { switchView("dict"); });
     // (?v=29, queue #34) POC header: no account pill, no Find-user
     // button — the ⋮ menu opens Settings; search is the new icon.
-    $("msgSettingsIconBtn").addEventListener("click", function () { openSettingsView(); });
     $("msgSearchToggleBtn").addEventListener("click", function () {
       var bar = $("chatListSearchBar");
       var hidden = bar.classList.toggle("hidden");
@@ -6143,26 +6153,6 @@
     });
     $("storyArchiveBtn2").addEventListener("click", openStoryArchive);
     $("storyDraftsBtn2").addEventListener("click", openStoryDrafts);
-    // (?v=29) You tab rows — same openers as the Settings rows.
-    $("youProfileTabRow").addEventListener("click", openProfileView);
-    $("youPrivacyTabRow").addEventListener("click", openPrivacyView);
-    $("youAccountTabRow").addEventListener("click", openAccountView);
-    $("youThemeTabRow").addEventListener("click", openThemeView);
-    $("youMsgPrivacyTabRow").addEventListener("click", openMsgPrivacyView);
-    $("youFontSizeTabRow").addEventListener("click", openFontSizeView);
-    $("youMsgSoundTabRow").addEventListener("click", openMsgSoundView);
-    $("youWordFxTabRow").addEventListener("click", openWordFxView);
-    $("youBlockedTabRow").addEventListener("click", openBlockedView);
-    $("youShareAppBtn").addEventListener("click", openShareAppSheet);
-    $("youFeedbackRowBtn").addEventListener("click", openFeedbackSheet);
-    $("youNotifBtn").addEventListener("click", function () {
-      if (typeof Notification === "undefined") { showToast("Notifications are not supported in this browser."); return; }
-      Notification.requestPermission().then(function (p) {
-        showToast(p === "granted" ? "Notifications enabled." : "Notifications: " + p);
-      });
-    });
-    $("youLogoutBtn").addEventListener("click", doLogout);
-    $("youAdminBtn").addEventListener("click", function () { openAdminView(); });
     $("msgMenuBtn").addEventListener("click", function (e) {
       e.stopPropagation();
       var m = $("msgMenu");
@@ -6172,6 +6162,7 @@
     });
     $("msgMenuNewBtn").addEventListener("click", function () { closeMsgMenu(); openFindView(); });
     $("msgMenuSavedBtn").addEventListener("click", function () { closeMsgMenu(); openSavedView(); });
+    $("msgMenuSettingBtn").addEventListener("click", function () { closeMsgMenu(); openSettingsView(); });
     document.addEventListener("click", function (e) {
       var m = $("msgMenu");
       if (!m || m.classList.contains("hidden")) return;
@@ -7145,7 +7136,6 @@
       });
     }
     wireDeleteAccount($("deleteAccountBtn"), $("deleteAccountTitle"));
-    wireDeleteAccount($("youDeleteAccountBtn"), $("youDeleteAccountTitle"));
     // Announcements + admin search + reports.
     $("annDismissBtn").addEventListener("click", function () {
       var id = $("annCard").getAttribute("data-ann-id");
@@ -7243,6 +7233,12 @@
       var c = e.target && e.target.closest ? e.target.closest("[data-story-owner]") : null;
       if (c) openStoryViewer(c.getAttribute("data-story-owner"));
     });
+    // (?v=31, queue #38) My Story now lives in the Stories tab: same
+    // composer opener as the Chats row's circle had.
+    $("storiesMyRow").addEventListener("click", function (e) {
+      var mine = e.target && e.target.closest ? e.target.closest("[data-story-mine]") : null;
+      if (mine) openStoryCreate();
+    });
     $("storyBgRow").addEventListener("click", function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-story-bg]") : null;
       if (!b) return;
@@ -7302,7 +7298,6 @@
     // (?v=24, queue #24) Story drafts: save from the composer, open
     // from the stories section; tap a draft to edit/post it.
     $("storyDraftBtn").addEventListener("click", saveStoryDraft);
-    $("storyDraftsBtn").addEventListener("click", openStoryDrafts);
     $("storyDraftsBackBtn").addEventListener("click", closeStoryDrafts);
     var suppressDraftClickUntil = 0; // a long-press must not also open the draft
     $("storyDraftsList").addEventListener("click", function (e) {
@@ -7360,7 +7355,6 @@
     $("storyViewerNext").addEventListener("click", function () { storyNav(1); });
     // (?v=24, queue #18) Story archive: open from the stories section;
     // long-press a row (550ms, like message long-press) to delete it.
-    $("storyArchiveBtn").addEventListener("click", openStoryArchive);
     $("storyArchiveBackBtn").addEventListener("click", closeStoryArchive);
     (function () {
       var t = null, sid = null, sx = 0, sy = 0;

@@ -1,4 +1,4 @@
-/* TRexiBook v29 — polish layer (UI only; never touches app.js logic). */
+/* TRexiBook v31 — polish layer (UI only; never touches app.js logic). */
 (function () {
   "use strict";
   var HAPTICS = true; // set false to turn off the tiny vibration on taps
@@ -140,4 +140,58 @@
     }
     enhance();
   }
+
+  /* A–Z jump row (?v=30, queue #35): the row scrolls with a hidden
+     scrollbar, so edge fades (CSS) show it scrolls — .scrolled / .at-end
+     hide the fade on a side with no more letters. Tapping a letter still
+     jumps to that section (anchor untouched); the pill also scrolls
+     itself into view so the tapped letter never hides off-screen. */
+  (function () {
+    var bar = document.getElementById("letterJump");
+    if (!bar) return;
+    var ticking = false;
+    var update = function () {
+      ticking = false;
+      var max = bar.scrollWidth - bar.clientWidth;
+      bar.classList.toggle("scrolled", bar.scrollLeft > 4);
+      bar.classList.toggle("at-end", bar.scrollLeft >= max - 2);
+    };
+    var queue = function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } };
+    bar.addEventListener("scroll", queue, { passive: true });
+    bar.addEventListener("click", function (e) {
+      var a = e.target && e.target.closest ? e.target.closest("a") : null;
+      if (!a) return;
+      try { a.scrollIntoView({ behavior: reduce ? "auto" : "smooth", inline: "center", block: "nearest" }); } catch (err) {}
+    });
+    update();
+    if (window.ResizeObserver) new ResizeObserver(queue).observe(bar);
+  })();
+
+  /* Chats filter bar (?v=31, queue #36): 5 filter buttons overflowed the
+     pill on phone widths, so the bar scrolls with a hidden scrollbar and
+     edge fades (CSS) show it scrolls - .scrolled / .at-end hide the fade
+     on a side with no more buttons. Tapping a filter still switches the
+     filter (app.js untouched); the button also scrolls itself into view
+     so the tapped filter never hides off-screen. ResizeObserver re-checks
+     when Messaging opens (the bar is hidden until then). */
+  (function () {
+    var bar = document.getElementById("chatFilters");
+    if (!bar) return;
+    var ticking = false;
+    var update = function () {
+      ticking = false;
+      var max = bar.scrollWidth - bar.clientWidth;
+      bar.classList.toggle("scrolled", bar.scrollLeft > 4);
+      bar.classList.toggle("at-end", bar.scrollLeft >= max - 2);
+    };
+    var queue = function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } };
+    bar.addEventListener("scroll", queue, { passive: true });
+    bar.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest(".filter-btn") : null;
+      if (!b) return;
+      try { b.scrollIntoView({ behavior: reduce ? "auto" : "smooth", inline: "center", block: "nearest" }); } catch (err) {}
+    });
+    update();
+    if (window.ResizeObserver) new ResizeObserver(queue).observe(bar);
+  })();
 })();

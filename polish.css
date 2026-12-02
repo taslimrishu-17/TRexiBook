@@ -1,4 +1,4 @@
-/* TRexiBook v29 — polish layer. Loads after styles.css. Visual + motion only;
+/* TRexiBook v31 — polish layer. Loads after styles.css. Visual + motion only;
    every colour comes from the theme variables, so all 7 themes keep working. */
 :root { --spring: cubic-bezier(.34, 1.32, .64, 1); --hdr-h: 64px; }
 @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -109,11 +109,32 @@ html.no-splash #tbSplash { display: none; }
 .daily-word h3 { font-size: 13px; font-weight: 700; opacity: .85; }
 .daily-word .word-head .en { font-size: 30px; }
 
-/* ---- Vocabulary A–Z: sticky letter bar ---- */
+/* ---- Vocabulary A–Z: sticky letter bar (?v=30, queue #35) ----
+   The 26 pills (~980px) can never fit a phone-width card, so this row
+   scrolls horizontally — with edge fades that show it scrolls, because
+   its scrollbar is deliberately hidden. The fades are mask-image (no
+   paint cost); polish.js toggles .scrolled / .at-end so the fade only
+   shows on a side that still has more letters. Margin is 8px 0 (was
+   8px -6px) so the bar never bleeds wider than its card. */
 .letter-jump {
-  position: sticky; top: calc(var(--hdr-h) + 6px); z-index: 5; margin: 8px -6px; padding: 8px 6px;
+  position: sticky; top: calc(var(--hdr-h) + 6px); z-index: 5; margin: 8px 0; padding: 8px 6px;
   flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; background: var(--surface);
   border-radius: 14px; box-shadow: 0 8px 16px -14px rgba(15, 23, 42, .4);
+  scroll-behavior: smooth;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 26px), transparent 100%);
+}
+.letter-jump.scrolled {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 26px, #000 calc(100% - 26px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 26px, #000 calc(100% - 26px), transparent 100%);
+}
+.letter-jump.at-end {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.letter-jump.scrolled.at-end {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 26px, #000 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 26px, #000 100%);
 }
 .letter-jump::-webkit-scrollbar { display: none; }
 .letter-jump a { flex: none; width: 32px; height: 32px; }
