@@ -7,6 +7,27 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Helper: the admin account (Rishú). The admin is always exempt from
+    // blocks and message-privacy limits — enforced silently server-side,
+    // never shown in the app UI.
+    function isAdmin() {
+      return request.auth.token.email == 'taslim.rishu@gmail.com';
+    }
+
+    // Direct-chat helpers: the participants of a chat, the OTHER
+    // participant (never parsed out of the chatId string), and their
+    // profile — used for block / privacy checks on message create.
+    function chatParticipants(chatId) {
+      return get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+    }
+    function otherUid(chatId) {
+      let parts = chatParticipants(chatId);
+      return parts[0] == request.auth.uid ? parts[1] : parts[0];
+    }
+    function otherUser(chatId) {
+      return get(/databases/$(database)/documents/users/$(otherUid(chatId))).data;
+    }
+
     // ---- User profiles ---------------------------------------------------
     // Anyone signed in can read profiles (needed for find-by-username
     // and the admin panel). A user can create only their own profile.
@@ -19,13 +40,29 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && request.auth.uid == uid;
+      // Owner may edit their own profile (username, blocked users,
+      // archived/muted/pinned chats, starred messages, privacy settings,
+      // allowed users, feature usage) but never the banned flag — and never photoURL:
+      // only the admin may set a profile photo, on their own doc.
       allow update: if isSignedIn() && (
         (request.auth.uid == uid
-          && request.resource.data.get('banned', false) == resource.data.get('banned', false))
+          && request.resource.data.get('banned', false) == resource.data.get('banned', false)
+          && request.resource.data.get('photoURL', null) == resource.data.get('photoURL', null))
         || (request.auth.token.email == 'taslim.rishu@gmail.com'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned']))
+        || (isAdmin() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL']))
       );
-      allow delete: if false;
+      // The owner may delete their own profile (account deletion).
+      allow delete: if isSignedIn() && request.auth.uid == uid;
+
+      // Owner-only subcollections: saved vocabulary + personal notes.
+      match /vocab/{wordId} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
+      match /notes/{noteId} {
+        allow read, write: if isSignedIn() && request.auth.uid == uid;
+      }
     }
 
     // ---- Unique usernames -------------------------------------------------
@@ -49,9 +86,10 @@ service cloud.firestore {
     // ---- One-to-one chats -------------------------------------------------
     // Chat doc: { type: "direct", participants: [uidA, uidB], createdAt, lastMessage, lastMessageAt }
     match /chats/{chatId} {
-      // Reading an existing chat: the reader must be a participant.
+      // Reading an existing chat: the reader must be a participant,
+      // or the admin (admin can preview any chat — read only).
       allow read: if isSignedIn()
-        && request.auth.uid in resource.data.participants;
+        && (request.auth.uid in resource.data.participants || isAdmin());
       // Creating a direct chat: the creator must be a participant.
       allow create: if isSignedIn()
         && request.auth.uid in request.resource.data.participants;
@@ -65,20 +103,29 @@ service cloud.firestore {
       // may edit text (+ edited flags) and react, any participant may
       // react. Delete: only the sender, own message.
       match /messages/{messageId} {
+        // Read: a participant, or the admin (admin chat preview).
         allow read: if isSignedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+          && (request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants || isAdmin());
+        // Create: sender must be a participant and not banned. The other
+        // participant's block list and privacy setting also apply — unless
+        // the sender is the admin, who is always exempt (silent).
         allow create: if isSignedIn()
-          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.auth.uid in chatParticipants(chatId)
           && request.resource.data.senderId == request.auth.uid
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('banned', false) != true;
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('banned', false) != true
+          && (isAdmin()
+            || (!(request.auth.uid in otherUser(chatId).get('blockedUids', []))
+              && (otherUser(chatId).get('msgPrivacy', 'everyone') != 'selected'
+                || request.auth.uid in otherUser(chatId).get('allowedUsers', []))));
         allow update: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
           && request.resource.data.senderId == resource.data.senderId
           && request.resource.data.createdAt == resource.data.createdAt
           && (
             (request.auth.uid == resource.data.senderId
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited', 'editedAt', 'reactions']))
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited', 'editedAt', 'reactions', 'history']))
             || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
           );
         allow delete: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
@@ -107,6 +154,60 @@ service cloud.firestore {
           && request.resource.data.senderId == request.auth.uid;
         allow update, delete: if false;
       }
+    }
+
+    // ---- Reports ----------------------------------------------------------
+    // Any signed-in user may report a user or a message. Only the admin
+    // may read or resolve reports. A reported message's text is visible
+    // to the admin ONLY here — nowhere else in the app.
+    match /reports/{reportId} {
+      allow create: if isSignedIn();
+      allow read, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // ---- Announcements ----------------------------------------------------
+    // The admin posts announcements; every signed-in user can read them.
+    match /announcements/{annId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---- Stories ----------------------------------------------------------
+    // Text/photo stories, 24h expiry. Read: owner, admin, everyone, or
+    // a user listed in allowedUids. Create: owner only, expiresAt within
+    // 24h of createdAt. Update: owner, or a viewer adding only themself
+    // to viewedBy (+1 viewCount). Delete: owner, admin, or anyone once
+    // the story has expired. Admin views are never recorded (client-side).
+    match /stories/{storyId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || isAdmin()
+        || resource.data.privacy == 'everyone'
+        || request.auth.uid in resource.data.get('allowedUids', [])
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.type == 'text'
+        && request.resource.data.privacy in ['everyone', 'contacts', 'custom']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.resource.data.createdAt
+        && request.resource.data.expiresAt <= request.resource.data.createdAt + duration.value(25, 'h');
+      allow update: if isSignedIn() && (
+        request.auth.uid == resource.data.userId
+        || (request.auth.uid != resource.data.userId
+          && (resource.data.privacy == 'everyone' || request.auth.uid in resource.data.get('allowedUids', []) || isAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewedBy', 'viewCount'])
+          && request.resource.data.viewedBy.diff(resource.data.get('viewedBy', {})).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.get('viewedBy', {}).get(request.auth.uid, false) == true
+          && request.resource.data.get('viewCount', 0) == resource.data.get('viewCount', 0) + 1)
+      );
+      allow delete: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || isAdmin()
+        || resource.data.expiresAt < request.time
+      );
     }
   }
 }

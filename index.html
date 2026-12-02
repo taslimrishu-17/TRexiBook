@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="stylesheet" href="styles.css?v=22">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}</script>
 </head>
 <body>
@@ -54,6 +54,11 @@
 
     <!-- Vocabulary -->
     <div id="tabVocab" class="tab-panel hidden">
+      <div class="card" id="myVocabCard">
+        <h3>My Vocabulary</h3>
+        <p class="muted" id="myVocabHint">Sign in to Messaging to save words here.</p>
+        <ul id="myVocabList" class="word-list"></ul>
+      </div>
       <div id="dailyWordBox" class="card daily-word">
         <h3>Word of the Day</h3>
         <div class="word-head">
@@ -127,6 +132,11 @@
 
     <!-- Messaging main (shown when signed in) -->
     <div id="msgMain" class="hidden">
+      <div id="annCard" class="card hidden">
+        <div class="row between"><strong>📢 Announcement</strong><button id="annDismissBtn" class="btn small secondary" type="button">Dismiss</button></div>
+        <p id="annText" style="margin:8px 0 0"></p>
+      </div>
+
       <div id="usernameBanner" class="card hidden">
         <h3>Choose your username</h3>
         <p class="muted">Others can find you only by your username. Pick a unique one — e.g. taslim.rishu17.</p>
@@ -158,6 +168,52 @@
           <button type="button" class="theme-btn" data-theme="purple"><span class="dot" style="background:#7c3aed"></span>Purple</button>
           <button type="button" class="theme-btn" data-theme="ocean"><span class="dot" style="background:#2563eb"></span>Ocean</button>
         </div>
+        <h4>Message privacy</h4>
+        <p class="muted">Who can message me</p>
+        <div class="row" id="privacyRow">
+          <button id="privacyEveryoneBtn" class="btn small secondary" type="button">Everyone</button>
+          <button id="privacySelectedBtn" class="btn small secondary" type="button">Selected users</button>
+        </div>
+        <div id="allowedBox" class="hidden">
+          <p class="muted">Only these people can message you:</p>
+          <div class="row">
+            <input id="allowedInput" type="text" placeholder="Type a username…" aria-label="Add allowed user" style="max-width:200px">
+            <button id="allowedAddBtn" class="btn small" type="button">Add</button>
+          </div>
+          <p id="allowedMsg" class="form-ok"></p>
+          <ul id="allowedList" class="user-list"></ul>
+        </div>
+        <h4>Read receipts</h4>
+        <p class="muted">Let others see when you have read their messages</p>
+        <div class="row" id="readReceiptsRow">
+          <button id="readReceiptsOnBtn" class="btn small" type="button">On</button>
+          <button id="readReceiptsOffBtn" class="btn small secondary" type="button">Off</button>
+        </div>
+        <h4>Online status</h4>
+        <p class="muted">Let others see when you are online</p>
+        <div class="row" id="onlineStatusRow">
+          <button id="onlineStatusOnBtn" class="btn small" type="button">On</button>
+          <button id="onlineStatusOffBtn" class="btn small secondary" type="button">Off</button>
+        </div>
+        <h4>Blocked users</h4>
+        <p class="muted" id="blockedEmpty">You haven't blocked anyone.</p>
+        <ul id="blockedList" class="user-list"></ul>
+        <div id="adminPhotoBox" class="hidden">
+          <h4>Profile photo</h4>
+          <div class="row">
+            <button id="photoPickBtn" class="btn small" type="button">Add profile photo</button>
+            <button id="photoRemoveBtn" class="btn small secondary hidden" type="button">Remove photo</button>
+          </div>
+          <p class="muted">Your photo is shown to everyone in chats and search.</p>
+          <input id="photoInput" type="file" accept="image/*" class="hidden">
+          <p id="photoMsg" class="form-ok"></p>
+        </div>
+        <h4 style="color:var(--danger)">Delete account</h4>
+        <p class="muted">This deletes your profile, username, saved words and notes. Your messages stay visible to the other side.</p>
+        <div class="row">
+          <button id="deleteAccountBtn" class="btn small danger" type="button">Delete my account</button>
+        </div>
+        <p id="deleteAccountMsg" class="form-error"></p>
         <div class="row">
           <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
           <button id="logoutBtn" class="btn small danger" type="button">Log out</button>
@@ -179,9 +235,34 @@
 
       <div class="chat-layout">
         <div>
+          <div class="card" id="storiesCard">
+            <div id="storiesRow" class="stories-row"></div>
+          </div>
+
           <div class="card">
             <h3>Your chats</h3>
+            <div class="chat-filters" id="chatFilters" role="tablist" aria-label="Chat filters">
+              <button type="button" class="filter-btn active" data-filter="all">All</button>
+              <button type="button" class="filter-btn" data-filter="unread">Unread</button>
+              <button type="button" class="filter-btn" data-filter="personal">Personal</button>
+              <button type="button" class="filter-btn" data-filter="archived">Archived</button>
+            </div>
             <ul id="chatList" class="chat-list"></ul>
+          </div>
+
+          <div class="card" id="savedCard">
+            <h3>⭐ Saved Messages</h3>
+            <p class="muted" id="savedEmpty">No saved messages yet. Long-press a message, then tap Star.</p>
+            <ul id="savedList" class="chat-list"></ul>
+          </div>
+
+          <div class="card" id="notesCard">
+            <h3>📝 My Notes</h3>
+            <div class="row">
+              <input id="noteInput" type="text" placeholder="Write a note…" aria-label="New note" style="flex:1;min-width:150px">
+              <button id="noteAddBtn" class="btn small" type="button">Add</button>
+            </div>
+            <ul id="notesList" class="word-list"></ul>
           </div>
 
           <div style="margin:12px 0">
@@ -198,21 +279,73 @@
 
           <div class="card hidden" id="adminCard">
             <h3>Admin Panel</h3>
+            <div class="admin-stats" id="adminStats">
+              <div class="stat-box"><span class="stat-num" id="statTotal">—</span><span class="stat-label">Total users</span></div>
+              <div class="stat-box"><span class="stat-num" id="statOnline">—</span><span class="stat-label">Online now</span></div>
+              <div class="stat-box"><span class="stat-num" id="statBanned">—</span><span class="stat-label">Banned</span></div>
+              <div class="stat-box"><span class="stat-num" id="statNew">—</span><span class="stat-label">New today</span></div>
+            </div>
+            <h4>Send announcement</h4>
+            <div class="row">
+              <input id="annInput" type="text" placeholder="Announcement for all users…" aria-label="Announcement text" style="flex:1;min-width:150px">
+              <button id="annSendBtn" class="btn small" type="button">Send</button>
+            </div>
+            <p id="annMsg" class="form-ok"></p>
+            <h4>Reports</h4>
+            <p class="muted" id="reportsEmpty">No open reports.</p>
+            <ul id="adminReportsList" class="user-list"></ul>
+            <h4>Users</h4>
+            <input id="adminSearchInput" type="text" placeholder="Search name, username or email…" aria-label="Search users" style="width:100%;margin-bottom:8px">
             <p class="muted" id="adminCount">—</p>
             <ul id="adminUserList" class="user-list"></ul>
+            <div id="userDetailCard" class="hidden" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+              <div class="row between"><h3 id="userDetailName" style="margin:0">—</h3><button id="userDetailClose" class="btn small secondary" type="button">Close</button></div>
+              <p class="muted" id="userDetailMeta"></p>
+              <p id="userDetailStatus" class="muted"></p>
+              <div class="row"><button id="userDetailMessageBtn" class="btn small" type="button">💬 Message</button></div>
+              <h4>Features used</h4>
+              <ul id="userDetailFeatures" class="word-list"></ul>
+              <h4>Chats</h4>
+              <ul id="userDetailChats" class="chat-list"></ul>
+            </div>
           </div>
         </div>
 
         <div class="card hidden" id="chatCard">
           <div class="chat-head">
             <button id="chatBackBtn" class="back-btn" type="button" aria-label="Back to chats">←</button>
+            <span id="chatAvatar" class="list-avatar chat-head-avatar hidden">?</span>
             <div class="chat-head-text">
               <h3 id="chatTitle">Select a chat</h3>
               <p id="chatStatus" class="chat-status"></p>
             </div>
+            <button id="msgSearchBtn" class="icon-btn" type="button" aria-label="Search in chat">🔍</button>
+            <button id="chatMenuBtn" class="icon-btn" type="button" aria-label="Chat options" aria-expanded="false">⋮</button>
+          </div>
+          <div id="chatMenu" class="chat-menu hidden">
+            <button id="menuPinnedBtn" type="button">📌 Pinned messages</button>
+            <button id="menuWallpaperBtn" type="button">🖼️ Chat wallpaper</button>
+            <button id="menuExportBtn" type="button">📤 Export chat</button>
+            <button id="menuReportBtn" type="button">🚩 Report user</button>
+          </div>
+          <div id="wallpaperRow" class="wallpaper-row hidden"></div>
+          <div id="pinnedPanel" class="pinned-panel hidden">
+            <div class="row between"><strong>📌 Pinned messages</strong><button id="pinnedCloseBtn" class="btn small secondary" type="button">Close</button></div>
+            <ul id="pinnedList" class="word-list"></ul>
+          </div>
+          <div id="msgSearchBar" class="msg-search-bar hidden">
+            <input id="msgSearchInput" type="search" placeholder="Search in this chat…" aria-label="Search in chat">
+            <button id="msgSearchPrev" class="btn small secondary" type="button" aria-label="Previous match">↑</button>
+            <button id="msgSearchNext" class="btn small secondary" type="button" aria-label="Next match">↓</button>
+            <span id="msgSearchCount" class="small">0/0</span>
+            <button id="msgSearchClose" class="btn small secondary" type="button" aria-label="Close search">✕</button>
           </div>
           <p id="chatHint" class="muted">Pick a person from Users to start messaging.</p>
           <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
+          <div id="replyBar" class="reply-bar hidden">
+            <div class="reply-bar-text"><span id="replyBarName"></span><span id="replyBarText"></span></div>
+            <button id="replyBarCancel" class="btn small secondary" type="button" aria-label="Cancel reply">✕</button>
+          </div>
           <div id="composer" class="composer hidden">
             <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
             <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
@@ -229,18 +362,141 @@
   <div id="msgSheet" class="msg-sheet hidden" role="dialog" aria-label="Message options">
     <div class="sheet-grip" aria-hidden="true"></div>
     <div id="msgSheetReacts" class="sheet-reacts" aria-label="React"></div>
+    <button id="msgSheetReply" type="button" class="sheet-btn">↩️ Reply</button>
+    <button id="msgSheetForward" type="button" class="sheet-btn">➡️ Forward</button>
+    <button id="msgSheetPin" type="button" class="sheet-btn">📌 Pin</button>
+    <button id="msgSheetStar" type="button" class="sheet-btn">⭐ Star</button>
+    <button id="msgSheetCopy" type="button" class="sheet-btn">📋 Copy</button>
+    <button id="msgSheetTranslate" type="button" class="sheet-btn">🌐 Translate</button>
+    <button id="msgSheetHistory" type="button" class="sheet-btn">🕘 Edit history</button>
+    <button id="msgSheetReport" type="button" class="sheet-btn danger-text">🚩 Report message</button>
     <button id="msgSheetEdit" type="button" class="sheet-btn">✏️ Edit</button>
     <button id="msgSheetDelete" type="button" class="sheet-btn danger-text">🗑️ Delete</button>
     <button id="msgSheetCancel" type="button" class="sheet-btn">Cancel</button>
   </div>
   <div id="confirmBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
-  <div id="confirmBox" class="confirm-box hidden" role="alertdialog" aria-modal="true" aria-label="Delete message">
-    <h3>Delete this message?</h3>
-    <p>This will delete it for everyone.</p>
+  <div id="confirmBox" class="confirm-box hidden" role="alertdialog" aria-modal="true" aria-label="Confirm">
+    <h3 id="confirmTitle">Delete this message?</h3>
+    <p id="confirmText">This will delete it for everyone.</p>
     <div class="confirm-btns">
       <button id="confirmCancel" type="button" class="btn secondary">Cancel</button>
       <button id="confirmDelete" type="button" class="btn danger">Delete</button>
     </div>
+  </div>
+
+  <!-- Chat-row options sheet (pin/archive/mute/block) -->
+  <div id="chatSheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="chatSheet" class="msg-sheet hidden" role="dialog" aria-label="Chat options">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <button id="chatSheetPin" type="button" class="sheet-btn">📌 Pin chat</button>
+    <button id="chatSheetArchive" type="button" class="sheet-btn">📥 Archive chat</button>
+    <button id="chatSheetMute" type="button" class="sheet-btn">🔇 Mute chat</button>
+    <button id="chatSheetBlock" type="button" class="sheet-btn danger-text">🚫 Block user</button>
+    <button id="chatSheetCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Forward picker -->
+  <div id="forwardBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="forwardSheet" class="msg-sheet hidden" role="dialog" aria-label="Forward message">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">Forward to…</h3>
+    <ul id="forwardChatList" class="user-list"></ul>
+    <div class="row" style="margin-top:10px">
+      <input id="forwardUserInput" type="text" placeholder="Or type a username…" aria-label="Forward to username" style="flex:1;min-width:120px">
+      <button id="forwardUserBtn" class="btn small" type="button">Send</button>
+    </div>
+    <p id="forwardMsg" class="form-ok"></p>
+    <button id="forwardCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Report reason picker -->
+  <div id="reportBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="reportSheet" class="msg-sheet hidden" role="dialog" aria-label="Report">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">Report</h3>
+    <p class="muted" id="reportSub" style="margin:0 0 8px"></p>
+    <button type="button" class="sheet-btn" data-reason="Spam">Spam</button>
+    <button type="button" class="sheet-btn" data-reason="Harassment">Harassment</button>
+    <button type="button" class="sheet-btn" data-reason="Inappropriate content">Inappropriate content</button>
+    <button type="button" class="sheet-btn" data-reason="Other">Other</button>
+    <button id="reportCancel" type="button" class="sheet-btn">Cancel</button>
+  </div>
+
+  <!-- Edit history -->
+  <div id="historyBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="historyBox" class="confirm-box hidden" role="dialog" aria-label="Edit history" style="text-align:left">
+    <h3>Edit history</h3>
+    <ul id="historyList" class="word-list"></ul>
+    <div class="confirm-btns"><button id="historyClose" type="button" class="btn secondary">Close</button></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Story creator -->
+  <div id="storyCreateBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="storyCreateSheet" class="msg-sheet hidden" role="dialog" aria-label="Create story">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">New story</h3>
+    <div id="storyTextBox">
+      <textarea id="storyTextInput" rows="3" placeholder="Write your story…" style="width:100%"></textarea>
+      <p class="muted" style="margin:6px 0">Background</p>
+      <div class="row" id="storyBgRow"></div>
+      <input id="storyCaptionInput" type="text" placeholder="Caption (optional)" style="width:100%;margin-top:8px">
+    </div>
+    <h4>Who can see it</h4>
+    <div class="row" id="storyPrivacyRow">
+      <button type="button" class="btn small secondary" data-story-privacy="everyone">Everyone</button>
+      <button type="button" class="btn small secondary" data-story-privacy="contacts">Contacts</button>
+      <button type="button" class="btn small secondary" data-story-privacy="custom">Custom</button>
+    </div>
+    <div id="storyCustomBox" class="hidden">
+      <div class="row">
+        <input id="storyCustomInput" type="text" placeholder="Type a username…" aria-label="Add person to story" style="flex:1;min-width:120px">
+        <button id="storyCustomAddBtn" class="btn small" type="button">Add</button>
+      </div>
+      <ul id="storyCustomList" class="user-list"></ul>
+    </div>
+    <h4>Your active stories</h4>
+    <ul id="storyMyList" class="word-list"></ul>
+    <p id="storyCreateMsg" class="form-ok"></p>
+    <div class="row" style="margin-top:10px">
+      <button id="storyPostBtn" class="btn" type="button">Post story</button>
+      <button id="storyCreateCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Full-screen story viewer -->
+  <div id="storyViewer" class="story-viewer hidden">
+    <div class="story-viewer-top">
+      <span id="storyViewerAvatar" class="list-avatar">?</span>
+      <div class="story-viewer-meta"><strong id="storyViewerName"></strong><span id="storyViewerTime" class="small"></span></div>
+      <button id="storyViewerClose" class="icon-btn" type="button" aria-label="Close story">✕</button>
+    </div>
+    <div id="storyViewerProgress" class="story-progress"></div>
+    <div id="storyViewerBody" class="story-viewer-body"></div>
+    <div id="storyViewerCaption" class="story-viewer-caption"></div>
+    <div id="storyViewerViews" class="story-viewer-views hidden"></div>
+    <div class="story-viewer-actions">
+      <button id="storyViewerPrev" class="icon-btn" type="button" aria-label="Previous story">‹</button>
+      <input id="storyViewerReplyInput" type="text" placeholder="Reply…" aria-label="Reply to story">
+      <button id="storyViewerReplyBtn" class="btn small" type="button">Send</button>
+      <button id="storyViewerNext" class="icon-btn" type="button" aria-label="Next story">›</button>
+    </div>
+    <div class="story-viewer-actions" style="justify-content:center">
+      <button id="storyViewerMuteBtn" class="btn small secondary" type="button">Mute story</button>
+      <button id="storyViewerReportBtn" class="btn small secondary" type="button">Report story</button>
+      <button id="storyViewerDeleteBtn" class="btn small danger hidden" type="button">Delete story</button>
+    </div>
+  </div>
+
+  <!-- Admin chat preview (read-only) -->
+  <div id="chatPreview" class="story-viewer hidden">
+    <div class="story-viewer-top">
+      <div class="story-viewer-meta"><strong id="chatPreviewTitle"></strong><span id="chatPreviewSub" class="small">Read-only preview</span></div>
+      <button id="chatPreviewClose" class="icon-btn" type="button" aria-label="Close preview">✕</button>
+    </div>
+    <ul id="chatPreviewMessages" class="msg-list" style="flex:1;min-height:0;max-height:none"></ul>
   </div>
 </main>
 
@@ -254,7 +510,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=21"></script>
-<script src="app.js?v=21" defer></script>
+<script src="firebase-config.js?v=22"></script>
+<script src="app.js?v=22" defer></script>
 </body>
 </html>
