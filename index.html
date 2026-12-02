@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#0f766e">
 <script>try{if(sessionStorage.getItem("tb-splash"))document.documentElement.className+=" no-splash";}catch(e){}</script>
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=33">
-<link rel="stylesheet" href="polish.css?v=33">
+<link rel="stylesheet" href="styles.css?v=34">
+<link rel="stylesheet" href="polish.css?v=34">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
 </head>
 <body>
@@ -190,7 +190,7 @@
     <!-- Messaging main (shown when signed in) -->
     <div id="msgMain" class="hidden">
       <div id="annCard" class="card hidden">
-        <div class="row between"><strong><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg> Announcement</strong><button id="annDismissBtn" class="btn small secondary" type="button">Dismiss</button></div>
+        <div class="row between"><strong><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg> Announcement</strong><span class="row" style="gap:6px"><button id="annDeleteBtn" class="btn small secondary hidden" type="button">Delete</button><button id="annDismissBtn" class="btn small secondary" type="button">Dismiss</button></span></div>
         <p id="annText" style="margin:8px 0 0"></p>
       </div>
 
@@ -210,6 +210,12 @@
 
       <div class="chat-layout">
         <div id="msgPanelChats" class="msg-panel on">
+          <!-- (?v=34, update self-check) Shows only when the live ?v is newer than the running one. -->
+          <div id="updateBanner" class="update-banner hidden">
+            <span>নতুন update এসেছে</span>
+            <button id="updateReloadBtn" class="update-reload-btn" type="button">Reload</button>
+            <button id="updateDismissBtn" class="update-dismiss-btn" type="button" aria-label="Dismiss">✕</button>
+          </div>
           <div class="card" id="storiesCard">
             <div id="storiesRow" class="stories-row"></div>
           </div>
@@ -251,6 +257,12 @@
               <p id="youProfileHandle" class="muted" style="margin:2px 0"></p>
             </div>
           </div>
+          <!-- (?v=34, queue #64) Long "Setting" button, directly below the profile card. One button only. -->
+          <button id="youSettingBtn" class="card you-setting-card" type="button">
+            <span class="you-setting-ico"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+            <span class="you-setting-title">Setting</span>
+            <span class="privacy-row-chev">›</span>
+          </button>
         </div>
 
         <div class="card hidden" id="chatCard">
@@ -424,7 +436,7 @@
         <div class="c-sec c-logout-sec">
           <button id="settingsLogoutBtn" class="crystal-logout" type="button">↩ Log Out</button>
         </div>
-<p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v33</p>
+<p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v34</p>
       </div>
   </section>
 
@@ -740,7 +752,7 @@
   </section>
 
 
-  <!-- Full-screen New Message (?v=33): pending message requests + new senders, from the ⋮ menu -->
+  <!-- Full-screen New Message (?v=34): pending message requests + new senders, from the ⋮ menu -->
   <section id="newMsgView" class="full-view hidden" aria-label="New Message">
     <div class="msg-head">
       <button id="newMsgBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
@@ -849,7 +861,7 @@
   </section>
 
 
-  <!-- Full-screen chat profile (?v=33): tap the name/avatar in a chat header -->
+  <!-- Full-screen chat profile (?v=34): tap the name/avatar in a chat header -->
   <section id="chatProfileView" class="full-view hidden" aria-label="Profile">
     <div class="msg-head">
       <button id="chatProfileBackBtn" class="back-btn" type="button" aria-label="Back to chat">←</button>
@@ -1271,8 +1283,8 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=33"></script>
-<script src="app.js?v=33" defer></script>
-<script src="polish.js?v=33" defer></script>
+<script src="firebase-config.js?v=34"></script>
+<script src="app.js?v=34" defer></script>
+<script src="polish.js?v=34" defer></script>
 </body>
 </html>

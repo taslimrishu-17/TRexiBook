@@ -9,8 +9,8 @@
 @keyframes msgInL { from { opacity: 0; transform: translateX(-14px) scale(.96); } to { opacity: 1; transform: none; } }
 
 /* ---- Fast: no fixed-attachment repaint; soft glow is one cheap fixed layer ---- */
-html { scrollbar-width: thin; }
-body { background: var(--bg); background-image: radial-gradient(520px 280px at 100% -60px, var(--accent-soft), transparent 70%); overscroll-behavior-y: contain; } /* (?v=29) POC wash kept: polish background-image:none would erase it */
+html { scrollbar-width: thin; overscroll-behavior: none; } /* (?v=34, queue #63) contain does not stop the WebView rubber-band; none kills it everywhere — normal scrolling still works, only the end-bounce goes away */
+body { background: var(--bg); background-image: radial-gradient(520px 280px at 100% -60px, var(--accent-soft), transparent 70%); overscroll-behavior: none; } /* (?v=29) POC wash kept: polish background-image:none would erase it */
 body::before {
   content: ""; position: fixed; left: 0; right: 0; top: 0; height: 280px; z-index: -1; pointer-events: none;
   background: radial-gradient(520px 220px at 50% 0, var(--accent-soft), transparent 72%); opacity: .7;

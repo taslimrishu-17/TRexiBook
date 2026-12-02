@@ -214,6 +214,8 @@
   var unreadCount = 0;
   var usersByUid = {};   // uid -> { displayName, username, presence } — NEVER email/phone for others (see publicName)
   var usersLoaded = false; // true once the first users snapshot has arrived
+  var loginUsername = ""; // (?v=34, queue #58) username typed as the login identifier, for the profile self-heal
+  var usernameHealTried = false; // (?v=34, queue #58) the heal runs once per sign-in
   var ADMIN_UID = "kXPTW4rYBzd3SVYpgbDpEBEE6xj2";
   // (?v=32) Designed SVG UI icons — replace emoji chrome icons.
   // Reactions, the emoji picker, stickers and message text keep emoji.
@@ -731,7 +733,7 @@
     $("navDictBtn").classList.toggle("active", dict);
     $("navMsgBtn").classList.toggle("active", !dict);
     // Messaging-only listeners start/stop with the view (?v=22 quality).
-    if (dict) { closeAllViews(); stopMsgExtras(); } else startMsgExtras();
+    if (dict) { closeAllViews(); stopMsgExtras(); } else { startMsgExtras(); checkForUpdate(); }
     updateMsgBar();
   }
   function updateBadge() {
@@ -978,6 +980,17 @@
     closeAllViews();
     openFullView("settingsView", "settings-open");
     renderSettingsToggles(); renderPrivacyUI(); renderBlockedList(); renderPrivacySection(); updateLinkUI(); renderAccountSection();
+  }
+  // (?v=34, queue #57) Moved to top level: closeSettingsView (also top
+  // level) calls this, but the old definition lived inside init() — out
+  // of scope there — so every Settings back tap threw
+  // "disarmDeleteAccount is not defined" and the view never closed.
+  // Reproduced in jsdom on the live ?v=33 code: Settings stayed open
+  // after the back tap, and system back crashed with the same error.
+  function disarmDeleteAccount() {
+    var b = $("deleteAccountBtn"), t = $("deleteAccountTitle");
+    if (b) b.removeAttribute("data-armed");
+    if (t) t.textContent = "Delete account";
   }
   function closeSettingsView() { disarmDeleteAccount(); closeFullView("settingsView", "settings-open"); }
   function openFindView() {
@@ -1824,7 +1837,10 @@
         addDoc: fsMod.addDoc, updateDoc: fsMod.updateDoc, deleteDoc: fsMod.deleteDoc, query: fsMod.query, where: fsMod.where,
         orderBy: fsMod.orderBy, limit: fsMod.limit, onSnapshot: fsMod.onSnapshot, serverTimestamp: fsMod.serverTimestamp,
         getDocs: fsMod.getDocs, arrayUnion: fsMod.arrayUnion, arrayRemove: fsMod.arrayRemove,
-        increment: fsMod.increment, deleteField: fsMod.deleteField
+        increment: fsMod.increment, deleteField: fsMod.deleteField,
+        // (?v=34, queue #58) Atomic signup writes: writeBatch so the 5
+        // profile/index docs land together or not at all.
+        writeBatch: fsMod.writeBatch
       };
       $("msgSetup").classList.add("hidden");
       fb.onAuth(fb.auth, onAuthChanged);
@@ -2007,6 +2023,27 @@
     // the banner message belongs to the CURRENT username state only.
     if (!name && $("bannerUsernameMsg")) $("bannerUsernameMsg").textContent = "";
   }
+  // (?v=34, queue #58) Self-heal for accounts whose signup profile
+  // never landed (half-written profile — indexes exist, users doc has
+  // no username): if the user logged in WITH their username and the
+  // profile has none, verify the usernames index doc belongs to this
+  // uid and attach it. Runs once per sign-in; a failed check clears
+  // the remembered name so it never loops.
+  function healMissingUsername() {
+    if (!fb || !currentUser || !loginUsername || usernameHealTried) return;
+    var my = usersByUid[currentUser.uid];
+    if (my && my.username) { loginUsername = ""; return; }
+    usernameHealTried = true;
+    fb.getDoc(fb.doc(fb.db, "usernames", loginUsername)).then(function (d) {
+      if (!d.exists() || d.data().uid !== currentUser.uid) { loginUsername = ""; return; }
+      return fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { username: loginUsername }, { merge: true }).then(function () {
+        if (usersByUid[currentUser.uid]) usersByUid[currentUser.uid].username = loginUsername;
+        loginUsername = "";
+        updateUsernameUI();
+        renderAccountSection();
+      });
+    }).catch(function () {});
+  }
   function claimUsername(raw, msgEl) {
     var clean = (raw || "").trim().toLowerCase();
     if (!fb || !currentUser) return;
@@ -2126,17 +2163,114 @@
      display name on this device (localStorage, max 5), and every
      switch still asks for the password. */
   var SAVED_ACCOUNTS_KEY = "trexibook-accounts";
+  var SAVED_SESSIONS_KEY = "trexibook-sessions"; // (?v=34) per-account SDK session snapshots {uid: {email, name, key, value, savedAt}}
+  var SWITCHING_FLAG_KEY = "trexibook-switching"; // (?v=34) uid being switched to (sessionStorage); cleared once restored
   function getSavedAccounts() {
     try { var l = JSON.parse(localStorage.getItem(SAVED_ACCOUNTS_KEY) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
   }
   function saveSavedAccounts(list) {
     try { localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(list.slice(0, 5))); } catch (e) {}
   }
-  function recordSavedAccount(email, name) {
+  function recordSavedAccount(email, name, uid) {
     if (!email) return;
     var list = getSavedAccounts().filter(function (a) { return (a.email || "").toLowerCase() !== email.toLowerCase(); });
-    list.unshift({ email: email, name: name || email.split("@")[0] });
+    list.unshift({ email: email, name: name || email.split("@")[0], uid: uid || "" });
     saveSavedAccounts(list);
+  }
+  // (?v=34) Password-free account switching: the Firebase JS SDK keeps
+  // the signed-in session (refresh token) in its own persistence key —
+  // localStorage "firebase:authUser:<apiKey>:[DEFAULT]" (browserLocal
+  // persistence; the same key in sessionStorage for SESSION persistence).
+  // We snapshot that value per account and restore it on switch, then
+  // reload so the SDK restores the session. No password is ever stored
+  // anywhere — the snapshot IS the SDK's own stored session.
+  function authPersistKey() {
+    var cfg = window.TREXIBOOK_FIREBASE_CONFIG || {};
+    if (cfg.apiKey) return "firebase:authUser:" + cfg.apiKey + ":[DEFAULT]";
+    return null;
+  }
+  function findPersistedAuth() {
+    // Returns {store, key, value} for the SDK's persisted session, if any.
+    var key = authPersistKey();
+    var stores = [{ name: "local", store: function () { return localStorage; } },
+                  { name: "session", store: function () { return sessionStorage; } }];
+    var i, s, v;
+    function read(st, k) { try { return st.getItem(k); } catch (e) { return null; } }
+    if (key) {
+      for (i = 0; i < stores.length; i++) {
+        v = read(stores[i].store(), key);
+        if (v) return { store: stores[i].name, key: key, value: v };
+      }
+    }
+    // Fallback: scan for any firebase:authUser: key (SDK format guard).
+    for (i = 0; i < stores.length; i++) {
+      try {
+        var st = stores[i].store();
+        for (var j = 0; j < st.length; j++) {
+          var k = st.key(j);
+          if (k && k.indexOf("firebase:authUser:") === 0) {
+            v = st.getItem(k);
+            if (v) return { store: stores[i].name, key: k, value: v };
+          }
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+  function getSavedSessions() {
+    try { var m = JSON.parse(localStorage.getItem(SAVED_SESSIONS_KEY) || "{}"); return (m && typeof m === "object") ? m : {}; } catch (e) { return {}; }
+  }
+  function saveSavedSessions(map) {
+    try { localStorage.setItem(SAVED_SESSIONS_KEY, JSON.stringify(map || {})); } catch (e) {}
+  }
+  function snapshotSession() {
+    // Save the CURRENT signed-in session so it can be switched back to
+    // later without a password. Prunes snapshots for accounts no longer
+    // in the saved list (max 5 accounts either way).
+    if (!currentUser) return;
+    var found = findPersistedAuth();
+    var map = getSavedSessions();
+    var keep = {};
+    getSavedAccounts().forEach(function (a) {
+      if (a.uid) keep[a.uid] = true;
+      else if (a.email) keep["email:" + a.email.toLowerCase()] = true;
+    });
+    Object.keys(map).forEach(function (k) {
+      if (!keep[k] && !keep["email:" + ((map[k] && map[k].email) || "").toLowerCase()]) delete map[k];
+    });
+    if (found && found.value) {
+      map[currentUser.uid] = { email: currentUser.email || "", name: currentUser.displayName || "", key: found.key, value: found.value, savedAt: Date.now() };
+    }
+    saveSavedSessions(map);
+  }
+  function sessionForAccount(a) {
+    // Find a saved session snapshot for a saved-accounts entry (by uid,
+    // else by email — older entries have no uid).
+    var map = getSavedSessions();
+    if (a.uid && map[a.uid]) return { uid: a.uid, snap: map[a.uid] };
+    var em = (a.email || "").toLowerCase();
+    var k;
+    for (k in map) {
+      if (map[k] && (map[k].email || "").toLowerCase() === em) return { uid: k, snap: map[k] };
+    }
+    return null;
+  }
+  function clearSavedSession(uid, email, removeEntry) {
+    // Drop a saved session snapshot. With removeEntry, the saved-accounts
+    // entry goes too (explicit logout: next time needs a password login).
+    // Without it (stale snapshot after a failed switch), the entry stays
+    // so the next tap falls back to the pre-filled login screen.
+    var map = getSavedSessions();
+    if (uid && map[uid]) delete map[uid];
+    var em = (email || "").toLowerCase();
+    Object.keys(map).forEach(function (k) { if (((map[k] && map[k].email) || "").toLowerCase() === em) delete map[k]; });
+    saveSavedSessions(map);
+    if (removeEntry) {
+      var list = getSavedAccounts().filter(function (a) {
+        return (uid ? a.uid !== uid : true) && (a.email || "").toLowerCase() !== em;
+      });
+      saveSavedAccounts(list);
+    }
   }
   function openAccountSheet(title, bodyHtml) {
     $("accountSheetTitle").textContent = title;
@@ -2163,7 +2297,30 @@
   }
   function switchToAccount(email) {
     if (!fb || !email) return;
+    var entry = null;
+    getSavedAccounts().forEach(function (a) { if ((a.email || "").toLowerCase() === email.toLowerCase()) entry = a; });
+    var found = entry ? sessionForAccount(entry) : null;
     closeAccountSheet();
+    if (found && found.snap && found.snap.value) {
+      // (?v=34) Password-free switch: snapshot the current session
+      // first (so we can come back to it), restore the target's
+      // snapshot into the SDK's persistence key, and reload — the SDK
+      // restores the session on boot. No password, no login screen.
+      snapshotSession();
+      var key = found.snap.key || authPersistKey();
+      try {
+        if (key) {
+          localStorage.setItem(key, found.snap.value);
+          try { sessionStorage.removeItem(key); } catch (e) {}
+        }
+        try { sessionStorage.setItem(SWITCHING_FLAG_KEY, found.uid); } catch (e) {}
+      } catch (e) {}
+      location.reload();
+      return;
+    }
+    // No saved session for this account (logged out before, or the
+    // session expired): fall back to the old flow — sign out and
+    // pre-fill the login screen with this email.
     fb.signOutFn(fb.auth).then(function () {
       $("authEmail").value = email;
       $("authPassword").value = "";
@@ -2181,7 +2338,12 @@
       var em = $("authEmail"); if (em) em.focus();
     });
   }
-  function doLogout() { if (fb) fb.signOutFn(fb.auth); }
+  function doLogout() {
+    // (?v=34) Logging out clears this account's saved session AND its
+    // saved-accounts entry: next time it needs a password login again.
+    if (currentUser) clearSavedSession(currentUser.uid, currentUser.email, true);
+    if (fb) fb.signOutFn(fb.auth);
+  }
   function renderAccountSection() {
     if (!currentUser) return;
     var my = me() || {};
@@ -2356,6 +2518,40 @@
     var apk = "";
     try { apk = new URLSearchParams(window.location.search).get("apk") || ""; } catch (e) {}
     el.textContent = (apk ? "App " + apk + " • " : "") + (webV ? "Web v" + webV : "Web");
+  }
+
+  /* ---------- "Update available" self-check (?v=34) ----------
+     The APK loads the Pages URL once and Android may resume a cached
+     old copy, so fixes can sit live on the web while the phone still
+     runs an older build. On Dictionary load and on Messaging open
+     (once per session) fetch the live index with a cache-buster and
+     compare its ?v with this page's own ?v (same selector as
+     renderVersionLine). If live is newer, show a small dismissible
+     banner above the chat list; Reload does location.reload(). NEVER
+     auto-reloads (he could be mid-chat); silent when up to date or
+     offline; no version numbers are shown to him. */
+  var updateCheckDone = false;
+  function checkForUpdate() {
+    if (updateCheckDone) return;
+    updateCheckDone = true;
+    var mine = 0;
+    try {
+      var sc = document.querySelector('script[src*="app.js?v="]');
+      var mm = sc && sc.src.match(/app\.js\?v=(\d+)/);
+      if (mm) mine = parseInt(mm[1], 10);
+    } catch (e) {}
+    if (!mine) return;
+    fetch(location.pathname + "?livecheck=" + Date.now(), { cache: "no-store" }).then(function (res) {
+      if (!res.ok) return null;
+      return res.text();
+    }).then(function (html) {
+      if (!html) return;
+      var m = html.match(/app\.js\?v=(\d+)/);
+      if (m && parseInt(m[1], 10) > mine) {
+        var b = $("updateBanner");
+        if (b) b.classList.remove("hidden");
+      }
+    }).catch(function () { /* offline — stay silent */ });
   }
 
   /* ---------- Polls (?v=24) ----------
@@ -2542,6 +2738,17 @@
     var prevUid = currentUser && currentUser.uid;
     currentUser = user;
     if (!user) {
+      loginUsername = ""; usernameHealTried = false; // (?v=34, queue #58) fresh heal state per sign-in
+      // (?v=34) A password-free switch that did not restore (stale /
+      // revoked refresh token): drop that snapshot so the next tap
+      // falls back to the pre-filled login screen instead of looping.
+      try {
+        var sw = sessionStorage.getItem(SWITCHING_FLAG_KEY);
+        if (sw) {
+          sessionStorage.removeItem(SWITCHING_FLAG_KEY);
+          clearSavedSession(sw, "", false);
+        }
+      } catch (e) {}
       stopPresence();
       markOfflineUid(prevUid);
       stopSubListeners();
@@ -2560,6 +2767,8 @@
       updateMsgBar();
       return;
     }
+    usernameHealTried = false; // (?v=34, queue #58) fresh heal attempt for this sign-in
+    try { sessionStorage.removeItem(SWITCHING_FLAG_KEY); } catch (e) {} // (?v=34) password-free switch restored OK
     $("authCard").classList.add("hidden");
     $("msgMain").classList.remove("hidden");
     renderYouProfile();
@@ -2573,7 +2782,8 @@
     $("profileEmail").textContent = user.email;
     // (?v=24) Remember this account on the device for the Account
     // switcher — email + display name only, never the password.
-    recordSavedAccount(user.email, user.displayName || name);
+    recordSavedAccount(user.email, user.displayName || name, user.uid);
+    snapshotSession(); // (?v=34) save this session so it can be switched back to without a password
     $("settingsAdminBtn").classList.toggle("hidden", user.uid !== ADMIN_UID);
     $("adminPhotoBox").classList.toggle("hidden", user.uid !== ADMIN_UID);
     updateUsernameUI();
@@ -2622,36 +2832,49 @@
         if (results[1].exists()) { setSignupError("This number is already in use."); return; }
         return fb.createUser(fb.auth, email, password).then(function (cred) {
           var u = cred.user;
-          // (?v=32, Defect A hardening) The profile/index writes are
-          // idempotent (same doc IDs + data), so a transient failure
-          // retries the whole set once instead of stranding the user
-          // signed in with a half-written profile.
-          function buildJobs() {
-            var jobs = [];
-            if (name) jobs.push(fb.updateProfile(u, { displayName: name }));
+          // (?v=34, queue #58) ROOT CAUSE of "username asked again
+          // after login": the old code wrote the 5 profile/index docs
+          // as 5 parallel setDocs with a blind retry. A transient
+          // failure left a HALF-WRITTEN profile (indexes exist, users
+          // doc missing — seen live on Nahid, Eliza Test and testlook01),
+          // and the retry could never finish it: re-creating an
+          // already-written index doc evaluates as UPDATE under the
+          // rules (allow update: if false), so the retry always
+          // rejected and the user was stranded signed in with no
+          // profile. The writes themselves are fine (proven live with
+          // a real user token: all 5 return 200). Fix: ONE atomic
+          // write batch — all 5 docs land together or none do — so a
+          // transient failure leaves NOTHING half-written and the
+          // retry runs clean. updateProfile stays separate (Auth,
+          // not Firestore) and runs first; if it fails the batch
+          // still runs (the users doc carries the display name too).
+          function signupBatch() {
+            var b = fb.writeBatch(fb.db);
             // (?v=24) Email/phone never go on the public users doc — they
-          // live in privateContacts/{uid} (owner+admin only). The index
-          // docs (usernames/phones/emails) carry {uid, email} so login
-          // and Find can resolve an identifier to the account email.
-          // Profile doc: uid, displayName, photoURL, username, createdAt — NO password, NO email/phone.
-          jobs.push(fb.setDoc(fb.doc(fb.db, "users", u.uid), {
-            uid: u.uid, displayName: name || email.split("@")[0],
-            photoURL: u.photoURL || "", username: username, gender: signupGender, createdAt: fb.serverTimestamp()
-          }));
-          jobs.push(fb.setDoc(fb.doc(fb.db, "privateContacts", u.uid), { email: email, phone: phone }));
-          jobs.push(fb.setDoc(fb.doc(fb.db, "emails", email.toLowerCase()), { uid: u.uid, email: email }));
-          jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", username), { uid: u.uid, email: email }));
-            jobs.push(fb.setDoc(fb.doc(fb.db, "phones", phone), { uid: u.uid, email: email }));
-            return jobs;
+            // live in privateContacts/{uid} (owner+admin only). The index
+            // docs (usernames/phones/emails) carry {uid, email} so login
+            // and Find can resolve an identifier to the account email.
+            // Profile doc: uid, displayName, photoURL, username, createdAt — NO password, NO email/phone.
+            b.set(fb.doc(fb.db, "users", u.uid), {
+              uid: u.uid, displayName: name || email.split("@")[0],
+              photoURL: u.photoURL || "", username: username, gender: signupGender, createdAt: fb.serverTimestamp()
+            });
+            b.set(fb.doc(fb.db, "privateContacts", u.uid), { email: email, phone: phone });
+            b.set(fb.doc(fb.db, "emails", email.toLowerCase()), { uid: u.uid, email: email });
+            b.set(fb.doc(fb.db, "usernames", username), { uid: u.uid, email: email });
+            b.set(fb.doc(fb.db, "phones", phone), { uid: u.uid, email: email });
+            return b.commit();
           }
           // (?v=25, queue #30 fix) Do NOT auto-enter the app after
           // signup: once every profile/index doc is written, sign
           // out and return to the Login panel, pre-filled with the
-          // new email, so the user logs in from there. If any doc
-          // write fails, Promise.all rejects — the outer catch shows
-          // the error and nothing here runs (no sign-out, no panel
-          // switch).
-          return Promise.all(buildJobs()).catch(function () { return Promise.all(buildJobs()); }).then(function () {
+          // new email, so the user logs in from there. If the batch
+          // fails, the outer catch shows the error and nothing here
+          // runs (no sign-out, no panel switch).
+          var profileJob = name ? fb.updateProfile(u, { displayName: name }) : Promise.resolve();
+          return profileJob.catch(function () {}).then(function () {
+            return signupBatch().catch(function () { return signupBatch(); });
+          }).then(function () {
             return fb.signOutFn(fb.auth);
           }).then(function () {
             $("authEmail").value = email;
@@ -2665,6 +2888,12 @@
       var identifier = $("authEmail").value.trim();
       var password = $("authPassword").value; // used only for this Firebase Auth call, never stored
       if (!identifier || !password) { setAuthError("Enter your username, email or phone number and password."); return; }
+      // (?v=34, queue #58) Remember a username used as the login
+      // identifier: if the profile lost its username, the snapshot
+      // heal re-attaches it (verified against the usernames index)
+      // instead of asking for a username again.
+      loginUsername = "";
+      if (identifier.indexOf("@") === -1 && !normalizePhone(identifier)) loginUsername = identifier.toLowerCase();
       if (password.length < 6) { setAuthError("Password must be at least 6 characters."); return; }
       // Log in with username, email or phone: resolve to the account
       // email first, then sign in with email+password as before.
@@ -2940,6 +3169,7 @@
       });
       usersLoaded = true;
       updateUsernameUI();
+      healMissingUsername(); // (?v=34, queue #58) re-attach a lost username after a username-login
       updateBioUI();
       renderGenderUI();
       ensurePrivateContacts();
@@ -3034,23 +3264,16 @@
       wireFindButtons();
     }
     if (!q) {
-      // (?v=32, queue #43) Serial list: the admin pinned at the top,
-      // then everyone else alphabetically by display name (fallback
-      // @username). Self + banned + blocked are excluded (isVisible).
-      var all = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; }).filter(function (u) { return isVisible(u); });
-      all.sort(function (a, b) {
-        var na = (publicName(a, "") || ("@" + (a.username || ""))).toLowerCase();
-        var nb = (publicName(b, "") || ("@" + (b.username || ""))).toLowerCase();
-        return na < nb ? -1 : (na > nb ? 1 : 0);
-      });
-      list.innerHTML = (admin ? findRow(admin, true) : "") + all.map(function (u) { return findRow(u, false); }).join("");
-      empty.textContent = "No users yet.";
-      empty.classList.toggle("hidden", all.length > 0 || !!admin);
-      wireFindButtons();
+      // (?v=34) Empty search shows ONLY the admin, pinned at the top
+      // (showMatches always prepends the admin row). Nobody else is
+      // listed until an exact username / phone / email is typed —
+      // this replaces the #43 serial list of all users.
+      showMatches([]);
       return;
     }
-    if (rawQ.indexOf("@") !== -1) {
+    if (rawQ.indexOf("@") > 0) {
       // Email: exact, case-insensitive, via the emails index.
+      // ("@" at position 0 means a username like @testlook01, not email.)
       var token = ++findSearchToken;
       fb.getDoc(fb.doc(fb.db, "emails", q)).then(function (d) {
         if (token !== findSearchToken) return;
@@ -3070,15 +3293,13 @@
       }).catch(function () { if (token === findSearchToken) showMatches([]); });
       return;
     }
-    // Username: contains-match (as before), sorted alphabetically.
-    // Blocked users never appear.
+    // (?v=34) Username: EXACT match only — the full username must be
+    // typed (a leading "@" is ignored, so @testlook01 works too).
+    // Partial typing ("olpo aktu") shows nobody new; the admin row
+    // always stays on top via showMatches. Blocked users never appear.
+    var uname = q.charAt(0) === "@" ? q.slice(1) : q;
     var matches = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; }).filter(function (u) {
-      return isVisible(u) && u.username && u.username.toLowerCase().indexOf(q) !== -1;
-    });
-    matches.sort(function (a, b) {
-      var na = (publicName(a, "") || ("@" + (a.username || ""))).toLowerCase();
-      var nb = (publicName(b, "") || ("@" + (b.username || ""))).toLowerCase();
-      return na < nb ? -1 : (na > nb ? 1 : 0);
+      return isVisible(u) && u.username && u.username.toLowerCase() === uname;
     });
     showMatches(matches);
   }
@@ -5452,6 +5673,7 @@
       }).then(function () {
         return fb.deleteUser(currentUser);
       }).then(function () {
+        clearSavedSession(uid, email, true); // (?v=34) deleted account leaves no saved session behind
         showToast("Account deleted.");
       }).catch(function (e) {
         if (e && e.code === "auth/requires-recent-login") {
@@ -5484,6 +5706,9 @@
       if (getDismissedAnn().indexOf(first.id) !== -1) { $("annCard").classList.add("hidden"); return; }
       $("annText").textContent = first.data.text || "";
       $("annCard").setAttribute("data-ann-id", first.id);
+      // (?v=34, queue #59) Delete is admin-only; Dismiss (hide for me)
+      // stays for everyone. Rules already allow admin delete.
+      $("annDeleteBtn").classList.toggle("hidden", !isAdminUser());
       $("annCard").classList.remove("hidden");
     });
   }
@@ -6486,6 +6711,13 @@
     $("msgMenuNewBtn").addEventListener("click", function () { closeMsgMenu(); openNewMsgView(); });
     $("msgMenuSavedBtn").addEventListener("click", function () { closeMsgMenu(); openSavedView(); });
     $("msgMenuSettingBtn").addEventListener("click", function () { closeMsgMenu(); openSettingsView(); });
+    // (?v=34, queue #64) You tab long "Setting" button -> full-screen Settings view.
+    $("youSettingBtn").addEventListener("click", function () { openSettingsView(); });
+    // (?v=34, update self-check) Banner buttons; the check itself runs once
+    // per session from init() (Dictionary load) and switchView (Messaging open).
+    $("updateReloadBtn").addEventListener("click", function () { location.reload(); });
+    $("updateDismissBtn").addEventListener("click", function () { $("updateBanner").classList.add("hidden"); });
+    checkForUpdate();
     // (?v=32) One capture-phase outside-tap handler for the backdrop-less
     // menus: ⋮ menu, chat header menu, emoji picker. Tapping anywhere
     // outside closes it (no re-tap on the same button needed) and the
@@ -7484,11 +7716,9 @@
     // (icon chip, subtitle, chevron must survive the arm/reset).
     // (?v=32, Defect D) The arm persists until the user confirms or
     // taps elsewhere — no timer, no re-render disarms it.
-    function disarmDeleteAccount() {
-      var b = $("deleteAccountBtn"), t = $("deleteAccountTitle");
-      if (b) b.removeAttribute("data-armed");
-      if (t) t.textContent = "Delete account";
-    }
+    // (?v=34, queue #57) disarmDeleteAccount now lives at top level
+    // (next to closeSettingsView, which calls it); the old copy here
+    // inside init() was out of scope there.
     function wireDeleteAccount(btn, titleEl) {
       if (!btn || !titleEl) return;
       btn.addEventListener("click", function () {
@@ -7512,6 +7742,19 @@
         try { localStorage.setItem("trexibook-dismissed-ann", JSON.stringify(list)); } catch (e) {}
       }
       $("annCard").classList.add("hidden");
+    });
+    // (?v=34, queue #59) Admin-only Delete on the announcement card:
+    // unlike Dismiss (hides it for me only), this deletes the doc so
+    // it disappears for everyone. Rules already allow admin delete
+    // (firestore.rules announcements: create/update/delete if isAdmin).
+    $("annDeleteBtn").addEventListener("click", function () {
+      var id = $("annCard").getAttribute("data-ann-id");
+      if (!id || !isAdminUser()) return;
+      openConfirm("Delete this announcement?", "This deletes it for everyone.", "Delete", function () {
+        fb.deleteDoc(fb.doc(fb.db, "announcements", id)).then(function () {
+          showToast("Announcement deleted.");
+        }).catch(function () { showToast("Could not delete the announcement"); });
+      });
     });
     $("annSendBtn").addEventListener("click", function () {
       var t = $("annInput").value.trim();
