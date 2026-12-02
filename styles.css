@@ -25,6 +25,12 @@
   --shadow-lg: 0 18px 40px -18px rgba(15, 118, 110, .35);
   --font: "Hind Siliguri", "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ease: cubic-bezier(.22, .9, .3, 1);
+  --spring: cubic-bezier(.34, 1.32, .64, 1);
+  --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706);
+  --nav: #0f172a;
+  --navi: #94a3b8;
+  --navp: rgba(45, 212, 191, .18);
+  --nava: #5eead4;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -32,8 +38,6 @@ html, body { margin: 0; padding: 0; }
 body {
   font-family: var(--font);
   background: var(--bg);
-  background-image: radial-gradient(1200px 400px at 50% -80px, #d7efeb 0%, transparent 70%);
-  background-attachment: fixed;
   color: var(--ink);
   font-size: 16px;
   line-height: 1.55;
@@ -593,13 +597,13 @@ body.chat-open #chatCard { animation: slideFromRight .3s var(--ease); }
 .theme-btn:active { transform: scale(.95); }
 .theme-btn.active { border-color: var(--accent); outline: 2px solid var(--accent-soft); }
 /* Dark */
-:root[data-theme="dark"] { --bg: #0f172a; --surface: #1e293b; --surface2: #273449; --ink: #f1f5f9; --ink2: #94a3b8; --line: #334155; --accent: #2dd4bf; --accent-deep: #5eead4; --accent-soft: #134e4a; --accent-grad: linear-gradient(135deg, #2dd4bf 0%, #0d9488 55%, #0f766e 100%); --gold: #fbbf24; --gold-soft: #451a03; --shadow: 0 10px 30px -14px rgba(0, 0, 0, .55); --shadow-lg: 0 18px 40px -18px rgba(0, 0, 0, .6); }
+:root[data-theme="dark"] { --bg: #0f172a; --surface: #1e293b; --surface2: #273449; --ink: #f1f5f9; --ink2: #94a3b8; --line: #334155; --accent: #2dd4bf; --accent-deep: #5eead4; --accent-soft: #134e4a; --accent-grad: linear-gradient(135deg, #2dd4bf 0%, #0d9488 55%, #0f766e 100%); --gold: #fbbf24; --gold-soft: #451a03; --shadow: 0 10px 30px -14px rgba(0, 0, 0, .55); --shadow-lg: 0 18px 40px -18px rgba(0, 0, 0, .6); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #1e293b; --navi: #94a3b8; --navp: rgba(45, 212, 191, .18); --nava: #5eead4; }
 /* Cream (warm) */
-:root[data-theme="cream"] { --bg: #fdf6ec; --surface: #fffdf8; --surface2: #f5e9d3; --ink: #3f2d1e; --ink2: #8a6d4b; --line: #eadfc8; --accent: #b45309; --accent-deep: #92400e; --accent-soft: #fef3c7; --accent-grad: linear-gradient(135deg, #d97706 0%, #b45309 55%, #92400e 100%); --gold: #b45309; --gold-soft: #fef3c7; }
+:root[data-theme="cream"] { --bg: #fdf6ec; --surface: #fffdf8; --surface2: #f5e9d3; --ink: #3f2d1e; --ink2: #8a6d4b; --line: #eadfc8; --accent: #b45309; --accent-deep: #92400e; --accent-soft: #fef3c7; --accent-grad: linear-gradient(135deg, #d97706 0%, #b45309 55%, #92400e 100%); --gold: #b45309; --gold-soft: #fef3c7; --amber-grad: linear-gradient(135deg, #f59e0b, #d97706 55%, #b45309); --nav: #3f2d1e; --navi: #d6c2a8; --navp: rgba(217, 119, 6, .22); --nava: #fbbf24; }
 /* Purple */
-:root[data-theme="purple"] { --bg: #f5f3ff; --surface: #ffffff; --surface2: #ede9fe; --ink: #2e1065; --ink2: #6b7280; --line: #ddd6fe; --accent: #7c3aed; --accent-deep: #6d28d9; --accent-soft: #ede9fe; --accent-grad: linear-gradient(135deg, #a78bfa 0%, #7c3aed 55%, #6d28d9 100%); }
+:root[data-theme="purple"] { --bg: #f5f3ff; --surface: #ffffff; --surface2: #ede9fe; --ink: #2e1065; --ink2: #6b7280; --line: #ddd6fe; --accent: #7c3aed; --accent-deep: #6d28d9; --accent-soft: #ede9fe; --accent-grad: linear-gradient(135deg, #a78bfa 0%, #7c3aed 55%, #6d28d9 100%); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #2e1065; --navi: #c4b5fd; --navp: rgba(167, 139, 250, .22); --nava: #c4b5fd; }
 /* Ocean (blue) */
-:root[data-theme="ocean"] { --bg: #eff6ff; --surface: #ffffff; --surface2: #dbeafe; --ink: #172554; --ink2: #64748b; --line: #bfdbfe; --accent: #2563eb; --accent-deep: #1d4ed8; --accent-soft: #dbeafe; --accent-grad: linear-gradient(135deg, #60a5fa 0%, #2563eb 55%, #1d4ed8 100%); }
+:root[data-theme="ocean"] { --bg: #eff6ff; --surface: #ffffff; --surface2: #dbeafe; --ink: #172554; --ink2: #64748b; --line: #bfdbfe; --accent: #2563eb; --accent-deep: #1d4ed8; --accent-soft: #dbeafe; --accent-grad: linear-gradient(135deg, #60a5fa 0%, #2563eb 55%, #1d4ed8 100%); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #172554; --navi: #93c5fd; --navp: rgba(96, 165, 250, .22); --nava: #93c5fd; }
 
 /* ---------- v22: reply / forward / pin / star / search / wallpaper / drafts / block / privacy / reports / notes / vocab / photo ---------- */
 .toast {
@@ -964,3 +968,160 @@ html[data-font-size="large"] .chat-item .chat-preview { font-size: 14px; }
 /* Messaging top-row actions (?v=26, queue #31 addition): [find][settings gear] */
 .msg-top-actions { display: flex; gap: 8px; align-items: center; flex: none; }
 #msgSettingsIconBtn { background: linear-gradient(135deg, #fbcfe8 0%, #e9d5ff 60%, #ddd6fe 100%); border-color: rgba(139,92,246,.28); }
+
+/* ===================== POC layout (?v=29, queue #34) =====================
+   Sharp teal + amber (TRexiBook structure POC), mapped onto the app's
+   existing variables so every theme recolors the same layout. No
+   hardcoded POC colours outside the Teal theme block above. */
+#msgMain { padding-bottom: 96px; overflow-x: clip; }
+#msgMain .chat-layout { display: block; }
+.msg-panel { display: none; }
+.msg-panel.on { display: block; animation: viewIn .3s var(--ease) both; }
+
+/* POC header (Messaging only — full-screen view headers untouched) */
+#msgView > .msg-head { align-items: center; gap: 6px; padding: 14px 2px 10px; }
+#msgView > .msg-head .msg-title-block { flex: 1; min-width: 0; }
+#msgTitle { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.5px; }
+.msg-subtitle { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.chat-list-search { margin: 0 2px 10px; }
+.chat-list-search input { width: 100%; height: 44px; border-radius: 14px; }
+
+/* Bottom bar — Messaging only (child of #msgView, never Dictionary) */
+.msg-bar {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 20;
+  width: min(456px, calc(100% - 24px)); display: flex; padding: 6px;
+  border-radius: 26px; background: var(--nav); border: 1px solid rgba(255, 255, 255, .06);
+  box-shadow: 0 18px 38px -12px rgba(2, 6, 23, .6);
+}
+.msg-bar-pill {
+  position: absolute; top: 6px; bottom: 6px; left: 6px;
+  width: calc((100% - 12px) / 3); border-radius: 20px; background: var(--navp);
+  transition: transform .35s var(--spring);
+}
+.msg-tab {
+  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center;
+  gap: 1px; padding: 7px 0; font-size: 11.5px; font-weight: 700; color: var(--navi);
+  background: none; border: none; transition: color .2s;
+}
+.msg-tab.on { color: var(--nava); }
+.msg-tab svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.msg-tab-badge {
+  position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; height: 17px;
+  border-radius: 9px; background: var(--danger); color: #fff; font: 800 10px/17px system-ui;
+  text-align: center; padding: 0 4px;
+}
+.msg-fab {
+  position: fixed; right: 18px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 20;
+  width: 58px; height: 58px; border-radius: 22px; background: var(--amber-grad); color: #fff;
+  display: grid; place-items: center; border: none; font-size: 28px; line-height: 1;
+  box-shadow: 0 14px 26px -10px rgba(217, 119, 6, .75);
+  transition: transform .25s var(--spring), opacity .2s;
+}
+.msg-fab:active { transform: scale(.9); }
+body.chat-open #msgBar, body.chat-open #msgFab { display: none !important; }
+
+/* Stories: POC conic teal/amber ring, My Story dashed */
+.story-ring { position: relative; }
+.story-ring.unseen { border-color: transparent; }
+.story-ring.unseen::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 50%; padding: 2.5px;
+  background: conic-gradient(from 210deg, var(--accent), var(--gold), var(--accent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.story-ring.mine { border-style: dashed; }
+
+/* Stories tab grid */
+.stories-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.story-card {
+  height: 190px; border-radius: 20px; color: #fff; padding: 12px;
+  display: flex; flex-direction: column; justify-content: flex-end; font-weight: 700;
+  box-shadow: var(--shadow); border: none; text-align: left; cursor: pointer;
+  transition: transform .2s var(--ease);
+}
+.story-card:active { transform: scale(.97); }
+.story-card small { font-weight: 500; opacity: .85; }
+
+/* You tab profile card */
+.you-profile-card { display: flex; align-items: center; gap: 14px; }
+.you-profile-card .avatar.large { width: 64px; height: 64px; font-size: 26px; }
+.you-profile-name { font-size: 19px; font-weight: 800; }
+#youSettingsCard .c-ico {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 12px;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  font-size: 18px; line-height: 1; margin-right: 2px;
+}
+#youSettingsCard .privacy-row { border-bottom: none; }
+
+/* Chat list: POC section labels + amber unread dot (no per-chat count exists) */
+.chat-list li.lbl {
+  border: none; padding: 12px 4px 2px; font-size: 12.5px; font-weight: 700;
+  color: var(--ink2); letter-spacing: .2px; display: block;
+}
+.chat-item.unread { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.chat-item .unread-dot { background: var(--amber-grad); box-shadow: 0 4px 10px -3px rgba(217, 119, 6, .6); }
+
+/* Full-screen chat overlay (POC .scr) — covers bar + Messaging header */
+body.chat-open #chatCard {
+  position: fixed; inset: 0; z-index: 40; height: 100%; min-height: 0;
+  display: flex; flex-direction: column; margin: 0; padding: 0;
+  border: none; border-radius: 0; box-shadow: none; background: var(--bg);
+  animation: slideFromRight .38s var(--ease) both;
+}
+#chatCard .chat-head {
+  background: var(--accent-grad); color: #fff; border: none; border-radius: 0 0 26px 26px;
+  box-shadow: 0 12px 28px -14px rgba(15, 118, 110, .7); position: relative; z-index: 2;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 14px; margin: 0;
+}
+#chatCard .chat-head .back-btn, #chatCard .chat-head .icon-btn {
+  background: rgba(255, 255, 255, .18); border-color: transparent; color: #fff; box-shadow: none;
+}
+#chatCard .chat-head-text h3 { color: #fff; }
+#chatCard .chat-status { color: rgba(255, 255, 255, .85); }
+#chatCard .chat-head-avatar { box-shadow: 0 0 0 2.5px rgba(255, 255, 255, .65); }
+body.chat-open #chatMessages {
+  padding: 16px 14px 12px;
+  background-image: radial-gradient(var(--line) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+}
+body.chat-open #chatMessages.wp-1, body.chat-open #chatMessages.wp-2,
+body.chat-open #chatMessages.wp-3, body.chat-open #chatMessages.wp-4,
+body.chat-open #chatMessages.wp-5 { background-image: none; }
+.msg-list li.msg-own {
+  /* POC own bubble: keep the variable-based gradient (custom themes
+     override it via --bubble-grad) — only the shadow is POC-specific. */
+  box-shadow: 0 8px 18px -8px rgba(15, 118, 110, .6);
+}
+
+/* Composer: POC style + mic->send morph (polish .is-empty is the trigger) */
+body.chat-open .composer {
+  background: var(--surface); border-top: none; border-radius: 22px 22px 0 0;
+  box-shadow: 0 -10px 24px -16px rgba(15, 23, 42, .3);
+  padding: 10px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+}
+body.chat-open .composer input { background: var(--bg); }
+#sendMsgBtn { display: grid; place-items: center; }
+#sendMsgBtn svg {
+  width: 21px; height: 21px; fill: none; stroke: #fff; stroke-width: 2.1;
+  stroke-linecap: round; stroke-linejoin: round; grid-area: 1 / 1;
+  transition: transform .25s var(--spring), opacity .15s;
+}
+#sendMsgBtn .send-svg { transform: scale(0) rotate(-40deg); opacity: 0; }
+#sendMsgBtn:not(.is-empty) .send-svg { transform: none; opacity: 1; }
+#sendMsgBtn:not(.is-empty) .mic-svg { transform: scale(0); opacity: 0; }
+
+/* New-messages pill: POC round button, lifted clear of polish #tbDown */
+.new-msg-pill {
+  left: auto; right: 14px; bottom: 140px; transform: none;
+  background: var(--surface); color: var(--accent-deep);
+  border: 1px solid var(--line); box-shadow: var(--shadow); padding: 8px 14px;
+}
+.new-msg-pill:active { transform: scale(.97); }
+
+/* Attach sheet: POC 2-item grid (Poll + Share contact only, Cancel full width) */
+#attachSheet { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+#attachSheet .sheet-grip, #attachSheet #attachCancelBtn { grid-column: 1 / -1; }

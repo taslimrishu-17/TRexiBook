@@ -283,7 +283,10 @@
   }
 
   /* ---------- v22 state ---------- */
-  var chatFilter = "all"; // all | unread | personal | archived
+  var chatFilter = "all"; // all | unread | personal | archived | pinned
+  var msgTab = 0; // (?v=29, queue #34) POC tabs: 0 Chats, 1 Stories, 2 You
+  var chatListQuery = ""; // (?v=29) POC chat-list search (name + preview)
+  var storiesGridSig = ""; // (?v=29) Stories-tab grid signature
   var chatListData = { chats: [], groups: [] };
   var unreadChats = {};   // chatId -> true (unread, not muted, not open)
   var unsubVocab = null, unsubAnn = null, unsubReports = null;
@@ -697,11 +700,15 @@
     $("navMsgBtn").classList.toggle("active", !dict);
     // Messaging-only listeners start/stop with the view (?v=22 quality).
     if (dict) { closeAllViews(); stopMsgExtras(); } else startMsgExtras();
+    updateMsgBar();
   }
   function updateBadge() {
     var b = $("navMsgBadge");
     b.textContent = String(unreadCount);
     b.classList.toggle("hidden", unreadCount <= 0);
+    var mb = $("msgBarUnreadBadge");
+    if (mb) { mb.textContent = String(unreadCount); mb.classList.toggle("hidden", unreadCount <= 0); }
+    updateMsgSubtitle();
   }
 
   // (?v=24, queue #17) Mark as unread: the badge counts the union of
@@ -783,6 +790,7 @@
     void el.offsetWidth; // restart the slide animation
     el.classList.add("slide-in");
     document.body.classList.add(bodyClass);
+    updateMsgBar();
   }
   function closeFullView(id, bodyClass, done) {
     var el = $(id);
@@ -790,7 +798,7 @@
     el.classList.remove("slide-in");
     el.classList.add("slide-out");
     document.body.classList.remove(bodyClass);
-    setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); if (done) done(); }, 240);
+    setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); updateMsgBar(); if (done) done(); }, 240);
   }
   function closeAllViews() {
     ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView", "privacyView", "accountView", "profileView", "themeView", "msgPrivacyView", "fontSizeView", "msgSoundView", "wordFxView", "blockedView"].forEach(function (id) {
@@ -801,6 +809,103 @@
     });
     document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open", "privacy-open", "account-open", "profile-open", "theme-open", "msgprivacy-open", "fontsize-open", "msgsound-open", "wordfx-open", "blocked-open");
     closeMsgMenu();
+    updateMsgBar();
+  }
+  /* ---------- POC layout (?v=29, queue #34) ----------
+     Bottom bar lives ONLY inside Messaging (#msgView); it hides when a
+     chat is open, any full-screen view is open, the story viewer or
+     chat preview is open, or the user is signed out. */
+  function anyFullViewOpen() {
+    var open = false;
+    Array.prototype.forEach.call(document.querySelectorAll(".full-view"), function (el) {
+      if (!el.classList.contains("hidden")) open = true;
+    });
+    return open;
+  }
+  function updateMsgBar() {
+    var bar = $("msgBar"), fab = $("msgFab");
+    if (!bar) return;
+    var show = !!currentUser && !$("msgView").classList.contains("hidden") &&
+      !$("msgMain").classList.contains("hidden") &&
+      !document.body.classList.contains("chat-open") && !anyFullViewOpen() &&
+      $("storyViewer").classList.contains("hidden") &&
+      $("chatPreview").classList.contains("hidden");
+    bar.classList.toggle("hidden", !show);
+    if (fab) fab.classList.toggle("hidden", !show || msgTab === 2);
+  }
+  function updateMsgSubtitle() {
+    var t = $("msgTitle"), sub = $("msgSubtitle");
+    if (!t || !sub) return;
+    var titles = ["Chats", "Stories", "You"];
+    t.textContent = titles[msgTab] || "Chats";
+    if (msgTab === 0) {
+      var n = (chatListData.chats || []).length;
+      sub.textContent = unreadCount > 0 ? unreadCount + " unread \u00b7 " + n + " chats" : n + " chats";
+    } else if (msgTab === 1) sub.textContent = "Updates from your people";
+    else sub.textContent = "Account & privacy";
+  }
+  function setMsgTab(i) {
+    msgTab = i;
+    var panels = [$("msgPanelChats"), $("msgPanelStories"), $("msgPanelYou")];
+    panels.forEach(function (pEl, k) { if (pEl) pEl.classList.toggle("on", k === i); });
+    Array.prototype.forEach.call(document.querySelectorAll("#msgBar .msg-tab"), function (b, k) {
+      b.classList.toggle("on", k === i);
+    });
+    var pill = $("msgBarPill");
+    if (pill) pill.style.transform = "translateX(" + (i * 100) + "%)";
+    updateMsgSubtitle();
+    if (i === 1) renderStoriesGrid();
+    if (i === 2) renderYouProfile();
+    updateMsgBar();
+    var mm = $("msgMain");
+    if (mm) mm.scrollTop = 0;
+  }
+  function renderYouProfile() {
+    var m = me() || {};
+    var name = (currentUser && currentUser.displayName) || m.displayName || "—";
+    setAvatarEl($("youProfileAvatar"), m);
+    var nEl = $("youProfileName");
+    if (nEl) nEl.textContent = name;
+    var eEl = $("youProfileEmail");
+    if (eEl) eEl.textContent = (currentUser && currentUser.email) || "";
+    var hEl = $("youProfileHandle");
+    if (hEl) hEl.textContent = m.username ? "@" + m.username : "";
+  }
+  function renderStoriesGrid() {
+    var grid = $("storiesGrid");
+    if (!grid || !currentUser) return;
+    var now = Date.now();
+    var my = me() || {};
+    var mutedOwners = my.mutedStories || [];
+    var byOwner = {};
+    Object.keys(storiesById).forEach(function (id) {
+      var st = storiesById[id];
+      if (!st.expiresAt || !st.expiresAt.toMillis || st.expiresAt.toMillis() < now) return;
+      if (mutedOwners.indexOf(st.userId) !== -1) return;
+      (byOwner[st.userId] = byOwner[st.userId] || []).push({ id: id, data: st });
+    });
+    var others = Object.keys(byOwner).filter(function (uid) { return uid !== currentUser.uid; });
+    var unseen = [], viewed = [];
+    others.forEach(function (uid) {
+      var list = byOwner[uid];
+      var allSeen = list.every(function (item) { return item.data.viewedBy && item.data.viewedBy[currentUser.uid]; });
+      (allSeen ? viewed : unseen).push(uid);
+    });
+    var sig = unseen.join(",") + "|" + viewed.join(",") + "|" + others.map(function (uid) {
+      return uid + ":" + byOwner[uid].map(function (item) { return item.id; }).join(",");
+    }).join(";");
+    if (sig === storiesGridSig) return;
+    storiesGridSig = sig;
+    function cardHtml(uid) {
+      var u = usersByUid[uid];
+      var list = byOwner[uid].slice().sort(function (a, b) { return storyTimeMs(b.data) - storyTimeMs(a.data); });
+      var latest = list[0].data;
+      var sty = storyStyleFor(latest);
+      return '<button type="button" class="story-card" data-story-owner="' + esc(uid) + '" style="background:linear-gradient(160deg,' + esc(sty.bg) + ',var(--nav))">' +
+        '<span class="story-card-name">' + esc(publicName(u, "User")) + '</span>' +
+        '<small>' + esc(relTime(latest.createdAt)) + ' \u00b7 ' + list.length + ' stor' + (list.length === 1 ? 'y' : 'ies') + '</small></button>';
+    }
+    grid.innerHTML = unseen.map(cardHtml).join("") + viewed.map(cardHtml).join("") || '<p class="muted">No stories yet.</p>';
   }
   function closeMsgMenu() {
     var m = $("msgMenu");
@@ -1291,7 +1396,7 @@
   function refreshOwnAvatar() {
     var m = me();
     setAvatarEl($("headerAvatar"), m);
-    setAvatarEl($("profileAvatar"), m);
+    setAvatarEl($("youProfileAvatar"), m);
     setAvatarEl($("settingsAvatar"), m);
     var rb = $("photoRemoveBtn");
     if (rb) rb.classList.toggle("hidden", !(m && m.photoURL));
@@ -2182,29 +2287,31 @@
       $("bannedCard").classList.add("hidden");
       $("annCard").classList.add("hidden");
       $("adminPhotoBox").classList.add("hidden");
-      $("findUserIconBtn").classList.add("hidden");
       $("msgSettingsIconBtn").classList.add("hidden");
       closeAllViews();
       $("headerUserName").textContent = "";
       $("headerAvatar").classList.add("hidden");
+      updateMsgBar();
       return;
     }
     $("authCard").classList.add("hidden");
     $("msgMain").classList.remove("hidden");
-    $("findUserIconBtn").classList.remove("hidden");
     $("msgSettingsIconBtn").classList.remove("hidden");
+    renderYouProfile();
+    updateMsgBar();
     var name = user.displayName || user.email.split("@")[0];
     $("headerUserName").textContent = name;
     $("headerAvatar").textContent = initialOf(name);
     $("headerAvatar").classList.remove("hidden");
-    $("profileAvatar").textContent = initialOf(name);
-    $("profileName").textContent = name;
     if ($("settingsName")) $("settingsName").textContent = name;
+    renderYouProfile();
     $("profileEmail").textContent = user.email;
     // (?v=24) Remember this account on the device for the Account
     // switcher — email + display name only, never the password.
     recordSavedAccount(user.email, user.displayName || name);
     $("settingsAdminBtn").classList.toggle("hidden", user.uid !== ADMIN_UID);
+    var yAdmin = $("youAdminBtn");
+    if (yAdmin) yAdmin.classList.toggle("hidden", user.uid !== ADMIN_UID);
     $("adminPhotoBox").classList.toggle("hidden", user.uid !== ADMIN_UID);
     updateUsernameUI();
     startPresence();
@@ -2869,6 +2976,17 @@
     } else {
       chats = chats.filter(function (c) { return archived.indexOf(c.id) === -1; });
       if (chatFilter === "unread") chats = chats.filter(function (c) { return isUnreadOf(c); });
+      if (chatFilter === "pinned") chats = chats.filter(function (c) { return pinned.indexOf(c.id) !== -1; });
+    }
+    // (?v=29) POC chat-list search: filter by name + last-message preview.
+    if (chatListQuery) {
+      chats = chats.filter(function (c) {
+        var oUid = (c.participants || []).filter(function (pp) { return pp !== currentUser.uid; })[0] || "";
+        var o = usersByUid[oUid];
+        var nm = (chatNickname(c.id) || (o && (o.displayName || o.username)) || oUid).toLowerCase();
+        var pv = (c.lastMessage || lastMsgFallback[c.id] || "").toLowerCase();
+        return nm.indexOf(chatListQuery) !== -1 || pv.indexOf(chatListQuery) !== -1;
+      });
     }
     function msgAt(c) { var t = c.lastMessageAt; return (t && t.toMillis) ? t.toMillis() : 0; }
     chats.sort(function (a, b) {
@@ -2877,7 +2995,8 @@
       return msgAt(b) - msgAt(a);
     });
     var sigParts = [];
-    var html = chats.map(function (c) {
+    var pinnedRows = [], restRows = [];
+    function rowHtml(c) {
       var otherUid = (c.participants || []).filter(function (p) { return p !== currentUser.uid; })[0] || "";
       var other = usersByUid[otherUid];
       var name = chatNickname(c.id) || (other && (other.displayName || other.username)) || otherUid;
@@ -2913,18 +3032,32 @@
       sigParts.push(c.id + ":" + msgAt(c) + ":" + preview + ":" + name + ":" + (isUnread ? 1 : 0) + (isPinned ? "p" : "") + (isMuted ? "m" : "") + (other && isOnline(other) ? "o" : "") + (otherTyping ? "t" : ""));
       // (?v=25, queue #28) Chat-row swipe removed: a swipe on a row does
       // nothing now. Archive/Mute live only in the long-press sheet.
-      return '<li class="chat-row">' +
+      // (?v=29) POC: amber unread dot — no per-chat unread COUNT exists
+      // in the chats listener data (unreadChats is a set), so the dot
+      // stays a dot, restyled amber (see styles.css).
+      var row = '<li class="chat-row">' +
         '<button type="button" class="chat-item' + (isUnread ? " unread" : "") + '" data-kind="direct" data-id="' + esc(c.id) + '" data-uid="' + esc(otherUid) + '" data-title="' + esc(name) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(other) + presenceDot(other) + '</span>' +
         '<span class="chat-text"><span class="chat-name">' + esc(name) + (isPinned ? ' 📌' : '') + (isMuted ? ' 🔇' : '') + '</span>' +
         '<span class="chat-preview' + (otherTyping ? ' typing-text' : '') + '">' + esc(preview || "Personal chat") + '</span></span>' +
         (isUnread ? '<span class="unread-dot" aria-label="Unread"></span>' : '') + '</button></li>';
-    }).join("");
+      // (?v=29) POC grouping: "Pinned" + "All chats" sections, only
+      // when the filter is "all" and no search query is active.
+      if (chatFilter === "all" && !chatListQuery) {
+        if (isPinned) pinnedRows.push(row); else restRows.push(row);
+      } else restRows.push(row);
+      return row;
+    }
+    chats.forEach(function (c) { rowHtml(c); });
     // Signature check (?v=22 quality): skip the rebuild when nothing
     // changed — presence heartbeats must not blink the list.
-    var sig = chatFilter + "|" + sigParts.join(";");
+    var sig = chatFilter + "|" + chatListQuery + "|" + sigParts.join(";");
     if (sig === chatListSig) return;
     chatListSig = sig;
+    var html = (chatFilter === "all" && !chatListQuery)
+      ? ((pinnedRows.length ? '<li class="lbl">Pinned</li>' + pinnedRows.join("") : "") +
+         (restRows.length ? '<li class="lbl">All chats</li>' + restRows.join("") : ""))
+      : restRows.join("");
     el.innerHTML = html || '<li class="muted">No chats yet.</li>';
     // Tab-switch fade: only when the filter itself changed.
     if (chatFilter !== lastChatFilter) {
@@ -3199,7 +3332,7 @@
       // No reactions on polls (?v=24).
       var reactHtml = (!m.poll && chips) ? '<div class="react-row">' + chips + "</div>" : "";
       var isNew = !renderedIds[id];
-      html += '<li id="msg-' + id + '" class="' + (own ? "msg-own" : "") + (m.type === "sticker" ? " sticker" : "") + (m.type === "call" ? " call-sys" : "") + (isNew ? " msg-new" : "") + (selectedIds[id] ? " selected" : "") + '" data-id="' + id + '">' +
+      html += '<li id="msg-' + id + '" data-ts="' + ((m.createdAt && m.createdAt.toMillis) ? m.createdAt.toMillis() : 0) + '" class="' + (own ? "msg-own" : "") + (m.type === "sticker" ? " sticker" : "") + (m.type === "call" ? " call-sys" : "") + (isNew ? " msg-new" : "") + (selectedIds[id] ? " selected" : "") + '" data-id="' + id + '">' +
         '<div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(time) + "</span>" + edited + pinMark + tick + "</div>" +
         '<div class="msg-text">' + body + "</div>" + reactHtml + delMark + "</li>";
     });
@@ -3544,6 +3677,7 @@
       disappearTick = setInterval(function () { if (activeChat) { renderMessages(); renderChatList(); } }, 60000);
     }
     updateDisappearNotice();
+    updateMsgBar();
   }
 
   function closeChat() {
@@ -3571,6 +3705,7 @@
     closeChatPanels();
     applyWallpaper(null);
     $("chatInput").value = "";
+    updateMsgBar();
     $("chatInput").disabled = false;
     setRequestMode(null);
     $("sendMsgBtn").disabled = false;
@@ -5149,6 +5284,7 @@
   function openChatPreview(chatId, title) {
     $("chatPreviewTitle").textContent = title || "Chat";
     $("chatPreview").classList.remove("hidden");
+    updateMsgBar();
     chatPreviewSig = "";
     if (previewUnsub) { try { previewUnsub(); } catch (e) {} previewUnsub = null; }
     previewUnsub = fb.onSnapshot(fb.query(fb.collection(fb.db, "chats", chatId, "messages"), fb.orderBy("createdAt", "asc")), function (snap) {
@@ -5160,6 +5296,7 @@
   function closeChatPreview() {
     if (previewUnsub) { try { previewUnsub(); } catch (e) {} previewUnsub = null; }
     $("chatPreview").classList.add("hidden");
+    updateMsgBar();
     $("chatPreviewMessages").innerHTML = "";
     chatPreviewSig = "";
   }
@@ -5481,6 +5618,7 @@
     if (sig === storiesSig) return;
     storiesSig = sig;
     row.innerHTML = html;
+    renderStoriesGrid();
   }
   function renderStoryBgRow() {
     $("storyBgRow").innerHTML = STORY_BGS.map(function (c, i) {
@@ -5783,10 +5921,12 @@
     storyView = { ownerUid: ownerUid, stories: list, idx: 0 };
     renderStoryViewer();
     $("storyViewer").classList.remove("hidden");
+    updateMsgBar();
   }
   function closeStoryViewer() {
     storyView = null;
     $("storyViewer").classList.add("hidden");
+    updateMsgBar();
   }
   function renderStoryViewer() {
     if (!storyView) return;
@@ -5975,11 +6115,54 @@
     $("navMsgBtn").addEventListener("click", function () { switchView("msg"); });
     $("chatBackBtn").addEventListener("click", closeChat);
     $("msgBackBtn").addEventListener("click", function () { switchView("dict"); });
-    // ?v=23: the account pill opens Settings full-screen; Find user
-    // opens its own full-screen view; the ⋮ menu is a small dropdown.
-    $("profileToggle").addEventListener("click", function () { openSettingsView(); });
-    $("findUserIconBtn").addEventListener("click", function () { openFindView(); });
+    // (?v=29, queue #34) POC header: no account pill, no Find-user
+    // button — the ⋮ menu opens Settings; search is the new icon.
     $("msgSettingsIconBtn").addEventListener("click", function () { openSettingsView(); });
+    $("msgSearchToggleBtn").addEventListener("click", function () {
+      var bar = $("chatListSearchBar");
+      var hidden = bar.classList.toggle("hidden");
+      if (!hidden) $("chatListSearchInput").focus();
+      else {
+        $("chatListSearchInput").value = "";
+        if (chatListQuery) { chatListQuery = ""; renderChatList(); }
+      }
+    });
+    $("chatListSearchInput").addEventListener("input", function () {
+      chatListQuery = $("chatListSearchInput").value.trim().toLowerCase();
+      renderChatList();
+    });
+    $("msgBar").addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-msg-tab]") : null;
+      if (!b) return;
+      setMsgTab(parseInt(b.getAttribute("data-msg-tab"), 10) || 0);
+    });
+    $("msgFab").addEventListener("click", function () { openFindView(); });
+    $("storiesGrid").addEventListener("click", function (e) {
+      var c = e.target && e.target.closest ? e.target.closest("[data-story-owner]") : null;
+      if (c) openStoryViewer(c.getAttribute("data-story-owner"));
+    });
+    $("storyArchiveBtn2").addEventListener("click", openStoryArchive);
+    $("storyDraftsBtn2").addEventListener("click", openStoryDrafts);
+    // (?v=29) You tab rows — same openers as the Settings rows.
+    $("youProfileTabRow").addEventListener("click", openProfileView);
+    $("youPrivacyTabRow").addEventListener("click", openPrivacyView);
+    $("youAccountTabRow").addEventListener("click", openAccountView);
+    $("youThemeTabRow").addEventListener("click", openThemeView);
+    $("youMsgPrivacyTabRow").addEventListener("click", openMsgPrivacyView);
+    $("youFontSizeTabRow").addEventListener("click", openFontSizeView);
+    $("youMsgSoundTabRow").addEventListener("click", openMsgSoundView);
+    $("youWordFxTabRow").addEventListener("click", openWordFxView);
+    $("youBlockedTabRow").addEventListener("click", openBlockedView);
+    $("youShareAppBtn").addEventListener("click", openShareAppSheet);
+    $("youFeedbackRowBtn").addEventListener("click", openFeedbackSheet);
+    $("youNotifBtn").addEventListener("click", function () {
+      if (typeof Notification === "undefined") { showToast("Notifications are not supported in this browser."); return; }
+      Notification.requestPermission().then(function (p) {
+        showToast(p === "granted" ? "Notifications enabled." : "Notifications: " + p);
+      });
+    });
+    $("youLogoutBtn").addEventListener("click", doLogout);
+    $("youAdminBtn").addEventListener("click", function () { openAdminView(); });
     $("msgMenuBtn").addEventListener("click", function (e) {
       e.stopPropagation();
       var m = $("msgMenu");
@@ -6246,7 +6429,7 @@
         return fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { displayName: name }, { merge: true });
       }).then(function () {
         $("profileMsg").textContent = "Name updated.";
-        $("profileName").textContent = name;
+        renderYouProfile();
         $("headerUserName").textContent = name;
         $("headerAvatar").textContent = initialOf(name);
       });
@@ -6653,9 +6836,8 @@
       $("globalSearchEmpty").classList.add("hidden");
       openChatById(b.getAttribute("data-gs-chat"));
     });
-    // (?v=24, queue #20) Voice/video calls: header buttons + in-call controls.
-    $("voiceCallBtn").addEventListener("click", function () { startCall("voice"); });
-    $("videoCallBtn").addEventListener("click", function () { startCall("video"); });
+    // (?v=29, queue #34) Calls tab + header call buttons REMOVED — the
+    // WebRTC signaling below stays dormant (no UI triggers it now).
     $("callEndBtn").addEventListener("click", function () { endCall(false); });
     $("callMuteBtn").addEventListener("click", function () {
       if (!callState || !callStream) return;
@@ -6948,19 +7130,22 @@
     // (?v=28, queue #33) The row title lives in #deleteAccountTitle:
     // arming swaps only the title text, never the row's inner HTML
     // (icon chip, subtitle, chevron must survive the arm/reset).
-    $("deleteAccountBtn").addEventListener("click", function () {
-      var b = $("deleteAccountBtn");
-      var t = $("deleteAccountTitle");
-      if (!b.hasAttribute("data-armed")) {
-        b.setAttribute("data-armed", "1");
-        t.textContent = "Sure? Delete my account";
-        setTimeout(function () { b.removeAttribute("data-armed"); t.textContent = "Delete account"; }, 3000);
-        return;
-      }
-      b.removeAttribute("data-armed");
-      t.textContent = "Delete account";
-      openConfirm("Delete your account?", "This deletes your profile, username, saved words and notes. Your messages stay visible to the other side. Enter your password to confirm.", "Delete", doDeleteAccount, true);
-    });
+    function wireDeleteAccount(btn, titleEl) {
+      if (!btn || !titleEl) return;
+      btn.addEventListener("click", function () {
+        if (!btn.hasAttribute("data-armed")) {
+          btn.setAttribute("data-armed", "1");
+          titleEl.textContent = "Sure? Delete my account";
+          setTimeout(function () { btn.removeAttribute("data-armed"); titleEl.textContent = "Delete account"; }, 3000);
+          return;
+        }
+        btn.removeAttribute("data-armed");
+        titleEl.textContent = "Delete account";
+        openConfirm("Delete your account?", "This deletes your profile, username, saved words and notes. Your messages stay visible to the other side. Enter your password to confirm.", "Delete", doDeleteAccount, true);
+      });
+    }
+    wireDeleteAccount($("deleteAccountBtn"), $("deleteAccountTitle"));
+    wireDeleteAccount($("youDeleteAccountBtn"), $("youDeleteAccountTitle"));
     // Announcements + admin search + reports.
     $("annDismissBtn").addEventListener("click", function () {
       var id = $("annCard").getAttribute("data-ann-id");

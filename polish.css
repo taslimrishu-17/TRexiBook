@@ -1,0 +1,256 @@
+/* TRexiBook v29 — polish layer. Loads after styles.css. Visual + motion only;
+   every colour comes from the theme variables, so all 7 themes keep working. */
+:root { --spring: cubic-bezier(.34, 1.32, .64, 1); --hdr-h: 64px; }
+@keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ripple { to { transform: scale(1); opacity: 0; } }
+@keyframes markIn { from { opacity: 0; transform: scale(.6) rotate(-8deg); } to { opacity: 1; transform: none; } }
+@keyframes splashOut { to { opacity: 0; visibility: hidden; } }
+@keyframes msgInR { from { opacity: 0; transform: translateX(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes msgInL { from { opacity: 0; transform: translateX(-14px) scale(.96); } to { opacity: 1; transform: none; } }
+
+/* ---- Fast: no fixed-attachment repaint; soft glow is one cheap fixed layer ---- */
+html { scrollbar-width: thin; }
+body { background: var(--bg); background-image: radial-gradient(520px 280px at 100% -60px, var(--accent-soft), transparent 70%); overscroll-behavior-y: contain; } /* (?v=29) POC wash kept: polish background-image:none would erase it */
+body::before {
+  content: ""; position: fixed; left: 0; right: 0; top: 0; height: 280px; z-index: -1; pointer-events: none;
+  background: radial-gradient(520px 220px at 50% 0, var(--accent-soft), transparent 72%); opacity: .7;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card { animation: fadeIn .22s ease both; border-radius: 20px; }
+.word-list li { animation: none; content-visibility: auto; contain-intrinsic-size: auto 52px; }
+.word-list li.letter-head { content-visibility: visible; }
+
+/* ---- Splash: the one orchestrated moment (CSS-only, never blocks taps) ---- */
+#tbSplash {
+  position: fixed; inset: 0; z-index: 190; background: var(--accent-grad); color: #fff; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  animation: splashOut .45s ease .95s forwards;
+}
+html.no-splash #tbSplash { display: none; }
+.tb-mark {
+  width: 84px; height: 84px; border-radius: 26px; display: grid; place-items: center; margin-bottom: 6px;
+  background: rgba(255, 255, 255, .18); border: 1.5px solid rgba(255, 255, 255, .4);
+  font-size: 38px; font-weight: 800; letter-spacing: -1px; animation: markIn .6s var(--spring) both;
+}
+.tb-name { font-size: 28px; font-weight: 800; letter-spacing: -.3px; animation: riseIn .5s var(--ease) .2s both; }
+.tb-sub { font-size: 13px; opacity: .8; animation: riseIn .5s var(--ease) .3s both; }
+
+/* ---- Header: compact, curved, soft highlight ---- */
+.app-header {
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 14px; overflow: hidden;
+  border-radius: 0 0 24px 24px; box-shadow: 0 10px 26px -14px rgba(15, 118, 110, .5);
+}
+.app-header::after {
+  content: ""; position: absolute; right: -40px; top: -70px; width: 200px; height: 200px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .22), transparent 68%); pointer-events: none;
+}
+.app-header h1 { font-size: 24px; letter-spacing: -.3px; }
+.app-header .tagline { opacity: .8; letter-spacing: .2px; }
+
+/* ---- Tabs: sliding indicator (JS adds .has-ind once measured) ---- */
+.tabs, .direction-toggle { position: relative; }
+.tabs { margin: 14px 0; box-shadow: 0 6px 18px -12px rgba(15, 23, 42, .25); }
+.tab-btn { position: relative; z-index: 1; }
+.seg-ind {
+  position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; z-index: 0; pointer-events: none;
+  border-radius: 999px; background: var(--accent-grad); box-shadow: 0 6px 14px -6px rgba(15, 118, 110, .55);
+  transition: transform .34s var(--spring), width .34s var(--ease); will-change: transform;
+}
+.has-ind > .tab-btn.active { background: transparent; box-shadow: none; }
+.has-ind > .tab-btn { transition: color .2s ease; }
+
+/* ---- Search ---- */
+.search-row { gap: 10px; }
+.search-row input[type="search"] {
+  height: 50px; padding: 0 16px 0 46px; border-radius: 16px; color: var(--ink);
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") 16px center / 20px no-repeat;
+}
+.search-row .btn { height: 50px; padding: 0 22px; border-radius: 16px; }
+.btn, .icon-btn { position: relative; overflow: hidden; }
+.btn:hover { filter: none; }
+.btn:active { transform: scale(.97); }
+.ripple { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .35); transform: scale(0); animation: ripple .55s ease-out forwards; pointer-events: none; }
+.btn.secondary .ripple, .btn.ghost .ripple, .icon-btn .ripple { background: rgba(13, 148, 136, .2); }
+
+/* Live suggestions: container eases in once; rows don't re-flicker per keystroke */
+#liveResults { margin-top: 8px; }
+#liveResults:not(:empty) { animation: riseIn .28s var(--ease) both; }
+.suggest-list li { animation: none; }
+.suggest-list li::after { content: "›"; color: var(--ink2); font-size: 20px; opacity: .5; }
+.suggest-list button:active, .word-list button:active { background: var(--accent-soft); }
+
+/* ---- Word result ---- */
+#wordResult { padding: 20px; }
+#wordResult > * { animation: riseIn .36s var(--ease) both; }
+#wordResult > :nth-child(2) { animation-delay: .04s; }
+#wordResult > :nth-child(3) { animation-delay: .08s; }
+#wordResult > :nth-child(4) { animation-delay: .12s; }
+.word-head .en { font-size: 32px; line-height: 1.15; letter-spacing: -.6px; }
+.word-head .bn { font-size: 24px; }
+.example { font-style: normal; border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; margin: 14px 0; }
+.syn-ant > div { background: transparent; padding: 0; }
+.syn-ant h4 { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--ink2); margin-bottom: 8px; }
+.syn-ant ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; list-style: none; }
+.syn-ant li { background: var(--surface2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13.5px; font-weight: 600; }
+.syn-ant > div:last-child li { background: var(--gold-soft); color: var(--gold); border-color: transparent; }
+.no-result { text-align: center; padding: 12px 8px; }
+.no-result::before {
+  content: ""; display: block; width: 44px; height: 44px; margin: 4px auto 10px; background: var(--accent); opacity: .85;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z'/%3E%3Cpath d='M4 5.5v16M9 8h7'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z'/%3E%3Cpath d='M4 5.5v16M9 8h7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ---- Word of the day: follows the active theme ---- */
+.daily-word { position: relative; overflow: hidden; padding: 20px; background: var(--accent-grad); }
+.daily-word::after {
+  content: ""; position: absolute; right: -50px; top: -60px; width: 180px; height: 180px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .2), transparent 70%); pointer-events: none;
+}
+.daily-word h3 { font-size: 13px; font-weight: 700; opacity: .85; }
+.daily-word .word-head .en { font-size: 30px; }
+
+/* ---- Vocabulary A–Z: sticky letter bar ---- */
+.letter-jump {
+  position: sticky; top: calc(var(--hdr-h) + 6px); z-index: 5; margin: 8px -6px; padding: 8px 6px;
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; background: var(--surface);
+  border-radius: 14px; box-shadow: 0 8px 16px -14px rgba(15, 23, 42, .4);
+}
+.letter-jump::-webkit-scrollbar { display: none; }
+.letter-jump a { flex: none; width: 32px; height: 32px; }
+.word-list .letter-head { scroll-margin-top: calc(var(--hdr-h) + 64px); }
+
+/* Back-to-top (JS) */
+#tbTop {
+  position: fixed; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 25;
+  width: 46px; height: 46px; border-radius: 50%; border: none; background: var(--accent-grad); color: #fff;
+  font-size: 20px; box-shadow: 0 10px 22px -8px rgba(15, 118, 110, .6);
+  opacity: 0; transform: translateY(16px) scale(.9); pointer-events: none;
+  transition: opacity .2s ease, transform .3s var(--spring);
+}
+#tbTop.show { opacity: 1; transform: none; pointer-events: auto; }
+body:not(.dict-view) #tbTop { display: none; }
+
+/* ---- Chat ---- */
+.msg-list li { border-radius: 18px; border-top-left-radius: 6px; box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 6px 14px -10px rgba(15, 23, 42, .25); }
+.msg-list li.msg-own { border-top-left-radius: 18px; border-top-right-radius: 6px; }
+.msg-list li.msg-new { animation: msgInL .3s var(--spring) both; }
+.msg-list li.msg-own.msg-new { animation-name: msgInR; }
+.composer input { height: 46px; border-radius: 23px; padding: 0 16px; }
+body.chat-open .composer { background: var(--surface); border-top: none; border-radius: 22px 22px 0 0; box-shadow: 0 -10px 24px -16px rgba(15, 23, 42, .3); padding: 10px 10px calc(8px + env(safe-area-inset-bottom, 0px)); } /* (?v=29) POC composer wins over polish */
+.sheet-backdrop { animation: fadeIn .2s ease both; }
+.msg-sheet { animation: sheetUp .32s var(--spring) both; }
+.list-avatar, .avatar { transition: transform .2s var(--spring); }
+.chat-list button:active .list-avatar { transform: scale(.94); }
+
+/* ---- App lock ---- */
+.lock-pad { gap: 12px; }
+.lock-pad button { padding: 0; height: 62px; font-size: 24px; transition: transform .12s var(--ease), background .15s ease; }
+.lock-dots span { transition: background .15s ease, transform .25s var(--spring); }
+.lock-dots span.filled { transform: scale(1.18); }
+
+/* ---- Dark theme depth ---- */
+:root[data-theme="dark"] .card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), var(--shadow); }
+:root[data-theme="dark"] .search-row input[type="search"] { border-color: var(--line); }
+
+@media (max-width: 480px) { .app-header h1 { font-size: 22px; } .word-head .en { font-size: 28px; } }
+@media (prefers-reduced-motion: reduce) { #tbSplash { display: none; } .ripple { display: none; } }
+
+/* ===================== v28b — inner app (Messaging, chat, settings) ===================== */
+@keyframes popMenu { from { opacity: 0; transform: scale(.92) translateY(-6px); } to { opacity: 1; transform: none; } }
+.msg-head { padding: 4px 0 2px; }
+.msg-head h2 { font-size: 24px; letter-spacing: -.4px; }
+.back-btn, .icon-btn { background: var(--surface); border: 1px solid var(--line); box-shadow: 0 4px 12px -8px rgba(15, 23, 42, .35); transition: transform .15s var(--ease), background .15s ease; }
+.back-btn:active, .icon-btn:active { transform: scale(.9); background: var(--accent-soft); }
+.view .lede { margin: 0 0 12px; }
+#msgMenu, #chatMenu {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 6px;
+  box-shadow: 0 18px 40px -14px rgba(15, 23, 42, .4); transform-origin: top right; animation: popMenu .2s var(--spring) both;
+}
+#msgMenu button, #chatMenu button { display: block; width: 100%; text-align: left; border: none; background: none; color: var(--ink); padding: 11px 12px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+#msgMenu button:active, #chatMenu button:active { background: var(--accent-soft); }
+
+/* Login / sign-up */
+.auth-form { padding: 22px 18px; }
+.auth-form h3 { font-size: 22px; font-weight: 800; letter-spacing: -.3px; }
+.auth-form input { height: 50px; border-radius: 14px; }
+.auth-form label { font-size: 13px; color: var(--ink2); }
+#loginBtn, #signupBtn { width: 100%; height: 50px; border-radius: 16px; font-size: 16px; }
+
+/* Stories + search + filters */
+.stories-row { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px; scroll-snap-type: x proximity; }
+.stories-row::-webkit-scrollbar { display: none; }
+.stories-row > * { scroll-snap-align: start; flex: none; }
+#globalSearchInput { height: 48px; border-radius: 16px; background: var(--surface); border-color: var(--line); padding: 0 16px; }
+.chat-filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 12px 0 6px; }
+.chat-filters::-webkit-scrollbar { display: none; }
+.chat-filters .filter-btn { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink2); border-radius: 999px; padding: 7px 15px; font-size: 13px; font-weight: 700; }
+.chat-filters .filter-btn.active { background: var(--accent-grad); color: #fff; border-color: transparent; box-shadow: 0 6px 14px -6px rgba(15, 118, 110, .55); }
+
+/* Chat list rows */
+.chat-list li { border-bottom: none; padding: 2px 0; }
+.chat-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; transition: background .15s ease, transform .15s var(--ease); }
+.chat-item:active { background: var(--accent-soft); transform: scale(.985); }
+.chat-item .chat-name { font-size: 16px; font-weight: 700; }
+.chat-list .list-avatar, .chat-list .avatar { width: 50px; height: 50px; font-size: 20px; }
+.chat-text .chat-preview { font-size: 13.5px; }
+.badge { box-shadow: 0 4px 10px -3px rgba(220, 38, 38, .55); }
+
+/* Chat window */
+.chat-head { padding: 8px 0 12px; border-bottom: 1px solid var(--line); gap: 8px; }
+#chatTitle { border: none; padding: 0; margin: 0; font-size: 17px; font-weight: 800; }
+#chatTitle::before { display: none; }
+.chat-head .icon-btn { width: 36px; height: 36px; font-size: 16px; }
+.online-dot { box-shadow: 0 0 0 3px rgba(34, 197, 94, .22); }
+.msg-text { font-size: 15.5px; line-height: 1.45; }
+.msg-img { border-radius: 14px; }
+.composer #sendMsgBtn { width: 46px; height: 46px; padding: 0; font-size: 0; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.composer #sendMsgBtn::before { content: none; } /* (?v=29) POC mic->send morph SVGs are the icon — the polish ➤ would double the plane */
+.emoji-btn { background: var(--surface); border: 1px solid var(--line); }
+#newMsgPill, .new-msgs-pill { box-shadow: 0 10px 22px -10px rgba(15, 118, 110, .6); }
+.toast { border-radius: 999px; padding: 11px 18px; font-weight: 600; box-shadow: 0 14px 30px -12px rgba(15, 23, 42, .5); animation: riseIn .25s var(--ease) both; }
+.confirm-box { border-radius: 24px; box-shadow: 0 30px 60px -20px rgba(15, 23, 42, .5); }
+
+/* Settings / privacy / account */
+.privacy-row { transition: background .15s ease; border-radius: 14px; }
+.privacy-row:active { background: var(--accent-soft); }
+.theme-btn { transition: transform .2s var(--spring), box-shadow .2s ease; }
+.theme-btn:active { transform: scale(.92); }
+:root[data-theme="dark"] .full-view.crystal { background: var(--bg); }
+:root[data-theme="dark"] .full-view.crystal .msg-head h2, :root[data-theme="dark"] .full-view.crystal .crystal-title h2 { color: var(--ink); }
+:root[data-theme="dark"] .full-view.crystal .settings-account, :root[data-theme="dark"] .full-view.crystal #settingsCard,
+:root[data-theme="dark"] .full-view.crystal #privacyCard, :root[data-theme="dark"] .full-view.crystal #accountCard { background: var(--surface); }
+:root[data-theme="dark"] .full-view.crystal .back-btn { background: var(--surface); }
+.chat-layout > *, .chat-layout > div > .card, .stories-row, .chat-filters { min-width: 0; max-width: 100%; }
+#msgMain { overflow-x: clip; }
+
+/* ===================== v28c — chat facilities ===================== */
+@keyframes tdots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+.typing-text::after { content: ""; display: inline-block; width: 1.1em; text-align: left; animation: tdots 1.2s steps(4) infinite; }
+.chat-item.unread { box-shadow: inset 3px 0 0 var(--accent); background: var(--surface); }
+.chat-item.unread .chat-name { font-weight: 800; }
+.chat-item.unread .chat-preview { color: var(--ink); font-weight: 600; }
+.unread-dot { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--amber-grad); box-shadow: 0 0 0 4px var(--accent-soft); } /* (?v=29) POC amber unread dot */
+/* Date separators + grouping */
+.msg-list li.date-sep {
+  align-self: center; max-width: none; margin: 8px 0 4px; padding: 4px 13px; border-radius: 999px; pointer-events: none;
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink2); font-size: 12px; font-weight: 700; box-shadow: none; animation: none;
+}
+.msg-list li.msg-own + li.msg-own { border-top-right-radius: 18px; margin-top: -5px; }
+.msg-list li:not(.msg-own):not(.date-sep):not(.call-sys) + li:not(.msg-own):not(.date-sep):not(.call-sys) { border-top-left-radius: 18px; margin-top: -5px; }
+/* Emoji-only messages: big, no bubble */
+.msg-list li.emoji-only, .msg-list li.msg-own.emoji-only { background: transparent; border: none; box-shadow: none; padding: 2px 6px; }
+.msg-list li.emoji-only .msg-text { font-size: 46px; line-height: 1.15; }
+.msg-list li.emoji-only .msg-meta { color: var(--ink2); }
+.msg-list li.emoji-only .tick { color: var(--ink2); }
+.msg-list li.emoji-only .tick.read { color: var(--accent); }
+/* Send state + jump to latest */
+.composer #sendMsgBtn { transition: transform .2s var(--spring), opacity .2s ease, box-shadow .2s ease; }
+.composer #sendMsgBtn.is-empty { opacity: .45; transform: scale(.88); box-shadow: none; }
+#tbDown {
+  position: fixed; right: 16px; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 35;
+  width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--accent-deep);
+  font-size: 18px; font-weight: 800; box-shadow: 0 10px 22px -10px rgba(15, 23, 42, .5);
+  opacity: 0; transform: translateY(12px) scale(.9); pointer-events: none; transition: opacity .2s ease, transform .3s var(--spring);
+}
+#tbDown.show { opacity: 1; transform: none; pointer-events: auto; }
+body:not(.chat-open) #tbDown { display: none; }

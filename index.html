@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f766e">
+<script>try{if(sessionStorage.getItem("tb-splash"))document.documentElement.className+=" no-splash";}catch(e){}</script>
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=28">
+<link rel="stylesheet" href="styles.css?v=29">
+<link rel="stylesheet" href="polish.css?v=29">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
 </head>
 <body>
@@ -27,6 +30,7 @@
   </div>
 </div>
 <script>try{if(/^\d{4}$/.test(localStorage.getItem("trexibook-pin")||""))document.getElementById("lockScreen").classList.remove("hidden");}catch(e){}</script>
+<div id="tbSplash" aria-hidden="true"><div class="tb-mark">TR</div><div class="tb-name">TRexiBook</div><div class="tb-sub">Dictionary</div></div>
 <header class="app-header">
   <div>
     <h1>TRexiBook</h1>
@@ -112,14 +116,16 @@
   <section id="msgView" class="view hidden" aria-label="Messaging">
     <div class="msg-head">
       <button id="msgBackBtn" class="back-btn" type="button" aria-label="Back to Dictionary">←</button>
-      <h2>Messaging</h2>
+      <div class="msg-title-block"><h2 id="msgTitle">Chats</h2><p id="msgSubtitle" class="msg-subtitle"></p></div>
+      <button id="msgSearchToggleBtn" class="icon-btn" type="button" aria-label="Search chats">🔍</button>
+      <button id="msgSettingsIconBtn" class="icon-btn" type="button" aria-label="Settings">⚙️</button>
       <button id="msgMenuBtn" class="icon-btn" type="button" aria-label="Menu" aria-expanded="false" aria-haspopup="true">⋮</button>
       <div id="msgMenu" class="msg-menu hidden" role="menu">
         <button id="msgMenuNewBtn" type="button" role="menuitem">👥 New Message</button>
         <button id="msgMenuSavedBtn" type="button" role="menuitem">🔖 Saved Messages</button>
       </div>
     </div>
-    <p class="lede">Personal Chat · One-to-One</p>
+    <div id="chatListSearchBar" class="chat-list-search hidden"><input id="chatListSearchInput" type="search" placeholder="Search chats…" aria-label="Search chats" autocomplete="off"></div>
 
     <!-- Shown when the signed-in account is banned by the admin -->
     <div id="bannedCard" class="card hidden">
@@ -180,17 +186,6 @@
 
     <!-- Messaging main (shown when signed in) -->
     <div id="msgMain" class="hidden">
-      <div class="msg-top-row">
-<div class="card profile-box" id="profileBox">
-        <button id="profileToggle" class="profile-toggle" type="button">
-          <span id="profileAvatar" class="avatar large">?</span>
-          <span class="profile-name" id="profileName">—</span>
-          <span class="profile-chevron" aria-hidden="true">›</span>
-        </button>
-        
-      </div>
-        <span class="msg-top-actions"><button id="findUserIconBtn" class="icon-btn" type="button" aria-label="Find user" aria-expanded="false">🔍</button><button id="msgSettingsIconBtn" class="icon-btn" type="button" aria-label="Settings">⚙️</button></span>
-      </div>
       <div id="annCard" class="card hidden">
         <div class="row between"><strong>📢 Announcement</strong><button id="annDismissBtn" class="btn small secondary" type="button">Dismiss</button></div>
         <p id="annText" style="margin:8px 0 0"></p>
@@ -211,7 +206,7 @@
       
 
       <div class="chat-layout">
-        <div>
+        <div id="msgPanelChats" class="msg-panel on">
           <div class="card" id="storiesCard">
             <div id="storiesRow" class="stories-row"></div>
             <div class="row" style="margin-top:8px">
@@ -233,16 +228,46 @@
               <button type="button" class="filter-btn" data-filter="unread">Unread</button>
               <button type="button" class="filter-btn" data-filter="personal">Personal</button>
               <button type="button" class="filter-btn" data-filter="archived">Archived</button>
+              <button type="button" class="filter-btn" data-filter="pinned">Pinned</button>
             </div>
             <ul id="chatList" class="chat-list"></ul>
           </div>
+        </div>
 
-          
+        <div id="msgPanelStories" class="msg-panel">
+          <div class="row" style="margin-bottom:10px">
+            <button id="storyArchiveBtn2" class="btn small secondary" type="button">🗄️ Archive</button>
+            <button id="storyDraftsBtn2" class="btn small secondary" type="button">📝 Drafts</button>
+          </div>
+          <div id="storiesGrid" class="stories-grid"></div>
+        </div>
 
-
-          
-
-          
+        <div id="msgPanelYou" class="msg-panel">
+          <div class="card you-profile-card">
+            <span id="youProfileAvatar" class="avatar large">?</span>
+            <div class="you-profile-text">
+              <strong id="youProfileName" class="you-profile-name">—</strong>
+              <p id="youProfileEmail" class="muted" style="margin:2px 0">—</p>
+              <p id="youProfileHandle" class="muted" style="margin:2px 0"></p>
+            </div>
+          </div>
+          <div class="card" id="youSettingsCard">
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youProfileTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">👤</span> Profile</strong><span class="muted">Manage your profile, bio, links &amp; more</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youPrivacyTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">🔒</span> Privacy</strong><span class="muted">Who can see my personal info</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youAccountTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">👤</span> Account</strong><span class="muted">Email, password, username and more</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youThemeTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#0ea5e9;--c2:#7dd3fc">🎨</span> Theme</strong><span class="muted">Light, Dark, or Crystal mode</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youMsgPrivacyTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#3b82f6;--c2:#93c5fd">🔒</span> Message privacy</strong><span class="muted">Who can message you in one-to-one chat</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youFontSizeTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#14b8a6;--c2:#5eead4">🔠</span> Message text size</strong><span class="muted">Adjust chat text size for readability</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youMsgSoundTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#14b8a6;--c2:#5eead4">🔊</span> Message sound</strong><span class="muted">Play a soft beep when a new message arrives</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youWordFxTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#f59e0b;--c2:#fcd34d">✨</span> Word effects</strong><span class="muted">Emoji bursts for trigger words</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youBlockedTabRow"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">🛡️</span> Blocked users</strong><span class="muted">Manage blocked users</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youShareAppBtn"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#3b82f6;--c2:#93c5fd">📤</span> Share app</strong><span class="muted">Share TRexiBook with others</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youFeedbackRowBtn"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#8b5cf6;--c2:#c4b5fd">💬</span> Feedback</strong><span class="muted">Tell the admin what could be better</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youDeleteAccountBtn"><span class="privacy-row-text"><strong style="color:var(--danger)"><span class="c-ico" style="--c1:#f43f5e;--c2:#fda4af">🗑️</span> <span id="youDeleteAccountTitle">Delete account</span></strong><span class="muted">Permanently delete your account &amp; data</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button type="button" class="privacy-row" id="youNotifBtn"><span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#f59e0b;--c2:#fcd34d">🔔</span> Enable notifications</strong><span class="muted">Get notified about new messages</span></span><span class="privacy-row-chev">›</span></button></div>
+            <div class="c-sec c-sec-tab"><button id="youAdminBtn" class="btn secondary hidden" type="button" style="width:100%">🛡️ Admin Panel</button></div>
+            <div class="c-sec c-logout-sec"><button id="youLogoutBtn" class="crystal-logout" type="button">↩ Log Out</button></div>
+          </div>
         </div>
 
         <div class="card hidden" id="chatCard">
@@ -253,8 +278,6 @@
               <h3 id="chatTitle">Select a chat</h3>
               <p id="chatStatus" class="chat-status"></p>
             </div>
-            <button id="voiceCallBtn" class="icon-btn" type="button" aria-label="Voice call">📞</button>
-            <button id="videoCallBtn" class="icon-btn" type="button" aria-label="Video call">📹</button>
             <button id="msgSearchBtn" class="icon-btn" type="button" aria-label="Search in chat">🔍</button>
             <button id="chatMenuBtn" class="icon-btn" type="button" aria-label="Chat options" aria-expanded="false">⋮</button>
           </div>
@@ -302,12 +325,19 @@
             <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
             <button id="attachBtn" class="btn secondary emoji-btn" type="button" aria-label="Attach">＋</button>
             <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
-            <button id="sendMsgBtn" class="btn" type="button">Send</button>
+            <button id="sendMsgBtn" class="btn is-empty" type="button" aria-label="Send"><svg class="mic-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><svg class="send-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4-9z"/></svg></button>
           </div>
           <div id="emojiPanel" class="emoji-panel hidden" aria-label="Emoji picker"></div>
         </div>
       </div>
     </div>
+    <nav id="msgBar" class="msg-bar hidden" aria-label="Messaging tabs">
+      <span id="msgBarPill" class="msg-bar-pill" aria-hidden="true"></span>
+      <button type="button" class="msg-tab on" data-msg-tab="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.7 7L3 21l2-6A8 8 0 1 1 21 12z"/></svg>Chats<span id="msgBarUnreadBadge" class="msg-tab-badge hidden">0</span></button>
+      <button type="button" class="msg-tab" data-msg-tab="1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="4"/></svg>Stories</button>
+      <button type="button" class="msg-tab" data-msg-tab="2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>You</button>
+    </nav>
+    <button id="msgFab" class="msg-fab hidden" type="button" aria-label="New message">+</button>
   </section>
 
   <!-- Full-screen Settings (?v=23): opens from the account pill -->
@@ -411,7 +441,7 @@
         <div class="c-sec c-logout-sec">
           <button id="settingsLogoutBtn" class="crystal-logout" type="button">↩ Log Out</button>
         </div>
-<p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v28</p>
+<p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v29</p>
       </div>
   </section>
 
@@ -1220,7 +1250,8 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=28"></script>
-<script src="app.js?v=28" defer></script>
+<script src="firebase-config.js?v=29"></script>
+<script src="app.js?v=29" defer></script>
+<script src="polish.js?v=29" defer></script>
 </body>
 </html>
