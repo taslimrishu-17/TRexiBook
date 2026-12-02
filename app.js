@@ -305,8 +305,6 @@
   var selectMode = false;   // (?v=24, queue #16) multi-select mode
   var selectedIds = {};     // msg id -> true, in selection mode
   var newBelowCount = 0;    // (?v=24, queue #16) new messages below the fold
-  var swipedRowId = null;   // (?v=24, queue #16) chat id of the swiped-open row
-  var swipedRowDir = 0;     // -1 = slid left, 1 = slid right
   var reportTarget = null; // {uid, name, msgId, msgText, storyId}
   var msgTranslations = {}; // msgId -> {text, hidden}
   var msgSearchQuery = "";
@@ -795,13 +793,13 @@
     setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); if (done) done(); }, 240);
   }
   function closeAllViews() {
-    ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView"].forEach(function (id) {
+    ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView", "privacyView", "accountView"].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.classList.add("hidden");
       el.classList.remove("slide-in", "slide-out");
     });
-    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open");
+    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open", "privacy-open", "account-open");
     closeMsgMenu();
   }
   function closeMsgMenu() {
@@ -1447,6 +1445,11 @@
         emailCred: authMod.EmailAuthProvider.credential,
         updateEmail: authMod.updateEmail, sendEmailVerification: authMod.sendEmailVerification,
         sendPasswordReset: authMod.sendPasswordResetEmail,
+        // (?v=25, queue #30 fix) Remember me: setPersistence +
+        // persistence kinds, so login can pick LOCAL (stay signed
+        // in) or SESSION before sign-in.
+        setPersistence: authMod.setPersistence,
+        localPersist: authMod.browserLocalPersistence, sessionPersist: authMod.browserSessionPersistence,
         // firestore fns
         collection: fsMod.collection, doc: fsMod.doc, setDoc: fsMod.setDoc, getDoc: fsMod.getDoc,
         addDoc: fsMod.addDoc, updateDoc: fsMod.updateDoc, deleteDoc: fsMod.deleteDoc, query: fsMod.query, where: fsMod.where,
@@ -1464,6 +1467,14 @@
   }
 
   function setAuthError(msg) { $("authError").textContent = msg || ""; }
+  function setSignupError(msg) { $("signupError").textContent = msg || ""; }
+  // (?v=25, queue #30) Login and Sign up are two separate screens:
+  // auth opens on Login; Sign up is its own screen with ← back.
+  function showAuthPanel(which) {
+    $("loginPanel").classList.toggle("hidden", which !== "login");
+    $("signupPanel").classList.toggle("hidden", which !== "signup");
+    if (which === "login") { setSignupError(""); } else { setAuthError(""); }
+  }
 
   /* ---------- Online status (Firestore presence, no new services) ----------
      A user is "online" when their profile says online:true AND lastSeen is
@@ -2166,6 +2177,7 @@
       if (callState) endCall(true); // silent: no system message on sign-out
       if (incomingCall) { incomingCall = null; $("incomingCallSheet").classList.add("hidden"); }
       $("authCard").classList.remove("hidden");
+      showAuthPanel("login"); // (?v=25, queue #30) auth always opens on Login
       $("msgMain").classList.add("hidden");
       $("bannedCard").classList.add("hidden");
       $("annCard").classList.add("hidden");
@@ -2211,28 +2223,31 @@
   }
 
   function authAction(mode) {
-    setAuthError("");
-    var identifier = $("authEmail").value.trim();
-    var password = $("authPassword").value; // used only for this Firebase Auth call, never stored
-    var name = $("authName").value.trim();
-    if (!identifier || !password) { setAuthError("Enter your username, email or phone number and password."); return; }
-    if (password.length < 6) { setAuthError("Password must be at least 6 characters."); return; }
     if (mode === "signup") {
-      var email = identifier;
-      if (email.indexOf("@") === -1) { setAuthError("Enter a valid email."); return; }
-      var username = $("authUsername").value.trim().toLowerCase();
-      if (!username) { setAuthError("Choose a username."); return; }
-      if (!validUsername(username)) { setAuthError("Username must be 3–20 characters, start with a letter, and use only letters, numbers, dot or underscore."); return; }
+      setSignupError("");
+      // (?v=25, queue #30 fix) Checks follow the new top-to-bottom
+      // field order: Email → Phone → Username → Display name
+      // (optional) → Gender → Password.
+      var email = $("signupEmail").value.trim();
+      if (!email) { setSignupError("Enter your email."); return; }
+      if (email.indexOf("@") === -1) { setSignupError("Enter a valid email."); return; }
       var phone = normalizePhone($("authPhone").value);
-      if (!phone) { setAuthError("Enter a valid phone number — 01XXXXXXXXX."); return; }
-      if (!signupGender) { setAuthError("Please select your gender"); return; }
+      if (!phone) { setSignupError("Enter a valid phone number — 01XXXXXXXXX."); return; }
+      var username = $("authUsername").value.trim().toLowerCase();
+      if (!username) { setSignupError("Choose a username."); return; }
+      if (!validUsername(username)) { setSignupError("Username must be 3–20 characters, start with a letter, and use only letters, numbers, dot or underscore."); return; }
+      var name = $("authName").value.trim();
+      if (!signupGender) { setSignupError("Please select your gender"); return; }
+      var password = $("signupPassword").value; // used only for this Firebase Auth call, never stored
+      if (!password) { setSignupError("Enter a password."); return; }
+      if (password.length < 6) { setSignupError("Password must be at least 6 characters."); return; }
       // Availability check first (rules also enforce first-come).
       Promise.all([
         fb.getDoc(fb.doc(fb.db, "usernames", username)),
         fb.getDoc(fb.doc(fb.db, "phones", phone))
       ]).then(function (results) {
-        if (results[0].exists()) { setAuthError("That username is taken — try another."); return; }
-        if (results[1].exists()) { setAuthError("This number is already in use."); return; }
+        if (results[0].exists()) { setSignupError("That username is taken — try another."); return; }
+        if (results[1].exists()) { setSignupError("This number is already in use."); return; }
         return fb.createUser(fb.auth, email, password).then(function (cred) {
           var u = cred.user;
           var jobs = [];
@@ -2250,13 +2265,38 @@
           jobs.push(fb.setDoc(fb.doc(fb.db, "emails", email.toLowerCase()), { uid: u.uid, email: email }));
           jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", username), { uid: u.uid, email: email }));
           jobs.push(fb.setDoc(fb.doc(fb.db, "phones", phone), { uid: u.uid, email: email }));
-          return Promise.all(jobs);
+          // (?v=25, queue #30 fix) Do NOT auto-enter the app after
+          // signup: once every profile/index doc is written, sign
+          // out and return to the Login panel, pre-filled with the
+          // new email, so the user logs in from there. If any doc
+          // write fails, Promise.all rejects — the outer catch shows
+          // the error and nothing here runs (no sign-out, no panel
+          // switch).
+          return Promise.all(jobs).then(function () {
+            return fb.signOutFn(fb.auth);
+          }).then(function () {
+            $("authEmail").value = email;
+            showAuthPanel("login");
+            showToast("Account created — please log in.");
+          });
         });
-      }).catch(function (e) { setAuthError((e && e.message) || "Sign-up failed."); });
+      }).catch(function (e) { setSignupError((e && e.message) || "Sign-up failed."); });
     } else {
+      setAuthError("");
+      var identifier = $("authEmail").value.trim();
+      var password = $("authPassword").value; // used only for this Firebase Auth call, never stored
+      if (!identifier || !password) { setAuthError("Enter your username, email or phone number and password."); return; }
+      if (password.length < 6) { setAuthError("Password must be at least 6 characters."); return; }
       // Log in with username, email or phone: resolve to the account
       // email first, then sign in with email+password as before.
-      resolveLoginEmail(identifier).then(function (email) {
+      // (?v=25, queue #30 fix) Remember me: ON = LOCAL persistence
+      // (stay signed in); OFF = SESSION persistence. Set it BEFORE
+      // sign-in so this login uses it.
+      var remember = !$("rememberMeToggle") || $("rememberMeToggle").checked;
+      var persist = remember ? fb.localPersist : fb.sessionPersist;
+      fb.setPersistence(fb.auth, persist).then(function () {
+        return resolveLoginEmail(identifier);
+      }).then(function (email) {
         return fb.signIn(fb.auth, email, password);
       }).catch(function (e) {
         if (e && e.isLoginNotFound) { setAuthError(LOGIN_NOT_FOUND); return; }
@@ -2269,13 +2309,16 @@
     }
   }
 
-  /* ---------- Forgot password (?v=24, queue #22) ----------
-     One identifier field (username / email / phone) — the #5 login
-     resolution finds the account email, then Firebase emails a reset
-     link from noreply@trexibook.firebaseapp.com. Works even if the
-     email isn't verified. No rules change, no server. */
+  /* ---------- Forgot password (?v=24, queue #22; ?v=25 link flow) ----------
+     Tiny "Forgot password?" link under the login password field. One
+     email field + Send: the value is resolved the same way login does
+     (#5 resolution — username/email/phone → account email), then
+     Firebase emails a reset LINK (sendPasswordResetEmail). Rishú
+     confirmed the link flow (17:07) — no code flow. The user taps the
+     link in the email and sets a new password on the Firebase page.
+     Works even if the email isn't verified. No rules change, no server. */
   function openForgotSheet() {
-    $("forgotIdentifierInput").value = "";
+    $("forgotEmailInput").value = "";
     $("forgotMsg").textContent = "";
     $("forgotBackdrop").classList.remove("hidden");
     $("forgotSheet").classList.remove("hidden");
@@ -2283,10 +2326,10 @@
   function closeForgotSheet() { $("forgotBackdrop").classList.add("hidden"); $("forgotSheet").classList.add("hidden"); }
   function sendForgotReset() {
     if (!fb) return;
-    var identifier = $("forgotIdentifierInput").value.trim();
-    if (!identifier) { $("forgotMsg").textContent = "Enter your username, email or phone number."; return; }
+    var value = $("forgotEmailInput").value.trim();
+    if (!value) { $("forgotMsg").textContent = "Enter your email address."; return; }
     $("forgotMsg").textContent = "Sending…";
-    resolveLoginEmail(identifier).then(function (email) {
+    resolveLoginEmail(value).then(function (email) {
       return fb.sendPasswordReset(fb.auth, email).then(function () { return email; });
     }).then(function (email) {
       $("forgotMsg").textContent = "Password reset link sent to " + email + ". Check your inbox.";
@@ -2320,6 +2363,40 @@
       closeFeedbackSheet();
       showToast("Feedback sent to the admin.");
     }).catch(function () { $("feedbackMsg").textContent = "Could not send — try again."; });
+  }
+  /* ---------- Share app (?v=25, queue #27) ----------
+     The install link is the DIRECT APK download link, read live
+     from version.json `apkUrl` at runtime — never hardcoded, so it
+     always shares the current version's link. Fallback is the
+     Releases page. The Pages URL is NEVER shared here (chat-only
+     per Rishú). Anyone installing from the link gets the same app
+     with the in-app auto-updater, so all future updates reach
+     them automatically — nothing extra to build for that. */
+  var RELEASES_URL = "https://github.com/taslimrishu-17/TRexiBook/releases";
+  var shareAppLink = RELEASES_URL; // fallback until version.json loads
+  function loadShareAppLink() {
+    fetch("version.json", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (v) {
+      if (v && v.apkUrl) shareAppLink = v.apkUrl;
+    }).catch(function () {});
+  }
+  function openShareAppSheet() {
+    $("shareAppLinkText").textContent = shareAppLink;
+    $("shareAppMsg").textContent = "";
+    $("shareAppBackdrop").classList.remove("hidden");
+    $("shareAppSheet").classList.remove("hidden");
+  }
+  function closeShareAppSheet() { $("shareAppBackdrop").classList.add("hidden"); $("shareAppSheet").classList.add("hidden"); }
+  function copyShareAppLink() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareAppLink).then(function () { showToast("Link copied"); }).catch(function () { $("shareAppMsg").textContent = "Could not copy the link."; });
+    } else { $("shareAppMsg").textContent = "Copy is not available on this device."; }
+  }
+  function shareAppLinkShare() {
+    if (navigator.share) {
+      navigator.share({ title: "TRexiBook", text: "Install TRexiBook", url: shareAppLink }).catch(function () {});
+    } else {
+      copyShareAppLink();
+    }
   }
   function renderFeedbackList() {
     var ul = $("adminFeedbackList");
@@ -2383,6 +2460,23 @@
     openFullView("qrView", "qr-open");
   }
   function closeQrView() { closeFullView("qrView", "qr-open", function () { openSettingsView(); }); }
+
+  /* ---------- Privacy / Account tabs (?v=25, queue #29) ----------
+     Settings shows only two tappable rows ("Privacy", "Account");
+     each opens its own full-screen view holding all its options.
+     Back returns to Settings, like the Admin Panel / QR views. */
+  function openPrivacyView() {
+    closeAllViews();
+    openFullView("privacyView", "privacy-open");
+    renderPrivacySection();
+  }
+  function closePrivacyView() { closeFullView("privacyView", "privacy-open", function () { openSettingsView(); }); }
+  function openAccountView() {
+    closeAllViews();
+    openFullView("accountView", "account-open");
+    renderAccountSection();
+  }
+  function closeAccountView() { closeFullView("accountView", "account-open", function () { openSettingsView(); }); }
 
   /* ---------- Changeable secret word (?v=24, queue #26) ----------
      The Dictionary search word that opens Messaging. Default is
@@ -2795,15 +2889,9 @@
       if (clearedAt && previewAt && previewAt <= clearedAt) preview = "";
       if (otherTyping) preview = "typing…";
       sigParts.push(c.id + ":" + msgAt(c) + ":" + preview + ":" + name + ":" + (isUnread ? 1 : 0) + (isPinned ? "p" : "") + (isMuted ? "m" : "") + (other && isOnline(other) ? "o" : "") + (otherTyping ? "t" : ""));
-      // (?v=24, queue #16) Swipe actions hide behind the row: a horizontal
-      // swipe slides the row aside to reveal Archive + Mute on either side.
-      var rowBtns = '<div class="row-actions row-actions-left">' +
-        '<button type="button" data-row-archive="' + esc(c.id) + '">' + (archived.indexOf(c.id) !== -1 ? "📤 Unarchive" : "📥 Archive") + '</button>' +
-        '<button type="button" data-row-mute="' + esc(c.id) + '">' + (muted.indexOf(c.id) !== -1 ? "🔊 Unmute" : "🔇 Mute") + '</button></div>' +
-        '<div class="row-actions row-actions-right">' +
-        '<button type="button" data-row-archive="' + esc(c.id) + '">' + (archived.indexOf(c.id) !== -1 ? "📤 Unarchive" : "📥 Archive") + '</button>' +
-        '<button type="button" data-row-mute="' + esc(c.id) + '">' + (muted.indexOf(c.id) !== -1 ? "🔊 Unmute" : "🔇 Mute") + '</button></div>';
-      return '<li class="chat-row" data-row-id="' + esc(c.id) + '">' + rowBtns +
+      // (?v=25, queue #28) Chat-row swipe removed: a swipe on a row does
+      // nothing now. Archive/Mute live only in the long-press sheet.
+      return '<li class="chat-row">' +
         '<button type="button" class="chat-item' + (isUnread ? " unread" : "") + '" data-kind="direct" data-id="' + esc(c.id) + '" data-uid="' + esc(otherUid) + '" data-title="' + esc(name) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(other) + presenceDot(other) + '</span>' +
         '<span class="chat-text"><span class="chat-name">' + esc(name) + (isPinned ? ' 📌' : '') + (isMuted ? ' 🔇' : '') + '</span>' +
@@ -2816,8 +2904,6 @@
     if (sig === chatListSig) return;
     chatListSig = sig;
     el.innerHTML = html || '<li class="muted">No chats yet.</li>';
-    // (?v=24, queue #16) A rebuild wipes any slid-aside row: forget it.
-    swipedRowId = null; swipedRowDir = 0;
     // Tab-switch fade: only when the filter itself changed.
     if (chatFilter !== lastChatFilter) {
       lastChatFilter = chatFilter;
@@ -2826,9 +2912,6 @@
     Array.prototype.forEach.call(el.querySelectorAll("button.chat-item"), function (b) {
       b.addEventListener("click", function () {
         if (Date.now() < suppressChatClickUntil) return; // long-press just opened the options sheet
-        // (?v=24, queue #16) Tapping a slid-aside row closes it instead
-        // of opening the chat.
-        if (swipedRowId === b.getAttribute("data-id")) { closeSwipedRow(); return; }
         openChat({ kind: "direct", id: b.getAttribute("data-id"), title: b.getAttribute("data-title"),
           otherUid: b.getAttribute("data-uid") || null,
           membersCount: 0,
@@ -2904,23 +2987,6 @@
       }).join("");
     });
   }
-  // (?v=24, queue #16) Chat-row swipe actions: slide a row aside to
-  // reveal Archive + Mute; it returns to place after the action or on
-  // a tap elsewhere.
-  function closeSwipedRow() {
-    if (!swipedRowId) return;
-    var li = $("chatList").querySelector('li[data-row-id="' + swipedRowId + '"]');
-    if (li) li.classList.remove("swiped-left", "swiped-right");
-    swipedRowId = null; swipedRowDir = 0;
-  }
-  function openSwipedRow(id, dir) {
-    closeSwipedRow();
-    var li = $("chatList").querySelector('li[data-row-id="' + id + '"]');
-    if (!li) return;
-    swipedRowId = id; swipedRowDir = dir;
-    li.classList.add(dir < 0 ? "swiped-left" : "swiped-right");
-  }
-
   /* ---------- Messaging upgrades (2026-12-02) ----------
      Read receipts (✓ sent / ✓✓ read), typing indicator, emoji reactions,
      and edit/delete of own messages. Read receipts + typing live on the
@@ -3511,6 +3577,7 @@
     if ($("forgotSheet") && !$("forgotSheet").classList.contains("hidden")) { closeForgotSheet(); return true; }
     if ($("feedbackSheet") && !$("feedbackSheet").classList.contains("hidden")) { closeFeedbackSheet(); return true; }
     if ($("secretWordSheet") && !$("secretWordSheet").classList.contains("hidden")) { closeSecretWordSheet(); return true; }
+    if ($("shareAppSheet") && !$("shareAppSheet").classList.contains("hidden")) { closeShareAppSheet(); return true; }
     if ($("pollSheet") && !$("pollSheet").classList.contains("hidden")) { closePollSheet(); return true; }
     if ($("attachSheet") && !$("attachSheet").classList.contains("hidden")) { closeAttachSheet(); return true; }
     if ($("contactSheet") && !$("contactSheet").classList.contains("hidden")) { closeContactSheet(); return true; }
@@ -3533,6 +3600,8 @@
     if (!$("previewView").classList.contains("hidden")) { closePreviewView(); return true; }
     if ($("userDetailCard") && !$("userDetailCard").classList.contains("hidden")) { closeUserDetail(); return true; }
     if (!$("adminView").classList.contains("hidden")) { closeAdminView(); return true; }
+    if (!$("privacyView").classList.contains("hidden")) { closePrivacyView(); return true; }
+    if (!$("accountView").classList.contains("hidden")) { closeAccountView(); return true; }
     if (!$("settingsView").classList.contains("hidden")) { closeSettingsView(); return true; }
     if (!$("findView").classList.contains("hidden")) { closeFindView(); return true; }
     if (!$("savedView").classList.contains("hidden")) { closeSavedView(); return true; }
@@ -4383,7 +4452,6 @@
 
   /* ---------- Chat-row sheet: pin / archive / mute / block ---------- */
   function openChatSheet(chatId, otherUid, name) {
-    closeSwipedRow(); // (?v=24, queue #16) a slid-aside row returns to place
     sheetChat = { id: chatId, otherUid: otherUid, name: name };
     var my = me() || {};
     $("chatSheetPin").textContent = ((my.pinnedChats || []).indexOf(chatId) !== -1) ? "📍 Unpin chat" : "📌 Pin chat";
@@ -5898,6 +5966,8 @@
       closeMsgMenu();
     });
     $("settingsBackBtn").addEventListener("click", closeSettingsView);
+    $("privacyBackBtn").addEventListener("click", closePrivacyView);
+    $("accountBackBtn").addEventListener("click", closeAccountView);
     $("findBackBtn").addEventListener("click", closeFindView);
     $("savedBackBtn").addEventListener("click", closeSavedView);
     $("adminBackBtn").addEventListener("click", closeAdminView);
@@ -5957,6 +6027,7 @@
     // Settings rows were removed, nothing is duplicated. The sheet
     // body is built per flow and wired by delegation (class hooks,
     // no dynamic ids).
+    $("accountTabRow").addEventListener("click", openAccountView);
     $("accountAddRow").addEventListener("click", openAccountSwitcher);
     $("accountPasswordRow").addEventListener("click", openChangePasswordSheet);
     $("accountEmailRow").addEventListener("click", openChangeEmailSheet);
@@ -6029,6 +6100,13 @@
     });
     // (?v=24, queue #22) Send feedback to admin.
     $("feedbackRowBtn").addEventListener("click", openFeedbackSheet);
+    // (?v=25, queue #27) Share app.
+    $("shareAppBtn").addEventListener("click", openShareAppSheet);
+    $("shareAppCopyBtn").addEventListener("click", copyShareAppLink);
+    $("shareAppShareBtn").addEventListener("click", shareAppLinkShare);
+    $("shareAppCancel").addEventListener("click", closeShareAppSheet);
+    $("shareAppBackdrop").addEventListener("click", closeShareAppSheet);
+    loadShareAppLink();
     $("feedbackSendBtn").addEventListener("click", sendFeedback);
     $("feedbackCancel").addEventListener("click", closeFeedbackSheet);
     $("feedbackBackdrop").addEventListener("click", closeFeedbackSheet);
@@ -6116,12 +6194,15 @@
 
     // Messaging wiring (safe even before Firebase loads)
     $("loginBtn").addEventListener("click", function () { if (fb) authAction("login"); });
+    $("showSignupBtn").addEventListener("click", function () { showAuthPanel("signup"); });
     // (?v=24, queue #22) Forgot password: identifier → reset email.
     $("forgotPasswordLink").addEventListener("click", openForgotSheet);
     $("forgotSendBtn").addEventListener("click", sendForgotReset);
     $("forgotCancel").addEventListener("click", closeForgotSheet);
     $("forgotBackdrop").addEventListener("click", closeForgotSheet);
     $("signupBtn").addEventListener("click", function () { if (fb) authAction("signup"); });
+    $("signupBackBtn").addEventListener("click", function () { showAuthPanel("login"); });
+    $("showLoginLink").addEventListener("click", function () { showAuthPanel("login"); });
     $("saveNameBtn").addEventListener("click", function () {
       if (!fb || !currentUser) return;
       var name = $("editNameInput").value.trim();
@@ -6269,55 +6350,9 @@
       var b = e.target && e.target.closest ? e.target.closest("button[data-id]") : null;
       if (b) { clCancel(); suppressChatClickUntil = Date.now() + 800; openChatSheet(b.getAttribute("data-id"), b.getAttribute("data-uid"), b.getAttribute("data-title")); }
     });
-    // Swipe a chat row to reveal Archive + Mute (?v=24, queue #16): a
-    // mostly-horizontal swipe past 60px slides the row aside (a left
-    // swipe reveals the right-side actions, a right swipe the left-side
-    // ones). The long-press timer is cancelled by the movement itself.
-    var rowSwX = 0, rowSwY = 0, rowSwId = null, rowSwLi = null, rowSwFired = false;
-    function rowSwReset() {
-      if (rowSwLi) { var rb = rowSwLi.querySelector(".chat-item"); if (rb) rb.style.transform = ""; }
-      rowSwX = 0; rowSwY = 0; rowSwId = null; rowSwLi = null; rowSwFired = false;
-    }
-    cl.addEventListener("touchstart", function (e) {
-      var t = e.target;
-      if (t && t.closest && t.closest("[data-row-archive], [data-row-mute]")) return;
-      var li = t && t.closest ? t.closest("li.chat-row") : null;
-      if (!li) return;
-      var p = (e.touches && e.touches[0]) || e;
-      rowSwX = p.clientX; rowSwY = p.clientY; rowSwId = li.getAttribute("data-row-id"); rowSwLi = li; rowSwFired = false;
-    }, { passive: true });
-    cl.addEventListener("touchmove", function (e) {
-      if (!rowSwLi || !rowSwId || rowSwFired) return;
-      var p = (e.touches && e.touches[0]) || e;
-      var dx = p.clientX - rowSwX, dy = p.clientY - rowSwY;
-      if (Math.abs(dy) > Math.abs(dx)) return; // mostly vertical: scrolling
-      var btn = rowSwLi.querySelector(".chat-item");
-      if (!btn) return;
-      if (dx < 0) btn.style.transform = "translateX(" + Math.max(dx, -128) + "px)";
-      else btn.style.transform = "translateX(" + Math.min(dx, 128) + "px)";
-      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        rowSwFired = true;
-        var id = rowSwId, dir = dx < 0 ? -1 : 1;
-        rowSwReset();
-        openSwipedRow(id, dir);
-      }
-    }, { passive: true });
-    cl.addEventListener("touchend", rowSwReset);
-    cl.addEventListener("touchcancel", rowSwReset);
-    // Quick-action buttons behind the rows (same Archive/Mute logic as
-    // the long-press sheet).
-    cl.addEventListener("click", function (e) {
-      var a = e.target && e.target.closest ? e.target.closest("[data-row-archive]") : null;
-      var m = e.target && e.target.closest ? e.target.closest("[data-row-mute]") : null;
-      if (a) { var id = a.getAttribute("data-row-archive"); closeSwipedRow(); toggleProfileList("archivedChats", id); renderChatList(); }
-      else if (m) { var id2 = m.getAttribute("data-row-mute"); closeSwipedRow(); toggleProfileList("mutedChats", id2); renderChatList(); }
-    });
-    // A tap anywhere else returns a slid-aside row to place.
-    document.addEventListener("click", function (e) {
-      if (!swipedRowId) return;
-      var li = e.target && e.target.closest ? e.target.closest("li.chat-row") : null;
-      if (!li || li.getAttribute("data-row-id") !== swipedRowId) closeSwipedRow();
-    }, true);
+    // (?v=25, queue #28) Chat-row swipe REMOVED: a swipe on a chat row
+    // does nothing now (it used to slide the row aside to reveal
+    // Archive + Mute). Archive/Mute live only in the long-press sheet.
     // Sheet buttons.
     $("msgSheetReacts").addEventListener("click", function (e) {
       // (?v=24, queue #17) "+" = any-emoji reaction: close the sheet and
@@ -6761,6 +6796,7 @@
     // The old v22 "Show online status" toggle and the staged #6
     // standalone Last seen buttons are gone — the chooser replaces
     // them; lastSeenPrivacy is reused, not duplicated.
+    $("privacyTabRow").addEventListener("click", openPrivacyView);
     $("privacyLastSeenRow").addEventListener("click", function () {
       var my = me() || {};
       openPrivacyChooser("Last seen and online", [

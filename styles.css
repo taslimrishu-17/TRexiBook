@@ -545,6 +545,17 @@ body.chat-open .composer { margin-top: auto; }
 .privacy-row-text .muted { font-size: 14px; }
 .privacy-row-chev { color: var(--ink2); font-size: 20px; line-height: 1; flex: none; }
 
+/* ---------- Forgot password (?v=25, queue #30 refinement) ----------
+   A tiny text link under the login password field — not a button. */
+.forgot-link { background: none; border: none; padding: 2px 0; color: var(--accent-deep); font-size: 13px; text-decoration: underline; cursor: pointer; }
+/* Remember me switch (?v=25, queue #30 fix): pill toggle on the login panel, default ON. */
+.switch { position: relative; display: inline-block; width: 44px; height: 24px; flex: 0 0 auto; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch-slider { position: absolute; inset: 0; background: var(--surface2); border: 1px solid var(--line); border-radius: 999px; transition: background .2s var(--ease); cursor: pointer; }
+.switch-slider:before { content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: transform .2s var(--ease); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.switch input:checked + .switch-slider { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + .switch-slider:before { transform: translateX(20px); }
+
 /* ---------- Account section (?v=24) ---------- */
 .account-row-danger strong { color: var(--danger); }
 .privacy-opt-label { margin: 10px 0 4px; }
@@ -756,7 +767,7 @@ html[data-font-size="large"] .msg-text { font-size: 18px; }
 html[data-font-size="large"] .chat-item .chat-preview { font-size: 14px; }
 
 /* ---------- Queue #16 (?v=24): swipe to reply, new-messages pill,
-   chat-row swipe actions, contact cards, multi-select ---------- */
+   contact cards, multi-select ---------- */
 #chatCard { position: relative; }
 .msg-list li { position: relative; }
 /* Swipe-to-reply visual: the bubble slides right and a ↩️ shows. */
@@ -801,26 +812,9 @@ html[data-font-size="large"] .chat-item .chat-preview { font-size: 14px; }
 .contact-card .contact-name { display: block; font-weight: 700; }
 .contact-card .contact-user { display: block; font-size: 13px; opacity: .8; }
 .contact-card .contact-tap { display: block; font-size: 12px; opacity: .75; margin-top: 2px; }
-/* Chat-row swipe: quick actions hide behind the row, revealed by a
-   horizontal swipe. The row button gets a solid background so the
-   actions only show while the row is slid aside. */
-.chat-row { position: relative; overflow: hidden; }
-.chat-row .chat-item { position: relative; z-index: 1; background: var(--surface); transition: transform .18s var(--ease); }
-.row-actions { position: absolute; top: 6px; bottom: 6px; display: flex; z-index: 0; }
-.row-actions-left { left: 2px; }
-.row-actions-right { right: 2px; }
-.row-actions button {
-  width: 64px; border: none; color: #fff; font-weight: 700; font-size: 13px;
-  padding: 0 4px;
-}
-.row-actions-left button:first-child { border-radius: 10px 0 0 10px; }
-.row-actions-left button:last-child { border-radius: 0 10px 10px 0; }
-.row-actions-right button:first-child { border-radius: 10px 0 0 10px; }
-.row-actions-right button:last-child { border-radius: 0 10px 10px 0; }
-.row-actions button[data-row-archive] { background: var(--accent); }
-.row-actions button[data-row-mute] { background: var(--ink2); }
-.chat-row.swiped-left .chat-item { transform: translateX(-128px); }
-.chat-row.swiped-right .chat-item { transform: translateX(128px); }
+/* (?v=25, queue #28) Chat-row swipe removed: the row keeps its surface
+   background only; no behind-row actions, no slide, no swiped classes. */
+.chat-row .chat-item { background: var(--surface); }
 
 /* ---------- App lock (?v=24, queue #18) ----------
    Full-screen PIN lock covering everything on launch when a PIN is set. */

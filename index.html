@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=24">
+<link rel="stylesheet" href="styles.css?v=25">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
 </head>
 <body>
@@ -135,28 +135,46 @@
 
     <!-- Auth (shown when signed out and Firebase is configured) -->
     <div id="authCard" class="card auth-form hidden">
-      <h3 id="authTitle">Sign in to Messaging</h3>
-      <p class="muted">Create an account or sign in with your username, email or phone number and password. Passwords are handled only by Firebase Auth — they are never stored, sent or emailed by this app.</p>
-      <label for="authName">Display name (for sign-up)</label>
-      <input id="authName" type="text" placeholder="Your name" autocomplete="name">
-      <label for="authUsername">Username (for sign-up, unique)</label>
-      <input id="authUsername" type="text" placeholder="e.g. taslim.rishu17" autocomplete="off">
-      <label for="authEmail">Email / Username / Phone number</label>
-      <input id="authEmail" type="text" placeholder="Username, email or 01XXXXXXXXX" autocomplete="username">
-      <label for="authPhone">Phone number (for sign-up, required)</label>
-      <input id="authPhone" type="tel" placeholder="01XXXXXXXXX" autocomplete="tel">
-      <label>Gender (for sign-up, required)</label>
-      <div class="row" id="authGenderRow">
-        <button id="authGenderMaleBtn" class="btn small secondary" type="button">Male</button>
-        <button id="authGenderFemaleBtn" class="btn small secondary" type="button">Female</button>
+      <!-- Login panel (?v=25, queue #30): auth opens here -->
+      <div id="loginPanel">
+        <h3 id="authTitle">Log in to Messaging</h3>
+        <p class="muted">Sign in with your username, email or phone number and password. Passwords are handled only by Firebase Auth — they are never stored, sent or emailed by this app.</p>
+        <label for="authEmail">Email / Username / Phone number</label>
+        <input id="authEmail" type="text" placeholder="Username, email or 01XXXXXXXXX" autocomplete="username">
+        <label for="authPassword">Password</label>
+        <input id="authPassword" type="password" placeholder="Your password" autocomplete="current-password">
+        <div style="margin-top:6px"><button id="forgotPasswordLink" class="forgot-link" type="button">Forgot password?</button></div>
+        <div class="row between" style="margin-top:10px"><span class="muted">Remember me</span><label class="switch"><input id="rememberMeToggle" type="checkbox" checked><span class="switch-slider"></span></label></div>
+        <p id="authError" class="form-error" role="alert"></p>
+        <div class="row">
+          <button id="loginBtn" class="btn" type="button">Log in</button>
+        </div>
+        <p class="muted" style="margin-top:12px">Don't have an account? <button id="showSignupBtn" class="btn small secondary" type="button">Sign up</button></p>
       </div>
-      <label for="authPassword">Password</label>
-      <input id="authPassword" type="password" placeholder="At least 6 characters" autocomplete="current-password">
-      <div class="row" style="margin-top:6px"><button id="forgotPasswordLink" class="btn small secondary" type="button">Forgot password?</button></div>
-      <p id="authError" class="form-error" role="alert"></p>
-      <div class="row">
-        <button id="loginBtn" class="btn" type="button">Log in</button>
-        <button id="signupBtn" class="btn secondary" type="button">Sign up</button>
+      <!-- Sign-up panel (?v=25, queue #30): separate screen, ← back to Login -->
+      <div id="signupPanel" class="hidden">
+        <div class="row" style="margin-bottom:4px"><button id="signupBackBtn" class="back-btn" type="button" aria-label="Back to Log in">←</button><h3 style="margin:0">Create your account</h3></div>
+        <p class="muted">Create your account with an email and phone number. Passwords are handled only by Firebase Auth — they are never stored, sent or emailed by this app.</p>
+        <label for="signupEmail">Email</label>
+        <input id="signupEmail" type="email" placeholder="you@example.com" autocomplete="email">
+        <label for="authPhone">Phone number (required)</label>
+        <input id="authPhone" type="tel" placeholder="01XXXXXXXXX" autocomplete="tel">
+        <label for="authUsername">Create username (unique)</label>
+        <input id="authUsername" type="text" placeholder="e.g. taslim.rishu17" autocomplete="off">
+        <label for="authName">Display name</label>
+        <input id="authName" type="text" placeholder="Your name" autocomplete="name">
+        <label>Gender (required)</label>
+        <div class="row" id="authGenderRow">
+          <button id="authGenderMaleBtn" class="btn small secondary" type="button">Male</button>
+          <button id="authGenderFemaleBtn" class="btn small secondary" type="button">Female</button>
+        </div>
+        <label for="signupPassword">Password</label>
+        <input id="signupPassword" type="password" placeholder="At least 6 characters" autocomplete="new-password">
+        <p id="signupError" class="form-error" role="alert"></p>
+        <div class="row">
+          <button id="signupBtn" class="btn" type="button">Create account</button>
+        </div>
+        <p class="muted" style="margin-top:12px">Already have an account? <button id="showLoginLink" class="btn small secondary" type="button">Log in</button></p>
       </div>
     </div>
 
@@ -342,36 +360,10 @@
         <div class="row">
           <button id="qrRowBtn" class="btn small" type="button">📷 My QR code</button>
         </div>
-        <h4>Privacy</h4>
-        <p class="muted">Who can see my personal info</p>
-        <div id="privacyRows">
-          <button type="button" class="privacy-row" id="privacyLastSeenRow">
-            <span class="privacy-row-text"><strong>Last seen and online</strong><span id="privacyLastSeenVal" class="muted">Everyone</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="privacyPhotoRow">
-            <span class="privacy-row-text"><strong>Profile picture</strong><span id="privacyPhotoVal" class="muted">Everyone</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="privacyAboutRow">
-            <span class="privacy-row-text"><strong>About</strong><span id="privacyAboutVal" class="muted">Everyone</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="privacyLinksRow">
-            <span class="privacy-row-text"><strong>Links</strong><span id="privacyLinksVal" class="muted">Everyone</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="privacyStatusRow">
-            <span class="privacy-row-text"><strong>Status</strong><span id="privacyStatusVal" class="muted">Everyone</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-        </div>
-        <h4>Read receipts</h4>
-        <p class="muted">Let others see when you have read their messages</p>
-        <div class="row" id="readReceiptsRow">
-          <button id="readReceiptsOnBtn" class="btn small" type="button">On</button>
-          <button id="readReceiptsOffBtn" class="btn small secondary" type="button">Off</button>
-        </div>
+        <button type="button" class="privacy-row" id="privacyTabRow">
+          <span class="privacy-row-text"><strong>🔒 Privacy</strong><span class="muted">Who can see my personal info</span></span>
+          <span class="privacy-row-chev">›</span>
+        </button>
         <h4>Message sound</h4>
         <p class="muted">Play a soft beep when a new message arrives in a chat that is not open</p>
         <div class="row" id="msgSoundRow">
@@ -393,40 +385,10 @@
           <p id="wordFxMsg" class="form-ok"></p>
           <ul id="wordFxList" class="user-list"></ul>
         </div>
-        <h4>Account</h4>
-        <div id="accountRows">
-          <button type="button" class="privacy-row" id="accountAddRow">
-            <span class="privacy-row-text"><strong>➕ Add account</strong><span class="muted">Switch accounts on this device</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="accountPasswordRow">
-            <span class="privacy-row-text"><strong>Password</strong><span class="muted">Change your password</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="accountEmailRow">
-            <span class="privacy-row-text"><strong>Email address</strong><span id="accountEmailVal" class="muted">—</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="accountUsernameRow">
-            <span class="privacy-row-text"><strong>Username</strong><span id="accountUsernameVal" class="muted">—</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="accountPhoneRow">
-            <span class="privacy-row-text"><strong>Change phone number</strong><span id="accountPhoneVal" class="muted">—</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="accountLockRow">
-            <span class="privacy-row-text"><strong>🔒 App lock</strong><span id="accountLockVal" class="muted">Off</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row" id="accountSecretRow">
-            <span class="privacy-row-text"><strong>🔑 Secret word</strong><span class="muted">The word that opens Messaging</span></span>
-            <span class="privacy-row-chev">›</span>
-          </button>
-          <button type="button" class="privacy-row account-row-danger" id="accountLogoutRow">
-            <span class="privacy-row-text"><strong>Log out</strong></span>
-          </button>
-        </div>
+        <button type="button" class="privacy-row" id="accountTabRow">
+          <span class="privacy-row-text"><strong>👤 Account</strong><span class="muted">Email, password, username and more</span></span>
+          <span class="privacy-row-chev">›</span>
+        </button>
         <h4>Theme</h4>
         <div class="theme-row" id="themeRow">
           <button type="button" class="theme-btn" data-theme="teal"><span class="dot" style="background:#0d9488"></span>Teal</button>
@@ -483,6 +445,11 @@
           <button id="inviteBtn" class="btn small" type="button">📩 Invite friends</button>
         </div>
         <p id="inviteMsg" class="form-ok"></p>
+        <h4>Share app</h4>
+        <p class="muted">Share the install link so anyone can install TRexiBook and get every update</p>
+        <div class="row">
+          <button id="shareAppBtn" class="btn small" type="button">📤 Share app</button>
+        </div>
         <h4>Feedback</h4>
         <p class="muted">Tell the admin what could be better</p>
         <div class="row">
@@ -507,8 +474,90 @@
         <div class="row">
           <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
         </div>
-        <p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v24</p>
+        <p id="versionLine" class="muted small" style="text-align:center;margin-top:18px">Web v25</p>
       </div>
+  </section>
+
+  <!-- Full-screen Privacy (?v=25, queue #29): collapsed tab in Settings — tap "Privacy" to open -->
+  <section id="privacyView" class="full-view hidden" aria-label="Privacy">
+    <div class="msg-head">
+      <button id="privacyBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
+      <h2>🔒 Privacy</h2>
+    </div>
+    <div id="privacyCard">
+        <p class="muted">Who can see my personal info</p>
+        <div id="privacyRows">
+          <button type="button" class="privacy-row" id="privacyLastSeenRow">
+            <span class="privacy-row-text"><strong>Last seen and online</strong><span id="privacyLastSeenVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyPhotoRow">
+            <span class="privacy-row-text"><strong>Profile picture</strong><span id="privacyPhotoVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyAboutRow">
+            <span class="privacy-row-text"><strong>About</strong><span id="privacyAboutVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyLinksRow">
+            <span class="privacy-row-text"><strong>Links</strong><span id="privacyLinksVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="privacyStatusRow">
+            <span class="privacy-row-text"><strong>Status</strong><span id="privacyStatusVal" class="muted">Everyone</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+        </div>
+        <h4>Read receipts</h4>
+        <p class="muted">Let others see when you have read their messages</p>
+        <div class="row" id="readReceiptsRow">
+          <button id="readReceiptsOnBtn" class="btn small" type="button">On</button>
+          <button id="readReceiptsOffBtn" class="btn small secondary" type="button">Off</button>
+        </div>
+    </div>
+  </section>
+
+  <!-- Full-screen Account (?v=25, queue #29): collapsed tab in Settings — tap "Account" to open -->
+  <section id="accountView" class="full-view hidden" aria-label="Account">
+    <div class="msg-head">
+      <button id="accountBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
+      <h2>👤 Account</h2>
+    </div>
+    <div id="accountCard">
+        <div id="accountRows">
+          <button type="button" class="privacy-row" id="accountAddRow">
+            <span class="privacy-row-text"><strong>➕ Add account</strong><span class="muted">Switch accounts on this device</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountPasswordRow">
+            <span class="privacy-row-text"><strong>Password</strong><span class="muted">Change your password</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountEmailRow">
+            <span class="privacy-row-text"><strong>Email address</strong><span id="accountEmailVal" class="muted">—</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountUsernameRow">
+            <span class="privacy-row-text"><strong>Username</strong><span id="accountUsernameVal" class="muted">—</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountPhoneRow">
+            <span class="privacy-row-text"><strong>Change phone number</strong><span id="accountPhoneVal" class="muted">—</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountLockRow">
+            <span class="privacy-row-text"><strong>🔒 App lock</strong><span id="accountLockVal" class="muted">Off</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row" id="accountSecretRow">
+            <span class="privacy-row-text"><strong>🔑 Secret word</strong><span class="muted">The word that opens Messaging</span></span>
+            <span class="privacy-row-chev">›</span>
+          </button>
+          <button type="button" class="privacy-row account-row-danger" id="accountLogoutRow">
+            <span class="privacy-row-text"><strong>Log out</strong></span>
+          </button>
+        </div>
+    </div>
   </section>
 
   <!-- My QR code (?v=24, queue #24): username-only link, scanned by any phone camera -->
@@ -771,8 +820,8 @@
   <div id="forgotSheet" class="msg-sheet hidden" role="dialog" aria-label="Forgot password">
     <div class="sheet-grip" aria-hidden="true"></div>
     <h3 style="margin:0 0 8px">Forgot password?</h3>
-    <p class="muted">Enter your username, email or phone number. We'll email you a password reset link.</p>
-    <input id="forgotIdentifierInput" type="text" placeholder="Username, email or 01XXXXXXXXX" aria-label="Username, email or phone number" style="width:100%">
+    <p class="muted">Enter your email address. We'll email you a password reset link.</p>
+    <input id="forgotEmailInput" type="email" placeholder="you@example.com" aria-label="Email address" autocomplete="email" style="width:100%">
     <p id="forgotMsg" class="form-ok"></p>
     <div class="row" style="margin-top:10px">
       <button id="forgotSendBtn" class="btn" type="button">Send reset link</button>
@@ -791,6 +840,21 @@
     <div class="row" style="margin-top:10px">
       <button id="feedbackSendBtn" class="btn" type="button">Send</button>
       <button id="feedbackCancel" class="btn secondary" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Share app (?v=25, queue #27): install link = version.json apkUrl read live at runtime; the Pages URL is never shared here -->
+  <div id="shareAppBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+  <div id="shareAppSheet" class="msg-sheet hidden" role="dialog" aria-label="Share app">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <h3 style="margin:0 0 8px">📤 Share app</h3>
+    <p class="muted">Anyone with this link can install TRexiBook on their phone — and gets every future update automatically.</p>
+    <p id="shareAppLinkText" class="muted" style="word-break:break-all"></p>
+    <p id="shareAppMsg" class="form-ok"></p>
+    <div class="row" style="margin-top:10px">
+      <button id="shareAppCopyBtn" class="btn" type="button">📋 Copy link</button>
+      <button id="shareAppShareBtn" class="btn" type="button">↗️ Share</button>
+      <button id="shareAppCancel" class="btn secondary" type="button">Cancel</button>
     </div>
   </div>
 
@@ -1022,7 +1086,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=24"></script>
-<script src="app.js?v=24" defer></script>
+<script src="firebase-config.js?v=25"></script>
+<script src="app.js?v=25" defer></script>
 </body>
 </html>
