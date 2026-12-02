@@ -793,13 +793,13 @@
     setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); if (done) done(); }, 240);
   }
   function closeAllViews() {
-    ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView", "privacyView", "accountView"].forEach(function (id) {
+    ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView", "privacyView", "accountView", "profileView", "themeView", "msgPrivacyView", "fontSizeView", "msgSoundView", "wordFxView", "blockedView"].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.classList.add("hidden");
       el.classList.remove("slide-in", "slide-out");
     });
-    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open", "privacy-open", "account-open");
+    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open", "privacy-open", "account-open", "profile-open", "theme-open", "msgprivacy-open", "fontsize-open", "msgsound-open", "wordfx-open", "blocked-open");
     closeMsgMenu();
   }
   function closeMsgMenu() {
@@ -2480,6 +2480,26 @@
   }
   function closeAccountView() { closeFullView("accountView", "account-open", function () { openSettingsView(); }); }
 
+  /* ---------- Settings detail tabs (?v=28, queue #33) ----------
+     Settings shows only single-line tab rows (icon chip + title +
+     subtitle + chevron, like the demo); each row opens its own
+     full-screen detail view holding that section's controls.
+     Back returns to Settings, like the Privacy / Account tabs. */
+  function openProfileView() { closeAllViews(); openFullView("profileView", "profile-open"); updateBioUI(); renderGenderUI(); updateLinkUI(); }
+  function closeProfileView() { closeFullView("profileView", "profile-open", function () { openSettingsView(); }); }
+  function openThemeView() { closeAllViews(); openFullView("themeView", "theme-open"); }
+  function closeThemeView() { closeFullView("themeView", "theme-open", function () { openSettingsView(); }); }
+  function openMsgPrivacyView() { closeAllViews(); openFullView("msgPrivacyView", "msgprivacy-open"); renderPrivacyUI(); }
+  function closeMsgPrivacyView() { closeFullView("msgPrivacyView", "msgprivacy-open", function () { openSettingsView(); }); }
+  function openFontSizeView() { closeAllViews(); openFullView("fontSizeView", "fontsize-open"); renderFontSizeUI(); }
+  function closeFontSizeView() { closeFullView("fontSizeView", "fontsize-open", function () { openSettingsView(); }); }
+  function openMsgSoundView() { closeAllViews(); openFullView("msgSoundView", "msgsound-open"); renderMsgSound(); }
+  function closeMsgSoundView() { closeFullView("msgSoundView", "msgsound-open", function () { openSettingsView(); }); }
+  function openWordFxView() { closeAllViews(); openFullView("wordFxView", "wordfx-open"); renderWordFx(); }
+  function closeWordFxView() { closeFullView("wordFxView", "wordfx-open", function () { openSettingsView(); }); }
+  function openBlockedView() { closeAllViews(); openFullView("blockedView", "blocked-open"); renderBlockedList(); }
+  function closeBlockedView() { closeFullView("blockedView", "blocked-open", function () { openSettingsView(); }); }
+
   /* ---------- Changeable secret word (?v=24, queue #26) ----------
      The Dictionary search word that opens Messaging. Default is
      "TRexiBook" ("trexibook", 9 chars — the default stays as-is). EVERY signed-in
@@ -3604,6 +3624,13 @@
     if (!$("adminView").classList.contains("hidden")) { closeAdminView(); return true; }
     if (!$("privacyView").classList.contains("hidden")) { closePrivacyView(); return true; }
     if (!$("accountView").classList.contains("hidden")) { closeAccountView(); return true; }
+    if (!$("profileView").classList.contains("hidden")) { closeProfileView(); return true; }
+    if (!$("themeView").classList.contains("hidden")) { closeThemeView(); return true; }
+    if (!$("msgPrivacyView").classList.contains("hidden")) { closeMsgPrivacyView(); return true; }
+    if (!$("fontSizeView").classList.contains("hidden")) { closeFontSizeView(); return true; }
+    if (!$("msgSoundView").classList.contains("hidden")) { closeMsgSoundView(); return true; }
+    if (!$("wordFxView").classList.contains("hidden")) { closeWordFxView(); return true; }
+    if (!$("blockedView").classList.contains("hidden")) { closeBlockedView(); return true; }
     if (!$("settingsView").classList.contains("hidden")) { closeSettingsView(); return true; }
     if (!$("findView").classList.contains("hidden")) { closeFindView(); return true; }
     if (!$("savedView").classList.contains("hidden")) { closeSavedView(); return true; }
@@ -5971,6 +5998,13 @@
     $("settingsBackBtn").addEventListener("click", closeSettingsView);
     $("privacyBackBtn").addEventListener("click", closePrivacyView);
     $("accountBackBtn").addEventListener("click", closeAccountView);
+    $("profileBackBtn").addEventListener("click", closeProfileView);
+    $("themeBackBtn").addEventListener("click", closeThemeView);
+    $("msgPrivacyBackBtn").addEventListener("click", closeMsgPrivacyView);
+    $("fontSizeBackBtn").addEventListener("click", closeFontSizeView);
+    $("msgSoundBackBtn").addEventListener("click", closeMsgSoundView);
+    $("wordFxBackBtn").addEventListener("click", closeWordFxView);
+    $("blockedBackBtn").addEventListener("click", closeBlockedView);
     $("findBackBtn").addEventListener("click", closeFindView);
     $("savedBackBtn").addEventListener("click", closeSavedView);
     $("adminBackBtn").addEventListener("click", closeAdminView);
@@ -6031,6 +6065,16 @@
     // body is built per flow and wired by delegation (class hooks,
     // no dynamic ids).
     $("accountTabRow").addEventListener("click", openAccountView);
+    // (?v=28, queue #33) Settings detail tabs — single-line rows, each
+    // opens its own full-screen view (Share/Feedback/Delete/Notify keep
+    // their existing sheet/flow handlers on the row button itself).
+    $("profileTabRow").addEventListener("click", openProfileView);
+    $("themeTabRow").addEventListener("click", openThemeView);
+    $("msgPrivacyTabRow").addEventListener("click", openMsgPrivacyView);
+    $("fontSizeTabRow").addEventListener("click", openFontSizeView);
+    $("msgSoundTabRow").addEventListener("click", openMsgSoundView);
+    $("wordFxTabRow").addEventListener("click", openWordFxView);
+    $("blockedTabRow").addEventListener("click", openBlockedView);
     $("accountAddRow").addEventListener("click", openAccountSwitcher);
     $("accountPasswordRow").addEventListener("click", openChangePasswordSheet);
     $("accountEmailRow").addEventListener("click", openChangeEmailSheet);
@@ -6207,10 +6251,13 @@
         $("headerAvatar").textContent = initialOf(name);
       });
     });
+    // (?v=28, queue #33) Result goes to a toast now: the old target
+    // #profileMsg lives inside the Profile detail view, so writing
+    // there from the main list would be invisible.
     $("notifBtn").addEventListener("click", function () {
-      if (typeof Notification === "undefined") { $("profileMsg").textContent = "Notifications are not supported in this browser."; return; }
+      if (typeof Notification === "undefined") { showToast("Notifications are not supported in this browser."); return; }
       Notification.requestPermission().then(function (p) {
-        $("profileMsg").textContent = p === "granted" ? "Notifications enabled." : "Notifications: " + p;
+        showToast(p === "granted" ? "Notifications enabled." : "Notifications: " + p);
       });
     });
     $("sendMsgBtn").addEventListener("click", function () {
@@ -6898,16 +6945,20 @@
       }).catch(function () { $("photoMsg").textContent = "Could not remove — try again."; });
     });
     // Delete account (two-tap arm + confirm).
+    // (?v=28, queue #33) The row title lives in #deleteAccountTitle:
+    // arming swaps only the title text, never the row's inner HTML
+    // (icon chip, subtitle, chevron must survive the arm/reset).
     $("deleteAccountBtn").addEventListener("click", function () {
       var b = $("deleteAccountBtn");
+      var t = $("deleteAccountTitle");
       if (!b.hasAttribute("data-armed")) {
         b.setAttribute("data-armed", "1");
-        b.textContent = "Sure? Delete my account";
-        setTimeout(function () { b.removeAttribute("data-armed"); b.textContent = "Delete my account"; }, 3000);
+        t.textContent = "Sure? Delete my account";
+        setTimeout(function () { b.removeAttribute("data-armed"); t.textContent = "Delete account"; }, 3000);
         return;
       }
       b.removeAttribute("data-armed");
-      b.textContent = "Delete my account";
+      t.textContent = "Delete account";
       openConfirm("Delete your account?", "This deletes your profile, username, saved words and notes. Your messages stay visible to the other side. Enter your password to confirm.", "Delete", doDeleteAccount, true);
     });
     // Announcements + admin search + reports.
