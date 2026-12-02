@@ -514,4 +514,4 @@ body.chat-open .composer { margin-top: auto; }
 /* ---------- Admin panel rows (?v=19) ---------- */
 .admin-row { display: flex; align-items: center; gap: 8px; }
 .admin-row .chat-item { flex: 1; min-width: 0; width: auto; }
-.admin-row .admin-ban-btn { flex-shrink: 0; }
+.admin-row .admin-ban-btn { flex: 0 0 auto; width: auto; }
