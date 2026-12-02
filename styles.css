@@ -676,3 +676,28 @@ mark.search-hit { background: #fde047; color: #0f172a; border-radius: 3px; paddi
 #confirmBackdrop { z-index: 90; }
 .confirm-box { z-index: 91; }
 .toast { z-index: 95; }
+
+/* ---------- Full-screen views (?v=23) ----------
+   Settings, Find user, Saved Messages and Admin Panel each open as
+   their own full-screen interface sliding in from the right — never
+   stacked long on the Messaging page. Mirrors the chat view pattern. */
+.full-view { position: fixed; inset: 0; z-index: 40; background: var(--bg); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.full-view.slide-in { animation: slideFromRight .3s var(--ease) both; }
+.full-view.slide-out { animation: slideToRight .25s var(--ease) both; }
+@keyframes slideToRight { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(48px); } }
+body.settings-open, body.find-open, body.saved-open, body.admin-open { overflow: hidden; }
+/* Cards moved into full-screen views lose their card chrome. */
+.full-view #settingsCard, .full-view #findUserCard, .full-view #savedCard, .full-view #adminCard { border: none; box-shadow: none; background: transparent; margin: 0; padding: 0; }
+/* Messaging top row (?v=23): account pill left, Find user button right. */
+.msg-top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; }
+.msg-top-row .profile-box { margin: 0; }
+body.chat-open #msgMain .msg-top-row { display: none !important; }
+/* Three-dot header menu (?v=23): small dropdown under the button. */
+.msg-head { position: relative; }
+.msg-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 60; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 6px; min-width: 210px; animation: popIn .18s var(--ease) both; }
+.msg-menu button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: none; color: var(--ink); font-size: 15px; font-weight: 600; padding: 10px; border-radius: 10px; cursor: pointer; }
+.msg-menu button:active { background: var(--surface2); }
+/* Settings account header (?v=23): own profile at the top of Settings. */
+.settings-account { display: flex; align-items: center; gap: 14px; padding: 12px 4px; }
+.settings-account .avatar.large { width: 56px; height: 56px; font-size: 24px; }
+.settings-account-text strong { font-size: 18px; }

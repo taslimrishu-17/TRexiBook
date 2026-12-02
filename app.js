@@ -212,6 +212,7 @@
   function onPresencePagehide() { markOfflineUid(currentUser && currentUser.uid); }
   var unreadCount = 0;
   var usersByUid = {};   // uid -> { displayName, email } (filled by loadUsers)
+  var usersLoaded = false; // true once the first users snapshot has arrived
   var ADMIN_EMAIL = "taslim.rishu@gmail.com"; // only this account sees the Admin Panel
   var lastSeenMsg = {};  // "direct:<id>" / "group:<id>" -> lastMessage (for unread badge)
 
@@ -484,12 +485,77 @@
     $("navDictBtn").classList.toggle("active", dict);
     $("navMsgBtn").classList.toggle("active", !dict);
     // Messaging-only listeners start/stop with the view (?v=22 quality).
-    if (dict) stopMsgExtras(); else startMsgExtras();
+    if (dict) { closeAllViews(); stopMsgExtras(); } else startMsgExtras();
   }
   function updateBadge() {
     var b = $("navMsgBadge");
     b.textContent = String(unreadCount);
     b.classList.toggle("hidden", unreadCount <= 0);
+  }
+
+  /* ---------- Full-screen views (?v=23) ----------
+     Settings, Find user, Saved Messages and Admin Panel each open as
+     their own full-screen interface sliding in from the right — never
+     stacked long on the Messaging page. Only one is open at a time;
+     Admin opens from Settings and its back button returns there. */
+  function openFullView(id, bodyClass) {
+    var el = $(id);
+    el.classList.remove("hidden");
+    void el.offsetWidth; // restart the slide animation
+    el.classList.add("slide-in");
+    document.body.classList.add(bodyClass);
+  }
+  function closeFullView(id, bodyClass, done) {
+    var el = $(id);
+    if (!el || el.classList.contains("hidden")) { if (done) done(); return; }
+    el.classList.remove("slide-in");
+    el.classList.add("slide-out");
+    document.body.classList.remove(bodyClass);
+    setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); if (done) done(); }, 240);
+  }
+  function closeAllViews() {
+    ["settingsView", "findView", "savedView", "adminView"].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.classList.add("hidden");
+      el.classList.remove("slide-in", "slide-out");
+    });
+    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open");
+    closeMsgMenu();
+  }
+  function closeMsgMenu() {
+    var m = $("msgMenu");
+    if (m) m.classList.add("hidden");
+    var b = $("msgMenuBtn");
+    if (b) b.setAttribute("aria-expanded", "false");
+  }
+  function openSettingsView() {
+    closeAllViews();
+    openFullView("settingsView", "settings-open");
+    renderSettingsToggles(); renderPrivacyUI(); renderBlockedList();
+  }
+  function closeSettingsView() { closeFullView("settingsView", "settings-open"); }
+  function openFindView() {
+    closeAllViews();
+    openFullView("findView", "find-open");
+    renderFindResults();
+    var i = $("findUserInput");
+    if (i) i.focus();
+  }
+  function closeFindView() { closeFullView("findView", "find-open"); }
+  function openSavedView() {
+    closeAllViews();
+    openFullView("savedView", "saved-open");
+    renderSavedList();
+  }
+  function closeSavedView() { closeFullView("savedView", "saved-open"); }
+  function openAdminView() {
+    closeAllViews();
+    openFullView("adminView", "admin-open");
+    renderAdminList();
+  }
+  function closeAdminView() {
+    closeFullView("adminView", "admin-open", function () { openSettingsView(); });
   }
 
   /* ---------- v22 helpers ---------- */
@@ -518,6 +584,7 @@
     var m = me();
     setAvatarEl($("headerAvatar"), m);
     setAvatarEl($("profileAvatar"), m);
+    setAvatarEl($("settingsAvatar"), m);
     var rb = $("photoRemoveBtn");
     if (rb) rb.classList.toggle("hidden", !(m && m.photoURL));
   }
@@ -717,8 +784,11 @@
   function updateUsernameUI() {
     var u = currentUser && usersByUid[currentUser.uid];
     var name = u && u.username;
-    $("usernameCurrent").textContent = name ? ("@" + name) : "No username yet — others can't find you without one.";
-    $("usernameBanner").classList.toggle("hidden", !!name);
+    if ($("usernameCurrent")) $("usernameCurrent").textContent = name ? ("@" + name) : "No username yet — others can't find you without one.";
+    // Show the banner only once profiles have loaded: before the first
+    // users snapshot the cache is empty, so a fresh launch used to flash
+    // the banner for users who already have a username.
+    $("usernameBanner").classList.toggle("hidden", !(usersLoaded && !name));
   }
   function claimUsername(raw, msgEl) {
     var clean = (raw || "").trim().toLowerCase();
@@ -764,8 +834,7 @@
       $("annCard").classList.add("hidden");
       $("adminPhotoBox").classList.add("hidden");
       $("findUserIconBtn").classList.add("hidden");
-      $("settingsIconBtn").classList.add("hidden");
-      $("adminBtn").classList.add("hidden");
+      closeAllViews();
       $("headerUserName").textContent = "";
       $("headerAvatar").classList.add("hidden");
       return;
@@ -773,15 +842,15 @@
     $("authCard").classList.add("hidden");
     $("msgMain").classList.remove("hidden");
     $("findUserIconBtn").classList.remove("hidden");
-    $("settingsIconBtn").classList.remove("hidden");
     var name = user.displayName || user.email.split("@")[0];
     $("headerUserName").textContent = name;
     $("headerAvatar").textContent = initialOf(name);
     $("headerAvatar").classList.remove("hidden");
     $("profileAvatar").textContent = initialOf(name);
     $("profileName").textContent = name;
+    if ($("settingsName")) $("settingsName").textContent = name;
     $("profileEmail").textContent = user.email;
-    $("adminBtn").classList.toggle("hidden", user.email !== ADMIN_EMAIL);
+    $("settingsAdminBtn").classList.toggle("hidden", user.email !== ADMIN_EMAIL);
     $("adminPhotoBox").classList.toggle("hidden", user.email !== ADMIN_EMAIL);
     updateUsernameUI();
     startPresence();
@@ -828,9 +897,15 @@
     unsubUsers = fb.onSnapshot(fb.collection(fb.db, "users"), function (snap) {
       snap.forEach(function (d) {
         var u = d.data();
-        usersByUid[u.uid] = u;
+        // Key by DOCUMENT ID, not by the uid field inside the data:
+        // one account's doc has no uid field, so it used to land under
+        // key "undefined" and updateUsernameUI() never found its
+        // username — the banner stayed forever after choosing one.
+        usersByUid[d.id] = u;
       });
+      usersLoaded = true;
       updateUsernameUI();
+      updateChatStatus();
       renderAdminList();
       renderFindResults();
       renderChatList();
@@ -1151,18 +1226,36 @@
     if (activeChat.kind === "direct" && activeChat.otherUid) {
       var other = presenceUser || usersByUid[activeChat.otherUid];
       setAvatarEl($("chatAvatar"), other);
-      // ?v=22: if the other user blocked me, or only accepts selected
-      // users and I am not one of them, say so and disable sending.
-      // (The admin exemption is silent — never shown in the UI.)
+      // ?v=23: if the other user blocked me, sending stays disabled.
+      // If they only accept selected users and I am not one of them,
+      // the composer switches to message-request mode instead: one
+      // request message, then a pending notice. (The admin exemption
+      // is silent — never shown in the UI.)
       var blockedMe = other && (other.blockedUids || []).indexOf(currentUser.uid) !== -1;
       var privacyClosed = other && other.msgPrivacy === "selected" && ((other.allowedUsers || []).indexOf(currentUser.uid) === -1) && !isAdminUser();
-      var composerBlocked = blockedMe || privacyClosed;
-      $("chatInput").disabled = !!composerBlocked;
-      $("sendMsgBtn").disabled = !!composerBlocked;
-      if (composerBlocked) {
-        st.textContent = blockedMe ? "You can't message this user." : "This user only accepts messages from selected people.";
+      if (blockedMe) {
+        setRequestMode(null);
+        $("chatInput").disabled = true;
+        $("sendMsgBtn").disabled = true;
+        st.textContent = "You can't message this user.";
         return;
       }
+      var pend = myOutgoingRequests[activeChat.otherUid];
+      if (pend && pend.status === "pending") {
+        setRequestMode("pending");
+        st.textContent = "Request pending.";
+        return;
+      }
+      if (privacyClosed) {
+        setRequestMode("request");
+        $("chatInput").disabled = false;
+        $("sendMsgBtn").disabled = false;
+        st.textContent = "This user only accepts messages from selected people.";
+        return;
+      }
+      setRequestMode(null);
+      $("chatInput").disabled = false;
+      $("sendMsgBtn").disabled = false;
       var t = chatTyping[activeChat.otherUid];
       if (t && t.toDate && (Date.now() - t.toDate().getTime() < 6000)) {
         st.innerHTML = '<span class="typing-text">typing…</span>';
@@ -1389,6 +1482,7 @@
   }
 
   function openChat(chat) {
+    closeAllViews();
     activeChat = chat;
     document.body.classList.add("chat-open"); // full-screen chat
     $("chatCard").classList.remove("hidden");
@@ -1468,6 +1562,7 @@
     applyWallpaper(null);
     $("chatInput").value = "";
     $("chatInput").disabled = false;
+    setRequestMode(null);
     $("sendMsgBtn").disabled = false;
     $("composer").classList.add("hidden");
     $("chatHint").classList.remove("hidden");
@@ -1494,11 +1589,13 @@
     if ($("msgSearchBar") && !$("msgSearchBar").classList.contains("hidden")) { closeMsgSearch(); return true; }
     if ($("msgSheet") && !$("msgSheet").classList.contains("hidden")) { closeMsgSheet(); return true; }
     if ($("confirmBox") && !$("confirmBox").classList.contains("hidden")) { closeConfirm(); return true; }
+    if ($("msgMenu") && !$("msgMenu").classList.contains("hidden")) { closeMsgMenu(); return true; }
     if (document.body.classList.contains("chat-open")) { closeChat(); return true; }
     if ($("userDetailCard") && !$("userDetailCard").classList.contains("hidden")) { closeUserDetail(); return true; }
-    if ($("settingsCard") && !$("settingsCard").classList.contains("hidden")) { $("settingsCard").classList.add("hidden"); return true; }
-    if ($("findUserCard") && !$("findUserCard").classList.contains("hidden")) { $("findUserCard").classList.add("hidden"); return true; }
-    if ($("adminCard") && !$("adminCard").classList.contains("hidden")) { $("adminCard").classList.add("hidden"); return true; }
+    if (!$("adminView").classList.contains("hidden")) { closeAdminView(); return true; }
+    if (!$("settingsView").classList.contains("hidden")) { closeSettingsView(); return true; }
+    if (!$("findView").classList.contains("hidden")) { closeFindView(); return true; }
+    if (!$("savedView").classList.contains("hidden")) { closeSavedView(); return true; }
     if (!$("msgView").classList.contains("hidden")) { switchView("dict"); return true; }
     return false;
   };
@@ -1526,6 +1623,8 @@
   }
   function sendMessage(text, extra) {
     if (!activeChat || !currentUser) return;
+    if (requestMode === "request") { sendRequest(text); return; }
+    if (requestMode === "pending") return;
     var ex = extra || {};
     if (replyTo) { ex.replyTo = replyTo; trackFeature("reply"); }
     sendToChat(activeChat.id, activeChat.kind, text, ex).then(function () {
@@ -1533,7 +1632,15 @@
       replyTo = null;
       hideReplyBar();
       clearDraft(activeChat.id);
-    }).catch(function () {});
+    }).catch(function () {
+      // A privacy-denied send offers the request path instead.
+      var other = activeChat.otherUid && usersByUid[activeChat.otherUid];
+      if (other && other.msgPrivacy === "selected" && ((other.allowedUsers || []).indexOf(currentUser.uid) === -1) && !isAdminUser()) {
+        setRequestMode("request");
+        updateChatStatus();
+        showToast("Send a request instead.");
+      }
+    });
   }
 
   // Notification body is NEVER the message text or the sender name —
@@ -2194,11 +2301,13 @@
     startAnnListener();
     startReportsListener();
     startStoriesListeners();
+    startRequestListeners();
   }
   function stopMsgExtras() {
     [unsubNotes, unsubAnn, unsubReports].forEach(function (u) { if (u) { try { u(); } catch (e) {} } });
     unsubNotes = unsubAnn = unsubReports = null;
     stopStoriesListeners();
+    stopRequestListeners();
     myNotes = [];
   }
   function stopSubListeners() {
@@ -2206,6 +2315,144 @@
     unsubVocab = null;
     stopMsgExtras();
     myVocabWords = [];
+  }
+
+  /* ================= Message Requests (?v=23) =================
+     If a user only accepts messages from selected people, anyone else
+     sends ONE request instead of a normal message. The recipient sees
+     it at the top of the Find user view and can Accept (adds the sender
+     to their allowed list — the request text then posts as a normal
+     message) or Decline (deletes it). Admin never needs requests:
+     admin always messages directly (silent, never shown in the UI). */
+  var myOutgoingRequests = {};   // toUid -> request doc {id, ...}
+  var incomingRequests = {};     // reqId -> request doc
+  var postedRequestIds = {};     // reqId -> true (delivered once)
+  var requestMode = null;        // null | "request" | "pending"
+  var unsubMyRequests = null, unsubIncomingRequests = null;
+
+  function setRequestMode(mode) {
+    requestMode = mode;
+    var composer = $("composer"), hint = $("requestHint"), pend = $("requestPendingNote");
+    var sendBtn = $("sendMsgBtn"), input = $("chatInput"), emoji = $("emojiBtn");
+    if (!composer) return;
+    if (mode === "pending") {
+      composer.classList.add("hidden");
+      if (hint) hint.classList.add("hidden");
+      if (pend) pend.classList.remove("hidden");
+    } else if (mode === "request") {
+      composer.classList.remove("hidden");
+      if (pend) pend.classList.add("hidden");
+      if (hint) hint.classList.remove("hidden");
+      if (sendBtn) sendBtn.textContent = "Send request";
+      if (input) input.placeholder = "Write a message request…";
+      if (emoji) emoji.classList.add("hidden");
+    } else {
+      composer.classList.remove("hidden");
+      if (hint) hint.classList.add("hidden");
+      if (pend) pend.classList.add("hidden");
+      if (sendBtn) sendBtn.textContent = "Send";
+      if (input) input.placeholder = "Type a message…";
+      if (emoji) emoji.classList.remove("hidden");
+    }
+  }
+  function sendRequest(text) {
+    if (!activeChat || !currentUser || !activeChat.otherUid) return;
+    var otherUid = activeChat.otherUid;
+    fb.addDoc(fb.collection(fb.db, "messageRequests"), {
+      fromUid: currentUser.uid, fromName: currentUser.displayName || currentUser.email,
+      fromUsername: (me() && me().username) || "", toUid: otherUid,
+      text: text, createdAt: fb.serverTimestamp(), status: "pending"
+    }).then(function (ref) {
+      myOutgoingRequests[otherUid] = { id: ref.id, fromUid: currentUser.uid, toUid: otherUid, text: text, status: "pending" };
+      clearDraft(activeChat.id);
+      setRequestMode("pending");
+      updateChatStatus();
+      showToast("Request sent.");
+    }).catch(function () { showToast("Could not send request — try again."); });
+  }
+  function deliverRequestMessage(r) {
+    if (!r || r.status !== "accepted" || postedRequestIds[r.id] || !currentUser) return;
+    postedRequestIds[r.id] = true;
+    var chatId = directChatId(currentUser.uid, r.toUid);
+    var data = { senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
+      text: r.text || "", type: "text", fileURL: "", fileName: "", createdAt: fb.serverTimestamp() };
+    // Fixed message ID (req_<requestId>) so a re-delivery after a
+    // restart overwrites the same message instead of duplicating it.
+    fb.setDoc(fb.doc(fb.db, "chats", chatId, "messages", "req_" + r.id), data).then(function () {
+      fb.setDoc(fb.doc(fb.db, "chats", chatId), { type: "direct", participants: [currentUser.uid, r.toUid],
+        lastMessage: r.text || "", lastMessageAt: fb.serverTimestamp() }, { merge: true }).catch(function () {});
+      fb.deleteDoc(fb.doc(fb.db, "messageRequests", r.id)).catch(function () {});
+    }).catch(function () { delete postedRequestIds[r.id]; });
+  }
+  function startRequestListeners() {
+    if (!fb || !currentUser) return;
+    var uid = currentUser.uid;
+    if (unsubMyRequests) unsubMyRequests();
+    // Single-field queries only (no composite index needed); the
+    // status filter runs client-side.
+    unsubMyRequests = fb.onSnapshot(fb.query(fb.collection(fb.db, "messageRequests"), fb.where("fromUid", "==", uid)), function (snap) {
+      myOutgoingRequests = {};
+      snap.forEach(function (d) {
+        var r = d.data(); r.id = d.id;
+        myOutgoingRequests[r.toUid] = r;
+        if (r.status === "accepted") deliverRequestMessage(r);
+      });
+      if (activeChat) updateChatStatus();
+    });
+    if (unsubIncomingRequests) unsubIncomingRequests();
+    unsubIncomingRequests = fb.onSnapshot(fb.query(fb.collection(fb.db, "messageRequests"), fb.where("toUid", "==", uid)), function (snap) {
+      incomingRequests = {};
+      snap.forEach(function (d) {
+        var r = d.data(); r.id = d.id;
+        if (r.status === "pending") incomingRequests[r.id] = r;
+      });
+      renderMsgRequests();
+    });
+  }
+  function stopRequestListeners() {
+    if (unsubMyRequests) { try { unsubMyRequests(); } catch (e) {} }
+    if (unsubIncomingRequests) { try { unsubIncomingRequests(); } catch (e) {} }
+    unsubMyRequests = unsubIncomingRequests = null;
+    myOutgoingRequests = {}; incomingRequests = {};
+  }
+  function renderMsgRequests() {
+    var box = $("msgRequestsBox");
+    if (!box || !currentUser) return;
+    var list = Object.keys(incomingRequests).map(function (id) { return incomingRequests[id]; });
+    list.sort(function (a, b) {
+      var ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+      var tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+      return tb - ta;
+    });
+    box.classList.toggle("hidden", list.length === 0);
+    $("msgRequestsList").innerHTML = list.map(function (r) {
+      var name = (r.fromName || "User") + (r.fromUsername ? " @" + r.fromUsername : "");
+      return '<li><span class="chat-text"><span class="chat-name">' + esc(name) + ' <span class="small">' + esc(relTime(r.createdAt)) + '</span></span>' +
+        '<span class="chat-preview">' + esc((r.text || "").slice(0, 80)) + '</span></span>' +
+        '<span class="note-btns"><button type="button" class="btn small" data-req-accept="' + esc(r.id) + '">Accept</button>' +
+        '<button type="button" class="btn small secondary" data-req-decline="' + esc(r.id) + '">Decline</button></span></li>';
+    }).join("");
+  }
+  function acceptMsgRequest(reqId) {
+    var r = incomingRequests[reqId];
+    if (!r || !currentUser) return;
+    var allowed = (me() && me().allowedUsers) || [];
+    if (allowed.indexOf(r.fromUid) === -1) allowed.push(r.fromUid);
+    fb.setDoc(fb.doc(fb.db, "users", currentUser.uid), { allowedUsers: allowed }, { merge: true }).then(function () {
+      if (me()) me().allowedUsers = allowed;
+      return fb.updateDoc(fb.doc(fb.db, "messageRequests", reqId), { status: "accepted" });
+    }).then(function () {
+      delete incomingRequests[reqId];
+      renderMsgRequests();
+      closeFindView();
+      openDirectChat(r.fromUid, r.fromName || "Chat");
+    }).catch(function () { showToast("Could not accept — try again."); });
+  }
+  function declineMsgRequest(reqId) {
+    fb.deleteDoc(fb.doc(fb.db, "messageRequests", reqId)).then(function () {
+      delete incomingRequests[reqId];
+      renderMsgRequests();
+    }).catch(function () { showToast("Could not decline — try again."); });
   }
 
   /* ================= Stories (?v=22) =================
@@ -2495,21 +2742,35 @@
     $("navMsgBtn").addEventListener("click", function () { switchView("msg"); });
     $("chatBackBtn").addEventListener("click", closeChat);
     $("msgBackBtn").addEventListener("click", function () { switchView("dict"); });
-    $("profileToggle").addEventListener("click", function () {
-      var open = $("profileBox").classList.toggle("expanded");
-      $("profileToggle").setAttribute("aria-expanded", open ? "true" : "false");
+    // ?v=23: the account pill opens Settings full-screen; Find user
+    // opens its own full-screen view; the ⋮ menu is a small dropdown.
+    $("profileToggle").addEventListener("click", function () { openSettingsView(); });
+    $("findUserIconBtn").addEventListener("click", function () { openFindView(); });
+    $("msgMenuBtn").addEventListener("click", function (e) {
+      e.stopPropagation();
+      var m = $("msgMenu");
+      if (!m.classList.contains("hidden")) { closeMsgMenu(); return; }
+      m.classList.remove("hidden");
+      $("msgMenuBtn").setAttribute("aria-expanded", "true");
     });
-    $("findUserIconBtn").addEventListener("click", function () {
-      var wasOpen = !$("findUserCard").classList.contains("hidden");
-      $("findUserCard").classList.toggle("hidden", wasOpen);
-      $("findUserIconBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
-      if (!wasOpen) { renderFindResults(); $("findUserInput").focus(); $("settingsCard").classList.add("hidden"); $("settingsIconBtn").setAttribute("aria-expanded", "false"); }
+    $("msgMenuNewBtn").addEventListener("click", function () { closeMsgMenu(); openFindView(); });
+    $("msgMenuSavedBtn").addEventListener("click", function () { closeMsgMenu(); openSavedView(); });
+    document.addEventListener("click", function (e) {
+      var m = $("msgMenu");
+      if (!m || m.classList.contains("hidden")) return;
+      if (e.target.closest && (e.target.closest("#msgMenu") || e.target.closest("#msgMenuBtn"))) return;
+      closeMsgMenu();
     });
-    $("settingsIconBtn").addEventListener("click", function () {
-      var wasOpen = !$("settingsCard").classList.contains("hidden");
-      $("settingsCard").classList.toggle("hidden", wasOpen);
-      $("settingsIconBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
-      if (!wasOpen) { $("findUserCard").classList.add("hidden"); $("findUserIconBtn").setAttribute("aria-expanded", "false"); }
+    $("settingsBackBtn").addEventListener("click", closeSettingsView);
+    $("findBackBtn").addEventListener("click", closeFindView);
+    $("savedBackBtn").addEventListener("click", closeSavedView);
+    $("adminBackBtn").addEventListener("click", closeAdminView);
+    $("settingsAdminBtn").addEventListener("click", function () { openAdminView(); });
+    $("msgRequestsList").addEventListener("click", function (e) {
+      var a = e.target.closest ? e.target.closest("[data-req-accept]") : null;
+      var d = e.target.closest ? e.target.closest("[data-req-decline]") : null;
+      if (a) acceptMsgRequest(a.getAttribute("data-req-accept"));
+      else if (d) declineMsgRequest(d.getAttribute("data-req-decline"));
     });
     Array.prototype.forEach.call(document.querySelectorAll(".theme-btn"), function (b) {
       b.addEventListener("click", function () { applyTheme(b.getAttribute("data-theme")); });
@@ -2521,12 +2782,6 @@
     });
     $("bannerSaveUsernameBtn").addEventListener("click", function () {
       claimUsername($("bannerUsernameInput").value, $("bannerUsernameMsg"));
-    });
-    $("adminBtn").addEventListener("click", function () {
-      var wasOpen = !$("adminCard").classList.contains("hidden");
-      $("adminCard").classList.toggle("hidden", wasOpen);
-      $("adminBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
-      if (!wasOpen) renderAdminList();
     });
     $("tabSearchBtn").addEventListener("click", function () { switchDictTab("search"); });
     $("tabVocabBtn").addEventListener("click", function () { switchDictTab("vocab"); });

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}</script>
 </head>
 <body>
@@ -94,8 +94,11 @@
     <div class="msg-head">
       <button id="msgBackBtn" class="back-btn" type="button" aria-label="Back to Dictionary">←</button>
       <h2>Messaging</h2>
-      <button id="findUserIconBtn" class="icon-btn" type="button" aria-label="Find user" aria-expanded="false" aria-controls="findUserCard">🔍</button>
-      <button id="settingsIconBtn" class="icon-btn" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settingsCard">⚙️</button>
+      <button id="msgMenuBtn" class="icon-btn" type="button" aria-label="Menu" aria-expanded="false" aria-haspopup="true">⋮</button>
+      <div id="msgMenu" class="msg-menu hidden" role="menu">
+        <button id="msgMenuNewBtn" type="button" role="menuitem">👥 New Message</button>
+        <button id="msgMenuSavedBtn" type="button" role="menuitem">🔖 Saved Messages</button>
+      </div>
     </div>
     <p class="lede">Personal Chat · One-to-One</p>
 
@@ -132,6 +135,17 @@
 
     <!-- Messaging main (shown when signed in) -->
     <div id="msgMain" class="hidden">
+      <div class="msg-top-row">
+<div class="card profile-box" id="profileBox">
+        <button id="profileToggle" class="profile-toggle" type="button">
+          <span id="profileAvatar" class="avatar large">?</span>
+          <span class="profile-name" id="profileName">—</span>
+          <span class="profile-chevron" aria-hidden="true">›</span>
+        </button>
+        
+      </div>
+        <button id="findUserIconBtn" class="icon-btn" type="button" aria-label="Find user" aria-expanded="false">🔍</button>
+      </div>
       <div id="annCard" class="card hidden">
         <div class="row between"><strong>📢 Announcement</strong><button id="annDismissBtn" class="btn small secondary" type="button">Dismiss</button></div>
         <p id="annText" style="margin:8px 0 0"></p>
@@ -147,8 +161,109 @@
         <p id="bannerUsernameMsg" class="form-ok"></p>
       </div>
 
-      <div class="card hidden" id="settingsCard">
-        <h3>Settings</h3>
+      
+
+      
+
+      <div class="chat-layout">
+        <div>
+          <div class="card" id="storiesCard">
+            <div id="storiesRow" class="stories-row"></div>
+          </div>
+
+          <div class="card">
+            <h3>Your chats</h3>
+            <div class="chat-filters" id="chatFilters" role="tablist" aria-label="Chat filters">
+              <button type="button" class="filter-btn active" data-filter="all">All</button>
+              <button type="button" class="filter-btn" data-filter="unread">Unread</button>
+              <button type="button" class="filter-btn" data-filter="personal">Personal</button>
+              <button type="button" class="filter-btn" data-filter="archived">Archived</button>
+            </div>
+            <ul id="chatList" class="chat-list"></ul>
+          </div>
+
+          
+
+          <div class="card" id="notesCard">
+            <h3>📝 My Notes</h3>
+            <div class="row">
+              <input id="noteInput" type="text" placeholder="Write a note…" aria-label="New note" style="flex:1;min-width:150px">
+              <button id="noteAddBtn" class="btn small" type="button">Add</button>
+            </div>
+            <ul id="notesList" class="word-list"></ul>
+          </div>
+
+          
+
+          
+        </div>
+
+        <div class="card hidden" id="chatCard">
+          <div class="chat-head">
+            <button id="chatBackBtn" class="back-btn" type="button" aria-label="Back to chats">←</button>
+            <span id="chatAvatar" class="list-avatar chat-head-avatar hidden">?</span>
+            <div class="chat-head-text">
+              <h3 id="chatTitle">Select a chat</h3>
+              <p id="chatStatus" class="chat-status"></p>
+            </div>
+            <button id="msgSearchBtn" class="icon-btn" type="button" aria-label="Search in chat">🔍</button>
+            <button id="chatMenuBtn" class="icon-btn" type="button" aria-label="Chat options" aria-expanded="false">⋮</button>
+          </div>
+          <div id="chatMenu" class="chat-menu hidden">
+            <button id="menuPinnedBtn" type="button">📌 Pinned messages</button>
+            <button id="menuWallpaperBtn" type="button">🖼️ Chat wallpaper</button>
+            <button id="menuExportBtn" type="button">📤 Export chat</button>
+            <button id="menuReportBtn" type="button">🚩 Report user</button>
+          </div>
+          <div id="wallpaperRow" class="wallpaper-row hidden"></div>
+          <div id="pinnedPanel" class="pinned-panel hidden">
+            <div class="row between"><strong>📌 Pinned messages</strong><button id="pinnedCloseBtn" class="btn small secondary" type="button">Close</button></div>
+            <ul id="pinnedList" class="word-list"></ul>
+          </div>
+          <div id="msgSearchBar" class="msg-search-bar hidden">
+            <input id="msgSearchInput" type="search" placeholder="Search in this chat…" aria-label="Search in chat">
+            <button id="msgSearchPrev" class="btn small secondary" type="button" aria-label="Previous match">↑</button>
+            <button id="msgSearchNext" class="btn small secondary" type="button" aria-label="Next match">↓</button>
+            <span id="msgSearchCount" class="small">0/0</span>
+            <button id="msgSearchClose" class="btn small secondary" type="button" aria-label="Close search">✕</button>
+          </div>
+          <p id="chatHint" class="muted">Pick a person from Users to start messaging.</p>
+          <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
+          <div id="replyBar" class="reply-bar hidden">
+            <div class="reply-bar-text"><span id="replyBarName"></span><span id="replyBarText"></span></div>
+            <button id="replyBarCancel" class="btn small secondary" type="button" aria-label="Cancel reply">✕</button>
+          </div>
+          <p id="requestHint" class="muted hidden">This person only accepts messages from selected people — send a request first.</p>
+          <p id="requestPendingNote" class="muted hidden">Request pending — they will see it when they check their requests.</p>
+          <div id="composer" class="composer hidden">
+            <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
+            <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
+            <button id="sendMsgBtn" class="btn" type="button">Send</button>
+          </div>
+          <div id="emojiPanel" class="emoji-panel hidden" aria-label="Emoji picker"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Full-screen Settings (?v=23): opens from the account pill -->
+  <section id="settingsView" class="full-view hidden" aria-label="Settings">
+    <div class="msg-head">
+      <button id="settingsBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
+      <h2>⚙️ Setting</h2>
+    </div>
+    <div class="settings-account">
+      <span id="settingsAvatar" class="avatar large">?</span>
+      <div class="settings-account-text">
+        <strong id="settingsName">—</strong>
+        <p id="profileEmail" class="muted" style="margin:2px 0">—</p>
+        <p id="usernameCurrent" class="muted" style="margin:2px 0"></p>
+      </div>
+    </div>
+    <div class="row" style="margin:6px 0 4px">
+      <button id="settingsAdminBtn" class="btn secondary hidden" type="button" style="width:100%">🛡️ Admin Panel</button>
+    </div>
+<div id="settingsCard">
         <h4>Profile</h4>
         <div class="row">
           <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
@@ -219,66 +334,45 @@
           <button id="logoutBtn" class="btn small danger" type="button">Log out</button>
         </div>
       </div>
+  </section>
 
-      <div class="card profile-box" id="profileBox">
-        <button id="profileToggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="profileDetails">
-          <span id="profileAvatar" class="avatar large">?</span>
-          <span class="profile-name" id="profileName">—</span>
-          <span class="profile-chevron" aria-hidden="true">›</span>
-        </button>
-        <div class="profile-details" id="profileDetails">
-          <p id="profileEmail" class="muted" style="margin:2px 0 8px">—</p>
-          <p id="usernameCurrent" class="muted" style="margin:2px 0 8px"></p>
-          <p class="muted" style="margin:2px 0 0">Edit your profile and theme from ⚙️ Settings above.</p>
-        </div>
-      </div>
-
-      <div class="chat-layout">
-        <div>
-          <div class="card" id="storiesCard">
-            <div id="storiesRow" class="stories-row"></div>
-          </div>
-
-          <div class="card">
-            <h3>Your chats</h3>
-            <div class="chat-filters" id="chatFilters" role="tablist" aria-label="Chat filters">
-              <button type="button" class="filter-btn active" data-filter="all">All</button>
-              <button type="button" class="filter-btn" data-filter="unread">Unread</button>
-              <button type="button" class="filter-btn" data-filter="personal">Personal</button>
-              <button type="button" class="filter-btn" data-filter="archived">Archived</button>
-            </div>
-            <ul id="chatList" class="chat-list"></ul>
-          </div>
-
-          <div class="card" id="savedCard">
-            <h3>⭐ Saved Messages</h3>
-            <p class="muted" id="savedEmpty">No saved messages yet. Long-press a message, then tap Star.</p>
-            <ul id="savedList" class="chat-list"></ul>
-          </div>
-
-          <div class="card" id="notesCard">
-            <h3>📝 My Notes</h3>
-            <div class="row">
-              <input id="noteInput" type="text" placeholder="Write a note…" aria-label="New note" style="flex:1;min-width:150px">
-              <button id="noteAddBtn" class="btn small" type="button">Add</button>
-            </div>
-            <ul id="notesList" class="word-list"></ul>
-          </div>
-
-          <div style="margin:12px 0">
-            <button id="adminBtn" class="btn secondary hidden" type="button" style="width:100%" aria-expanded="false" aria-controls="adminCard">🛡️ Admin Panel</button>
-          </div>
-
-          <div class="card hidden" id="findUserCard">
-            <h3>Find user</h3>
+  <!-- Full-screen Find user (?v=23): opens from 🔍 or the ⋮ menu -->
+  <section id="findView" class="full-view hidden" aria-label="Find user">
+    <div class="msg-head">
+      <button id="findBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
+      <h2>Find user</h2>
+    </div>
+    <div id="msgRequestsBox" class="hidden">
+      <h3>Message requests</h3>
+      <ul id="msgRequestsList" class="user-list"></ul>
+    </div>
+<div id="findUserCard">
             <p class="muted">Type a username to find someone to chat with.</p>
             <input id="findUserInput" type="text" placeholder="Type a username… e.g. taslim.rishu17" aria-label="Find user by username" autocomplete="off" style="width:100%">
             <ul id="findUserList" class="user-list"></ul>
             <p id="findUserEmpty" class="muted hidden">No user found with that username.</p>
           </div>
+  </section>
 
-          <div class="card hidden" id="adminCard">
-            <h3>Admin Panel</h3>
+  <!-- Full-screen Saved Messages (?v=23): opens from the ⋮ menu -->
+  <section id="savedView" class="full-view hidden" aria-label="Saved Messages">
+    <div class="msg-head">
+      <button id="savedBackBtn" class="back-btn" type="button" aria-label="Back to Messaging">←</button>
+      <h2>⭐ Saved Messages</h2>
+    </div>
+<div id="savedCard">
+            <p class="muted" id="savedEmpty">No saved messages yet. Long-press a message, then tap Star.</p>
+            <ul id="savedList" class="chat-list"></ul>
+          </div>
+  </section>
+
+  <!-- Full-screen Admin Panel (?v=23): opens from inside Settings -->
+  <section id="adminView" class="full-view hidden" aria-label="Admin Panel">
+    <div class="msg-head">
+      <button id="adminBackBtn" class="back-btn" type="button" aria-label="Back to Settings">←</button>
+      <h2>🛡️ Admin Panel</h2>
+    </div>
+<div id="adminCard">
             <div class="admin-stats" id="adminStats">
               <div class="stat-box"><span class="stat-num" id="statTotal">—</span><span class="stat-label">Total users</span></div>
               <div class="stat-box"><span class="stat-num" id="statOnline">—</span><span class="stat-label">Online now</span></div>
@@ -309,52 +403,6 @@
               <ul id="userDetailChats" class="chat-list"></ul>
             </div>
           </div>
-        </div>
-
-        <div class="card hidden" id="chatCard">
-          <div class="chat-head">
-            <button id="chatBackBtn" class="back-btn" type="button" aria-label="Back to chats">←</button>
-            <span id="chatAvatar" class="list-avatar chat-head-avatar hidden">?</span>
-            <div class="chat-head-text">
-              <h3 id="chatTitle">Select a chat</h3>
-              <p id="chatStatus" class="chat-status"></p>
-            </div>
-            <button id="msgSearchBtn" class="icon-btn" type="button" aria-label="Search in chat">🔍</button>
-            <button id="chatMenuBtn" class="icon-btn" type="button" aria-label="Chat options" aria-expanded="false">⋮</button>
-          </div>
-          <div id="chatMenu" class="chat-menu hidden">
-            <button id="menuPinnedBtn" type="button">📌 Pinned messages</button>
-            <button id="menuWallpaperBtn" type="button">🖼️ Chat wallpaper</button>
-            <button id="menuExportBtn" type="button">📤 Export chat</button>
-            <button id="menuReportBtn" type="button">🚩 Report user</button>
-          </div>
-          <div id="wallpaperRow" class="wallpaper-row hidden"></div>
-          <div id="pinnedPanel" class="pinned-panel hidden">
-            <div class="row between"><strong>📌 Pinned messages</strong><button id="pinnedCloseBtn" class="btn small secondary" type="button">Close</button></div>
-            <ul id="pinnedList" class="word-list"></ul>
-          </div>
-          <div id="msgSearchBar" class="msg-search-bar hidden">
-            <input id="msgSearchInput" type="search" placeholder="Search in this chat…" aria-label="Search in chat">
-            <button id="msgSearchPrev" class="btn small secondary" type="button" aria-label="Previous match">↑</button>
-            <button id="msgSearchNext" class="btn small secondary" type="button" aria-label="Next match">↓</button>
-            <span id="msgSearchCount" class="small">0/0</span>
-            <button id="msgSearchClose" class="btn small secondary" type="button" aria-label="Close search">✕</button>
-          </div>
-          <p id="chatHint" class="muted">Pick a person from Users to start messaging.</p>
-          <ul id="chatMessages" class="msg-list" aria-live="polite"></ul>
-          <div id="replyBar" class="reply-bar hidden">
-            <div class="reply-bar-text"><span id="replyBarName"></span><span id="replyBarText"></span></div>
-            <button id="replyBarCancel" class="btn small secondary" type="button" aria-label="Cancel reply">✕</button>
-          </div>
-          <div id="composer" class="composer hidden">
-            <button id="emojiBtn" class="btn secondary emoji-btn" type="button" aria-label="Choose an emoji">😊</button>
-            <input id="chatInput" type="text" placeholder="Type a message…" aria-label="Type a message" autocomplete="off">
-            <button id="sendMsgBtn" class="btn" type="button">Send</button>
-          </div>
-          <div id="emojiPanel" class="emoji-panel hidden" aria-label="Emoji picker"></div>
-        </div>
-      </div>
-    </div>
   </section>
 
   <!-- Long-press message sheet + delete confirm (added ?v=17) -->
@@ -510,7 +558,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=22"></script>
-<script src="app.js?v=22" defer></script>
+<script src="firebase-config.js?v=23"></script>
+<script src="app.js?v=23" defer></script>
 </body>
 </html>
