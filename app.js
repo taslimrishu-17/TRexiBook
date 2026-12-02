@@ -217,6 +217,9 @@
   var loginUsername = ""; // (?v=34, queue #58) username typed as the login identifier, for the profile self-heal
   var usernameHealTried = false; // (?v=34, queue #58) the heal runs once per sign-in
   var ADMIN_UID = "kXPTW4rYBzd3SVYpgbDpEBEE6xj2";
+  // (?v=36) Username of the TRexi chatbot account (TRexi Ayra). The
+  // bot is always resolved by this username, never by a hardcoded uid.
+  var BOT_USERNAME = "ayra_ai";
   // (?v=32) Designed SVG UI icons — replace emoji chrome icons.
   // Reactions, the emoji picker, stickers and message text keep emoji.
   var ICO = {
@@ -788,7 +791,6 @@
         if (readAllAt > 0) {
           var at = chatLastAt(id);
           if (at === 0 || at <= readAllAt) return false;
-    updateNewMsgBadge();
   }
         return true;
       }
@@ -1003,9 +1005,9 @@
   function closeFindView() { closeFullView("findView", "find-open"); }
 
   /* ---------- New Message view (?v=32): pending requests + new senders ----------
-     The ⋮ menu "New Message" opens this view (the compose button still
-     opens Find user search). The badge clears once the list is seen and
-     reappears when a NEW request/message arrives. */
+     (?v=36) Dormant: the ⋮ trigger is inert, so nothing opens this
+     view from the menu anymore. The seen-set logic stays so the view
+     still works if it is ever re-linked. */
   // (?v=32) Top-level unread check (isUnreadOf lives inside
   // renderChatList and is not callable from here).
   function isChatUnread(c) {
@@ -1031,21 +1033,14 @@
     }).map(function (c) { return c.id; });
     return { reqs: reqs, chats: chats, count: reqs.length + chats.length };
   }
-  function updateNewMsgBadge() {
-    var b = $("msgMenuBtnBadge"); if (!b) return;
-    var u = newMsgUnseen();
-    b.textContent = u.count > 9 ? "9+" : String(u.count);
-    b.classList.toggle("hidden", u.count === 0);
-    var row = $("msgMenuNewBtn"); if (row) row.classList.toggle("has-new", u.count > 0);
-    var rb = $("msgMenuNewBadge"); if (rb) { rb.textContent = u.count > 9 ? "9+" : String(u.count); rb.classList.toggle("hidden", u.count === 0); }
-  }
+  // (?v=36) updateNewMsgBadge removed with the ⋮ count badge: the ⋮
+  // trigger is inert now, so there is no badge left to update.
   function markNewMsgSeen() {
     var u = newMsgUnseen();
     var seen = getNewMsgSeen();
     seen.reqs = (seen.reqs || []).concat(u.reqs);
     seen.chats = (seen.chats || []).concat(u.chats);
     try { localStorage.setItem("trexibook-newmsg-seen", JSON.stringify(seen)); } catch (e) {}
-    updateNewMsgBadge();
   }
   function renderNewMsgList() {
     if (!currentUser) return;
@@ -1485,6 +1480,26 @@
     toastTimer = setTimeout(function () { t.classList.add("hidden"); }, 2600);
   }
   function isAdminUser() { return !!(currentUser && currentUser.uid === ADMIN_UID); }
+  // (?v=36) TRexi chatbot account, resolved by username at runtime —
+  // never a hardcoded uid. Used for the Find pinned row and the
+  // direct-message exemption (anyone messaging the bot goes straight
+  // into the chat, never a message request). The bot gets NO other
+  // admin exception: it cannot read other users' chats, see all
+  // stories, or bypass anything else.
+  function botUser() {
+    var found = null;
+    Object.keys(usersByUid).forEach(function (uid) {
+      var u = usersByUid[uid];
+      if (u.username && String(u.username).toLowerCase() === BOT_USERNAME) found = u;
+    });
+    return found;
+  }
+  function isBotUser(u) {
+    var b = botUser();
+    if (!b) return false;
+    var uid = (u && typeof u === "object") ? u.uid : u;
+    return uid === b.uid;
+  }
   function me() { return (currentUser && usersByUid[currentUser.uid]) || null; }
 
   /* ---------- Admin-chat oversight (?v=24) ----------
@@ -3221,17 +3236,24 @@
     var empty = $("findUserEmpty");
     // The admin is always findable: pinned at the top so anyone can
     // message him without knowing his username.
+    // (?v=36) The admin row renders for EVERY viewer, including the
+    // admin himself — the empty Find view must always show the two
+    // pinned rows (admin + TRexi bot), never "No user found".
     var admin = null;
     Object.keys(usersByUid).forEach(function (uid) {
       var u = usersByUid[uid];
-      if (u.uid === ADMIN_UID && u.uid !== currentUser.uid) admin = u;
+      if (u.uid === ADMIN_UID) admin = u;
     });
+    // (?v=36) The TRexi chatbot account, resolved by username via
+    // botUser() — shown as the second pinned row, empty search only,
+    // and only when the account exists.
+    var bot = botUser();
     // (?v=24) Rows show ONLY display name + @username (+ photo/Admin
     // tag) — never email or phone.
-    function findRow(u, isAdmin) {
+    function findRow(u, tagLabel) {
       var status = isOnline(u) ? "Online" : (statusText(u) || "Offline");
       var handle = u.username ? ' · @' + esc(u.username) : "";
-      var tag = isAdmin ? ' · <span style="color:var(--accent)">Admin</span>' : "";
+      var tag = tagLabel ? ' · <span style="color:var(--accent)">' + esc(tagLabel) + '</span>' : "";
       var name = publicName(u, "User");
       // (?v=24) Bio hides when the owner set About to Nobody; the
       // admin always sees it. The link shows only when set AND
@@ -3255,19 +3277,26 @@
     }
     function isVisible(u) {
       var myBlocked = (me() && me().blockedUids) || [];
-      return u.uid !== currentUser.uid && (!admin || u.uid !== admin.uid) && u.banned !== true && myBlocked.indexOf(u.uid) === -1;
+      // (?v=36) The admin and the bot never appear as search matches —
+      // they are pinned rows only (bot: empty search only).
+      return u.uid !== currentUser.uid && (!admin || u.uid !== admin.uid) && (!bot || u.uid !== bot.uid) && u.banned !== true && myBlocked.indexOf(u.uid) === -1;
     }
     function showMatches(matches) {
       empty.textContent = "No user found.";
-      list.innerHTML = (admin ? findRow(admin, true) : "") + matches.map(function (u) { return findRow(u, false); }).join("");
-      empty.classList.toggle("hidden", matches.length > 0 || !!admin);
+      // (?v=36) Empty search always shows the two pinned rows — admin
+      // + TRexi bot — so the empty state never reads "No user found".
+      // The bot row shows ONLY on empty search (never as a search
+      // result); the admin row stays pinned on top in every state.
+      var botRow = (!q && bot) ? findRow(bot, "Bot") : "";
+      list.innerHTML = (admin ? findRow(admin, "Admin") : "") + botRow + matches.map(function (u) { return findRow(u, ""); }).join("");
+      empty.classList.toggle("hidden", matches.length > 0 || !!admin || (!q && !!bot));
       wireFindButtons();
     }
     if (!q) {
-      // (?v=34) Empty search shows ONLY the admin, pinned at the top
-      // (showMatches always prepends the admin row). Nobody else is
-      // listed until an exact username / phone / email is typed —
-      // this replaces the #43 serial list of all users.
+      // (?v=36) Empty search shows ONLY the two pinned rows — admin +
+      // TRexi bot (showMatches prepends both). Nobody else is listed
+      // until an exact username / phone / email is typed — this replaces
+      // the #43 serial list of all users.
       showMatches([]);
       return;
     }
@@ -3717,10 +3746,10 @@
       // ?v=23: if the other user blocked me, sending stays disabled.
       // If they only accept selected users and I am not one of them,
       // the composer switches to message-request mode instead: one
-      // request message, then a pending notice. (The admin exemption
-      // is silent — never shown in the UI.)
+      // request message, then a pending notice. (The admin and
+      // TRexi-bot exemptions are silent — never shown in the UI.)
       var blockedMe = other && (other.blockedUids || []).indexOf(currentUser.uid) !== -1;
-      var privacyClosed = other && other.msgPrivacy === "selected" && ((other.allowedUsers || []).indexOf(currentUser.uid) === -1) && !isAdminUser();
+      var privacyClosed = other && other.msgPrivacy === "selected" && ((other.allowedUsers || []).indexOf(currentUser.uid) === -1) && !isAdminUser() && !isBotUser(other);
       if (blockedMe) {
         setRequestMode(null);
         $("chatInput").disabled = true;
@@ -4395,9 +4424,10 @@
       hideReplyBar();
       clearDraft(activeChat.id);
     }).catch(function () {
-      // A privacy-denied send offers the request path instead.
+      // A privacy-denied send offers the request path instead
+      // (never for the admin or the TRexi bot — both are exempt).
       var other = activeChat.otherUid && usersByUid[activeChat.otherUid];
-      if (other && other.msgPrivacy === "selected" && ((other.allowedUsers || []).indexOf(currentUser.uid) === -1) && !isAdminUser()) {
+      if (other && other.msgPrivacy === "selected" && ((other.allowedUsers || []).indexOf(currentUser.uid) === -1) && !isAdminUser() && !isBotUser(other)) {
         setRequestMode("request");
         updateChatStatus();
         showToast("Send a request instead.");
@@ -4964,10 +4994,11 @@
   function closeForwardSheet() { forwardMsgId = null; forwardMsgIds = null; fwdSelected = {}; $("forwardBackdrop").classList.add("hidden"); $("forwardSheet").classList.add("hidden"); }
   // (?v=24, queue #24) A target is privacy-closed when they only
   // accept messages from selected users and I am not one of them.
-  // (Admin is always exempt, like everywhere else — silent.)
+  // (Admin and the TRexi bot are always exempt, like everywhere
+  // else — silent.)
   function isPrivacyClosedFor(otherUid) {
     var other = otherUid && usersByUid[otherUid];
-    return !!(other && other.msgPrivacy === "selected" && (other.allowedUsers || []).indexOf(currentUser.uid) === -1 && !isAdminUser());
+    return !!(other && other.msgPrivacy === "selected" && (other.allowedUsers || []).indexOf(currentUser.uid) === -1 && !isAdminUser() && !isBotUser(other));
   }
   // (?v=24, queue #24) Forward into a privacy-closed chat becomes a
   // message request instead (same doc shape as sendRequest; on accept
@@ -6051,7 +6082,6 @@
     });
     box.classList.toggle("hidden", list.length === 0);
     renderNewMsgList();
-    updateNewMsgBadge();
     $("msgRequestsList").innerHTML = list.map(function (r) {
       var name = (r.fromName || "User") + (r.fromUsername ? " @" + r.fromUsername : "");
       return '<li><span class="chat-text"><span class="chat-name">' + esc(name) + ' <span class="small">' + esc(relTime(r.createdAt)) + '</span></span>' +
@@ -6703,13 +6733,10 @@
     });
     $("storyArchiveBtn2").addEventListener("click", openStoryArchive);
     $("storyDraftsBtn2").addEventListener("click", openStoryDrafts);
-    $("msgMenuBtn").addEventListener("click", function (e) {
-      e.stopPropagation();
-      var m = $("msgMenu");
-      if (!m.classList.contains("hidden")) { closeMsgMenu(); return; }
-      m.classList.remove("hidden");
-      $("msgMenuBtn").setAttribute("aria-expanded", "true");
-    });
+    // (?v=36) The ⋮ button stays visible but is intentionally inert:
+    // no click handler, so tapping it opens nothing. The menu markup
+    // stays dormant in the DOM; openSettingsView and the You-tab
+    // "Setting" button still work.
     $("msgMenuNewBtn").addEventListener("click", function () { closeMsgMenu(); openNewMsgView(); });
     $("msgMenuSavedBtn").addEventListener("click", function () { closeMsgMenu(); openSavedView(); });
     $("msgMenuSettingBtn").addEventListener("click", function () { closeMsgMenu(); openSettingsView(); });
@@ -7399,8 +7426,11 @@
 
     /* ---------- v22 wiring ---------- */
     // Chat filter tabs.
-    // (?v=24, queue #24) Mark all as read: one tap clears all badges.
-    $("markAllReadBtn").addEventListener("click", doMarkAllRead);
+    // (?v=36) "Mark all as read" button removed; the Chats header now
+    // has a Saved Messages icon button instead (same opener as the
+    // old ⋮ menu item). doMarkAllRead stays dormant; readAllAt
+    // read-side logic is untouched.
+    $("savedMsgsHeaderBtn").addEventListener("click", function () { openSavedView(); });
     $("chatFilters").addEventListener("click", function (e) {
       var b = e.target && e.target.closest ? e.target.closest("[data-filter]") : null;
       if (!b) return;

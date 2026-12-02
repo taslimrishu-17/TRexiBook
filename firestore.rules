@@ -183,13 +183,17 @@ service cloud.firestore {
         // Create: sender must be a participant and not banned. The other
         // participant's block list and privacy setting also apply — unless
         // the sender is the admin, who is always exempt (silent).
+        // (?v=36, staged — NOT deployed) The TRexi bot (username
+        // ayra_ai) is always messageable too: its privacy setting never
+        // forces a message request, mirroring the admin exemption.
         allow create: if isSignedIn()
           && request.auth.uid in chatParticipants(chatId)
           && request.resource.data.senderId == request.auth.uid
           && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('banned', false) != true
           && (isAdmin()
             || (!(request.auth.uid in otherUser(chatId).get('blockedUids', []))
-              && (otherUser(chatId).get('msgPrivacy', 'everyone') != 'selected'
+              && (otherUser(chatId).get('username', '') == 'ayra_ai'
+                || otherUser(chatId).get('msgPrivacy', 'everyone') != 'selected'
                 || request.auth.uid in otherUser(chatId).get('allowedUsers', []))));
         allow update: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants

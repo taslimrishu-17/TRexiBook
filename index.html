@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#0f766e">
 <script>try{if(sessionStorage.getItem("tb-splash"))document.documentElement.className+=" no-splash";}catch(e){}</script>
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=35">
-<link rel="stylesheet" href="polish.css?v=35">
+<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="polish.css?v=36">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
 </head>
 <body>
@@ -120,7 +120,7 @@
       <div class="msg-head-pill" role="group" aria-label="Chat actions">
         <button id="msgSearchToggleBtn" class="msg-head-pill-btn" type="button" aria-label="Search chats"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
         <span class="msg-head-pill-sep" aria-hidden="true"></span>
-        <span class="msg-head-pill-btn-wrap"><button id="msgMenuBtn" class="msg-head-pill-btn" type="button" aria-label="Menu" aria-expanded="false" aria-haspopup="true"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></button><span id="msgMenuBtnBadge" class="msg-menu-btn-badge hidden" aria-hidden="true"></span></span>
+        <span class="msg-head-pill-btn-wrap"><button id="msgMenuBtn" class="msg-head-pill-btn" type="button" aria-label="Menu" aria-expanded="false" aria-haspopup="true"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></button></span>
       </div>
       <div id="msgMenu" class="msg-menu hidden" role="menu">
         <button id="msgMenuNewBtn" type="button" role="menuitem"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> New Message<span id="msgMenuNewBadge" class="msg-menu-item-badge hidden" aria-hidden="true"></span></button>
@@ -227,7 +227,7 @@
           <p id="globalSearchEmpty" class="muted hidden">No messages found.</p>
 
           <div class="card">
-            <div class="row between"><h3 style="margin:0">Your chats</h3><button id="markAllReadBtn" class="btn small secondary" type="button">✓ Mark all as read</button></div>
+            <div class="row between"><h3 style="margin:0">Your chats</h3><button id="savedMsgsHeaderBtn" class="icon-btn" type="button" aria-label="Saved Messages"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button></div>
             <div class="chat-filters" id="chatFilters" role="tablist" aria-label="Chat filters">
               <button type="button" class="filter-btn active" data-filter="all">All</button>
               <button type="button" class="filter-btn" data-filter="unread">Unread</button>
@@ -1283,8 +1283,8 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=35"></script>
-<script src="app.js?v=35" defer></script>
-<script src="polish.js?v=35" defer></script>
+<script src="firebase-config.js?v=36"></script>
+<script src="app.js?v=36" defer></script>
+<script src="polish.js?v=36" defer></script>
 </body>
 </html>
