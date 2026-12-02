@@ -73,6 +73,16 @@ input, select, textarea { font-family: inherit; font-size: 16px; }
 .card { animation: popIn .3s var(--ease) both; }
 /* (message animation moved to .msg-list li.msg-new, ?v=21) */
 .suggest-list li, .word-list li, .recent-list li { animation: fadeIn .25s ease both; }
+/* (?v=33, queue #54) View-switch return: the view slides, its content
+   sits still — switchView in app.js adds this for one slide length so
+   un-hiding a view does not re-pop every card / result / list row. */
+.view.no-child-anim .card,
+.view.no-child-anim #wordResult > *,
+.view.no-child-anim .suggest-list li,
+.view.no-child-anim .word-list li,
+.view.no-child-anim .recent-list li,
+.view.no-child-anim #msgSearchBar,
+.view.no-child-anim .msg-panel.on { animation: none !important; }
 
 /* ---------- Header ---------- */
 .app-header {
@@ -142,7 +152,9 @@ main { max-width: 880px; margin: 0 auto; padding: 18px 16px; }
 .search-row input { flex: 1; }
 input[type="text"], input[type="email"], input[type="password"], input[type="search"], textarea {
   width: 100%; padding: 12px 14px; border: 1.5px solid var(--line);
-  border-radius: 14px; background: #fff; color: var(--ink);
+  /* (?v=33, queue #55) Was hardcoded #fff: in Dark theme the text is
+     near-white --ink (1.10:1) so typed text was invisible. */
+  border-radius: 14px; background: var(--surface); color: var(--ink);
   transition: border-color .2s var(--ease), box-shadow .2s var(--ease);
 }
 input:focus, textarea:focus {
@@ -596,14 +608,14 @@ body.chat-open #chatCard { animation: slideFromRight .3s var(--ease); }
 .theme-btn .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .15); }
 .theme-btn:active { transform: scale(.95); }
 .theme-btn.active { border-color: var(--accent); outline: 2px solid var(--accent-soft); }
-/* Dark */
-:root[data-theme="dark"] { --bg: #0f172a; --surface: #1e293b; --surface2: #273449; --ink: #f1f5f9; --ink2: #94a3b8; --line: #334155; --accent: #2dd4bf; --accent-deep: #5eead4; --accent-soft: #134e4a; --accent-grad: linear-gradient(135deg, #2dd4bf 0%, #0d9488 55%, #0f766e 100%); --gold: #fbbf24; --gold-soft: #451a03; --shadow: 0 10px 30px -14px rgba(0, 0, 0, .55); --shadow-lg: 0 18px 40px -18px rgba(0, 0, 0, .6); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #1e293b; --navi: #94a3b8; --navp: rgba(45, 212, 191, .18); --nava: #5eead4; }
+/* Dark (?v=33, queue #55: accent-grad first stop #2dd4bf -> #0d9488 — white header / bubble / button text on #2dd4bf was 1.86:1; now 3.74:1) */
+:root[data-theme="dark"] { --bg: #0f172a; --surface: #1e293b; --surface2: #273449; --ink: #f1f5f9; --ink2: #94a3b8; --line: #334155; --accent: #2dd4bf; --accent-deep: #5eead4; --accent-soft: #134e4a; --accent-grad: linear-gradient(135deg, #0d9488 0%, #0d9488 55%, #0f766e 100%); --gold: #fbbf24; --gold-soft: #451a03; --shadow: 0 10px 30px -14px rgba(0, 0, 0, .55); --shadow-lg: 0 18px 40px -18px rgba(0, 0, 0, .6); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #1e293b; --navi: #94a3b8; --navp: rgba(45, 212, 191, .18); --nava: #5eead4; }
 /* Cream (warm) */
 :root[data-theme="cream"] { --bg: #fdf6ec; --surface: #fffdf8; --surface2: #f5e9d3; --ink: #3f2d1e; --ink2: #8a6d4b; --line: #eadfc8; --accent: #b45309; --accent-deep: #92400e; --accent-soft: #fef3c7; --accent-grad: linear-gradient(135deg, #d97706 0%, #b45309 55%, #92400e 100%); --gold: #b45309; --gold-soft: #fef3c7; --amber-grad: linear-gradient(135deg, #f59e0b, #d97706 55%, #b45309); --nav: #3f2d1e; --navi: #d6c2a8; --navp: rgba(217, 119, 6, .22); --nava: #fbbf24; }
-/* Purple */
-:root[data-theme="purple"] { --bg: #f5f3ff; --surface: #ffffff; --surface2: #ede9fe; --ink: #2e1065; --ink2: #6b7280; --line: #ddd6fe; --accent: #7c3aed; --accent-deep: #6d28d9; --accent-soft: #ede9fe; --accent-grad: linear-gradient(135deg, #a78bfa 0%, #7c3aed 55%, #6d28d9 100%); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #2e1065; --navi: #c4b5fd; --navp: rgba(167, 139, 250, .22); --nava: #c4b5fd; }
-/* Ocean (blue) */
-:root[data-theme="ocean"] { --bg: #eff6ff; --surface: #ffffff; --surface2: #dbeafe; --ink: #172554; --ink2: #64748b; --line: #bfdbfe; --accent: #2563eb; --accent-deep: #1d4ed8; --accent-soft: #dbeafe; --accent-grad: linear-gradient(135deg, #60a5fa 0%, #2563eb 55%, #1d4ed8 100%); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #172554; --navi: #93c5fd; --navp: rgba(96, 165, 250, .22); --nava: #93c5fd; }
+/* Purple (?v=33, queue #55: accent-grad first stop #a78bfa -> #8b5cf6 — white text on #a78bfa was 2.72:1; now 4.23:1) */
+:root[data-theme="purple"] { --bg: #f5f3ff; --surface: #ffffff; --surface2: #ede9fe; --ink: #2e1065; --ink2: #6b7280; --line: #ddd6fe; --accent: #7c3aed; --accent-deep: #6d28d9; --accent-soft: #ede9fe; --accent-grad: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 55%, #6d28d9 100%); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #2e1065; --navi: #c4b5fd; --navp: rgba(167, 139, 250, .22); --nava: #c4b5fd; }
+/* Ocean (blue) (?v=33, queue #55: accent-grad first stop #60a5fa -> #3b82f6 — white text on #60a5fa was 2.54:1; now 3.68:1) */
+:root[data-theme="ocean"] { --bg: #eff6ff; --surface: #ffffff; --surface2: #dbeafe; --ink: #172554; --ink2: #64748b; --line: #bfdbfe; --accent: #2563eb; --accent-deep: #1d4ed8; --accent-soft: #dbeafe; --accent-grad: linear-gradient(135deg, #3b82f6 0%, #2563eb 55%, #1d4ed8 100%); --amber-grad: linear-gradient(135deg, #fbbf24, #f59e0b 55%, #d97706); --nav: #172554; --navi: #93c5fd; --navp: rgba(96, 165, 250, .22); --nava: #93c5fd; }
 
 /* ---------- v22: reply / forward / pin / star / search / wallpaper / drafts / block / privacy / reports / notes / vocab / photo ---------- */
 .toast {
@@ -702,7 +714,9 @@ mark.search-hit { background: #fde047; color: #0f172a; border-radius: 3px; paddi
 #notesList li { flex-wrap: wrap; }
 .note-edit-input { flex: 1; min-width: 140px; }
 /* Announcement card */
-#annCard { background: linear-gradient(135deg, #fffbeb, #fef3c7); border-color: #fde68a; }
+/* (?v=33, queue #55) Light amber card, but its text inherited --ink —
+   near-white in Dark theme (1.02:1). Fixed dark-amber text instead. */
+#annCard { background: linear-gradient(135deg, #fffbeb, #fef3c7); border-color: #fde68a; color: #92400e; }
 
 /* ---------- Stories (?v=22) ---------- */
 .stories-row { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px; }
@@ -744,7 +758,9 @@ mark.search-hit { background: #fde047; color: #0f172a; border-radius: 3px; paddi
 .full-view { position: fixed; inset: 0; z-index: 40; background: var(--bg); padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .full-view.slide-in { animation: slideFromRight .3s var(--ease) both; }
 .full-view.slide-out { animation: slideToRight .25s var(--ease) both; }
-@keyframes slideToRight { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(48px); } }
+/* (?v=33, queue #54) Slide out opaque: the old fade to transparent let
+   the wrong screen show through while the view left. */
+@keyframes slideToRight { from { transform: translateX(0); } to { transform: translateX(48px); } }
 body.settings-open, body.find-open, body.saved-open, body.admin-open, body.preview-open { overflow: hidden; }
 /* Cards moved into full-screen views lose their card chrome. */
 .full-view #settingsCard, .full-view #findUserCard, .full-view #savedCard, .full-view #adminCard { border: none; box-shadow: none; background: transparent; margin: 0; padding: 0; }
@@ -1162,7 +1178,7 @@ svg.ui-ico { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: 
 .msg-menu-item-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; padding: 0 5px; margin-left: auto; }
 .msg-menu button.has-new { background: var(--accent-soft); }
 /* Defect F: Find-user bio wraps cleanly (2-line clamp), never cut mid-word. */
-.find-bio { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; white-space: normal; font-size: 13px; color: var(--muted); line-height: 1.35; }
+.find-bio { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: break-word; white-space: normal; font-size: 13px; color: var(--ink2); line-height: 1.35; } /* (?v=33, queue #55) was var(--muted), which is never defined */
 /* Tap animations (?v=32): quick smooth press, spring easing, ~150-250ms. */
 .msg-tab { transition: transform .16s var(--spring, var(--ease)), background .16s var(--ease), color .16s var(--ease); }
 .msg-tab:active { transform: scale(.94); }

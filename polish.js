@@ -194,4 +194,33 @@
     update();
     if (window.ResizeObserver) new ResizeObserver(queue).observe(bar);
   })();
+
+  /* Chats-tab stories row (?v=33, queue #56): same edge fades as the
+     A–Z bar (?v=30) and the filter pill (?v=32) — the row scrolls with
+     a hidden scrollbar, so a circle cut off at the right edge read as
+     overflow. polish.js toggles .scrolled / .at-end from scroll
+     position; tapping a circle scrolls it into view. Stories load
+     async, so a MutationObserver re-checks when the row's circles
+     change (ResizeObserver alone only fires on the row's own size). */
+  (function () {
+    var row = document.getElementById("storiesRow");
+    if (!row) return;
+    var ticking = false;
+    var update = function () {
+      ticking = false;
+      var max = row.scrollWidth - row.clientWidth;
+      row.classList.toggle("scrolled", row.scrollLeft > 4);
+      row.classList.toggle("at-end", row.scrollLeft >= max - 2);
+    };
+    var queue = function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } };
+    row.addEventListener("scroll", queue, { passive: true });
+    row.addEventListener("click", function (e) {
+      var c = e.target && e.target.closest ? e.target.closest(".story-circle") : null;
+      if (!c) return;
+      try { c.scrollIntoView({ behavior: reduce ? "auto" : "smooth", inline: "center", block: "nearest" }); } catch (err) {}
+    });
+    if (window.MutationObserver) new MutationObserver(queue).observe(row, { childList: true });
+    update();
+    if (window.ResizeObserver) new ResizeObserver(queue).observe(row);
+  })();
 })();

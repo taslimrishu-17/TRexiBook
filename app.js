@@ -721,6 +721,13 @@
     show.classList.remove("slide-right", "slide-left");
     void show.offsetWidth; // restart the slide animation
     show.classList.add(dict ? "slide-left" : "slide-right");
+    // (?v=33, queue #54) The view itself slides, but its content must
+    // not re-pop: un-hiding a view restarts every descendant entrance
+    // animation (.card popIn, #wordResult riseIn, list fadeIn), which
+    // reads as a blink on the view you return to. Freeze those for one
+    // slide length; later content changes still animate.
+    show.classList.add("no-child-anim");
+    setTimeout(function () { show.classList.remove("no-child-anim"); }, 380);
     $("navDictBtn").classList.toggle("active", dict);
     $("navMsgBtn").classList.toggle("active", !dict);
     // Messaging-only listeners start/stop with the view (?v=22 quality).
@@ -810,11 +817,21 @@
      their own full-screen interface sliding in from the right — never
      stacked long on the Messaging page. Only one is open at a time;
      Admin opens from Settings and its back button returns there. */
+  // (?v=33, queue #54) Back-button blink: when a full view closes INTO
+  // another one (a Settings detail back to Settings), the incoming view
+  // must already be there — opaque, no slide-in — while the outgoing one
+  // slides away over it. Otherwise the outgoing view fades out over
+  // ~240ms of Messaging underneath, which reads as a blink.
+  var nextFullViewInstant = false;
   function openFullView(id, bodyClass) {
     var el = $(id);
     el.classList.remove("hidden");
-    void el.offsetWidth; // restart the slide animation
-    el.classList.add("slide-in");
+    if (nextFullViewInstant) {
+      nextFullViewInstant = false; // (?v=33, queue #54) sit still under the outgoing view
+    } else {
+      void el.offsetWidth; // restart the slide animation
+      el.classList.add("slide-in");
+    }
     document.body.classList.add(bodyClass);
     updateMsgBar();
   }
@@ -824,12 +841,21 @@
     el.classList.remove("slide-in");
     el.classList.add("slide-out");
     document.body.classList.remove(bodyClass);
-    setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); updateMsgBar(); if (done) done(); }, 240);
+    setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); updateMsgBar(); }, 240);
+    // (?v=33, queue #54) Open the destination NOW, not after the 240ms
+    // slide-out, so the Messaging list never flashes between the two
+    // full views. (The timeout above only hides the outgoing element.)
+    if (done) { nextFullViewInstant = true; done(); }
   }
   function closeAllViews() {
     ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView", "privacyView", "accountView", "profileView", "themeView", "msgPrivacyView", "fontSizeView", "msgSoundView", "wordFxView", "blockedView", "newMsgView", "chatProfileView"].forEach(function (id) {
       var el = $(id);
       if (!el) return;
+      // (?v=33, queue #54) Never yank a view that is mid slide-out:
+      // closeFullView opens the destination immediately now, and its
+      // closeAllViews would otherwise hide the outgoing view instantly
+      // (killing the slide) instead of letting its own timeout hide it.
+      if (el.classList.contains("slide-out")) return;
       el.classList.add("hidden");
       el.classList.remove("slide-in", "slide-out");
     });
