@@ -57,7 +57,10 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoURL']))
       );
       // The owner may delete their own profile (account deletion).
-      allow delete: if isSignedIn() && request.auth.uid == uid;
+      // (?v=32) The admin may delete a user's profile too (admin
+      // delete-account in the admin panel; the client never offers
+      // it on the admin's own account).
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
 
       // Owner-only subcollections: saved vocabulary + personal notes.
       // (?v=24, staged) The admin may READ them for the read-only
@@ -65,10 +68,14 @@ service cloud.firestore {
       match /vocab/{wordId} {
         allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
         allow write: if isSignedIn() && request.auth.uid == uid;
+        // (?v=32) Admin delete-account removes the target's saved words.
+        allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       }
       match /notes/{noteId} {
         allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
         allow write: if isSignedIn() && request.auth.uid == uid;
+        // (?v=32) Admin delete-account removes the target's notes.
+        allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       }
     }
 
@@ -94,7 +101,7 @@ service cloud.firestore {
         && !username.matches('.*\\.\\..*')
         && !username.matches('.*[._]$');
       allow update: if false;
-      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
     }
 
     // ---- Phone number index (?v=24, staged) ------------------------------
@@ -111,7 +118,7 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && phone.matches('^\\+8801[3-9][0-9]{8}$');
       allow update: if false;
-      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
     }
 
     // ---- Private contacts (?v=24, staged) -------------------------------
@@ -125,7 +132,7 @@ service cloud.firestore {
     match /privateContacts/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow create, update: if isSignedIn() && request.auth.uid == uid;
-      allow delete: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if isSignedIn() && (request.auth.uid == uid || isAdmin());
     }
 
     // ---- Email index (?v=24, staged) ------------------------------------
@@ -143,7 +150,7 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
       allow update: if false;
-      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
     }
 
     // ---- One-to-one chats -------------------------------------------------
@@ -262,7 +269,8 @@ service cloud.firestore {
     match /reports/{reportId} {
       allow create: if isSignedIn();
       allow read, update: if isAdmin();
-      allow delete: if false;
+      // (?v=32) Admin delete-account removes reports about / by the target.
+      allow delete: if isSignedIn() && isAdmin();
     }
 
     // ---- Announcements ----------------------------------------------------
@@ -373,7 +381,8 @@ service cloud.firestore {
       );
       allow update: if isSignedIn() && isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'resolved']);
-      allow delete: if false;
+      // (?v=32) Admin delete-account removes the target's feedback.
+      allow delete: if isSignedIn() && isAdmin();
     }
   }
 }

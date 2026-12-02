@@ -214,7 +214,28 @@
   var unreadCount = 0;
   var usersByUid = {};   // uid -> { displayName, username, presence } — NEVER email/phone for others (see publicName)
   var usersLoaded = false; // true once the first users snapshot has arrived
-  var ADMIN_UID = "kXPTW4rYBzd3SVYpgbDpEBEE6xj2"; // Rishú's uid, verified live 2026-12-02 — admin checks use the uid (never the email) so they survive an email/phone change
+  var ADMIN_UID = "kXPTW4rYBzd3SVYpgbDpEBEE6xj2";
+  // (?v=32) Designed SVG UI icons — replace emoji chrome icons.
+  // Reactions, the emoji picker, stickers and message text keep emoji.
+  var ICO = {
+    search: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+    user: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+    userPlus: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>',
+    volume: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+    volumeOff: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+    chart: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>',
+    eye: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    clock: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    pin: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v6l3 4H6l3-4z"/><line x1="12" y1="14" x2="12" y2="20"/></svg>',
+    inbox: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
+    checkCircle: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    dot: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/></svg>',
+    star: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+    link: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    trash: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+    chat: '<svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'
+  };
+ // Rishú's uid, verified live 2026-12-02 — admin checks use the uid (never the email) so they survive an email/phone change
   // (?v=24) Private contacts: my own {email, phone, phoneHistory} from
   // privateContacts/{myUid} (owner+admin only). Other users' email/phone
   // are never read or rendered (see publicName).
@@ -237,8 +258,8 @@
   // Same display text a message gets when it is sent (see sendToChat).
   function msgPreviewText(m) {
     if (!m) return "";
-    if (m.contact) return "👤 Contact: " + contactDisplay(m.contact);
-    if (m.poll) return "📊 Poll: " + (m.poll.question || "");
+    if (m.contact) return ICO.user + " Contact: " + contactDisplay(m.contact);
+    if (m.poll) return ICO.chart + " Poll: " + (m.poll.question || "");
     if (m.text) return m.text;
     if (m.type) return "[" + m.type + "]";
     return "";
@@ -270,7 +291,7 @@
         if (dd.deletedForSender && dd.senderId === currentUser.uid) return;
         if (chat && adminOversight(chat)) {
           if ((chat.disappearTimer || 0) > 0 && at && Date.now() - at > chat.disappearTimer * 1000) {
-            lastMsgFallback[chatId] = "🕐 Disappearing messages on";
+            lastMsgFallback[chatId] = ICO.clock + " Disappearing messages on";
             lastMsgFallbackAt[chatId] = at;
             return;
           }
@@ -321,6 +342,9 @@
   var lastShownAudio = "";
   var savedCache = {};     // chatId/msgId -> {chatName, sender, text, otherUid}
   var pendingJumpMsgId = null;
+  // (?v=32) Open-chat jump to first unread: captured in openChat
+  // BEFORE unread state is cleared; consumed once by renderMessages.
+  var pendingJumpChatId = null, pendingJumpAt = 0, pendingJumpNeeded = false, jumpDoneForChat = null;
   var myVocabWords = [];   // [{id, data}]
   var adminSearchQ = "";
   var suppressChatClickUntil = 0; // set on chat-row long-press so the tap doesn't also open the chat
@@ -403,7 +427,7 @@
     // in entry.phonetics — play it with a small button when present.
     var audioUrl = "";
     (entry.phonetics || []).forEach(function (p) { if (!audioUrl && p && p.audio) audioUrl = p.audio; });
-    var audioBtn = audioUrl ? ' <button type="button" class="btn small secondary" data-audio="1">🔊 Pronunciation</button>' : "";
+    var audioBtn = audioUrl ? ' <button type="button" class="btn small secondary" data-audio="1">' + ICO.volume + ' Pronunciation</button>' : "";
     var html = '<div class="word-head"><span class="en">' + esc(entry.word || "") + '</span>' +
       '<span class="online-tag">Online dictionary</span>' +
       (meaning ? '<span class="pos">' + esc(meaning.partOfSpeech || "") + '</span>' : '') + audioBtn + '</div>';
@@ -755,7 +779,8 @@
         if (readAllAt > 0) {
           var at = chatLastAt(id);
           if (at === 0 || at <= readAllAt) return false;
-        }
+    updateNewMsgBadge();
+  }
         return true;
       }
       return false;
@@ -802,13 +827,13 @@
     setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); updateMsgBar(); if (done) done(); }, 240);
   }
   function closeAllViews() {
-    ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView", "privacyView", "accountView", "profileView", "themeView", "msgPrivacyView", "fontSizeView", "msgSoundView", "wordFxView", "blockedView"].forEach(function (id) {
+    ["settingsView", "findView", "savedView", "adminView", "previewView", "storyArchiveView", "qrView", "storyDraftsView", "privacyView", "accountView", "profileView", "themeView", "msgPrivacyView", "fontSizeView", "msgSoundView", "wordFxView", "blockedView", "newMsgView", "chatProfileView"].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       el.classList.add("hidden");
       el.classList.remove("slide-in", "slide-out");
     });
-    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open", "privacy-open", "account-open", "profile-open", "theme-open", "msgprivacy-open", "fontsize-open", "msgsound-open", "wordfx-open", "blocked-open");
+    document.body.classList.remove("settings-open", "find-open", "saved-open", "admin-open", "preview-open", "story-archive-open", "qr-open", "story-drafts-open", "privacy-open", "account-open", "profile-open", "theme-open", "msgprivacy-open", "fontsize-open", "msgsound-open", "wordfx-open", "blocked-open", "newmsg-open", "chatprofile-open");
     closeMsgMenu();
     updateMsgBar();
   }
@@ -928,7 +953,7 @@
     openFullView("settingsView", "settings-open");
     renderSettingsToggles(); renderPrivacyUI(); renderBlockedList(); renderPrivacySection(); updateLinkUI(); renderAccountSection();
   }
-  function closeSettingsView() { closeFullView("settingsView", "settings-open"); }
+  function closeSettingsView() { disarmDeleteAccount(); closeFullView("settingsView", "settings-open"); }
   function openFindView() {
     closeAllViews();
     openFullView("findView", "find-open");
@@ -937,6 +962,189 @@
     if (i) i.focus();
   }
   function closeFindView() { closeFullView("findView", "find-open"); }
+
+  /* ---------- New Message view (?v=32): pending requests + new senders ----------
+     The ⋮ menu "New Message" opens this view (the compose button still
+     opens Find user search). The badge clears once the list is seen and
+     reappears when a NEW request/message arrives. */
+  // (?v=32) Top-level unread check (isUnreadOf lives inside
+  // renderChatList and is not callable from here).
+  function isChatUnread(c) {
+    var at = (c.lastMessageAt && c.lastMessageAt.toMillis) ? c.lastMessageAt.toMillis() : 0;
+    if (at && at <= readAllAtForMe()) return false;
+    var mu = (me() && me().unreadChats) || [];
+    return !!unreadChats[c.id] || mu.indexOf(c.id) !== -1;
+  }
+  function isPhantomChat(c) {
+    var others = (c.participants || []).filter(function (p) { return p && p !== currentUser.uid; });
+    return others.length === 0;
+  }
+  function getNewMsgSeen() { try { return JSON.parse(localStorage.getItem("trexibook-newmsg-seen") || "{}") || {}; } catch (e) { return {}; } }
+  function newMsgUnseen() {
+    if (!currentUser) return { reqs: [], chats: [], count: 0 };
+    var seen = getNewMsgSeen();
+    var reqs = Object.keys(incomingRequests || {}).filter(function (id) { return (seen.reqs || []).indexOf(id) === -1; });
+    var chats = ((chatListData && chatListData.chats) || []).filter(function (c) {
+      if (isPhantomChat(c)) return false;
+      var del = (me() && me().deletedChats) || [];
+      if (del.indexOf(c.id) !== -1) return false;
+      return isChatUnread(c) && (seen.chats || []).indexOf(c.id) === -1;
+    }).map(function (c) { return c.id; });
+    return { reqs: reqs, chats: chats, count: reqs.length + chats.length };
+  }
+  function updateNewMsgBadge() {
+    var b = $("msgMenuBtnBadge"); if (!b) return;
+    var u = newMsgUnseen();
+    b.textContent = u.count > 9 ? "9+" : String(u.count);
+    b.classList.toggle("hidden", u.count === 0);
+    var row = $("msgMenuNewBtn"); if (row) row.classList.toggle("has-new", u.count > 0);
+    var rb = $("msgMenuNewBadge"); if (rb) { rb.textContent = u.count > 9 ? "9+" : String(u.count); rb.classList.toggle("hidden", u.count === 0); }
+  }
+  function markNewMsgSeen() {
+    var u = newMsgUnseen();
+    var seen = getNewMsgSeen();
+    seen.reqs = (seen.reqs || []).concat(u.reqs);
+    seen.chats = (seen.chats || []).concat(u.chats);
+    try { localStorage.setItem("trexibook-newmsg-seen", JSON.stringify(seen)); } catch (e) {}
+    updateNewMsgBadge();
+  }
+  function renderNewMsgList() {
+    if (!currentUser) return;
+    var reqs = Object.keys(incomingRequests || {}).map(function (id) { return incomingRequests[id]; });
+    reqs.sort(function (a, b) {
+      var ta = a.createdAt && a.createdAt.toMillis ? a.createdAt.toMillis() : 0;
+      var tb = b.createdAt && b.createdAt.toMillis ? b.createdAt.toMillis() : 0;
+      return tb - ta;
+    });
+    var rb = $("newMsgRequestsBox");
+    if (rb) rb.classList.toggle("hidden", reqs.length === 0);
+    var rl = $("newMsgRequestsList");
+    if (rl) rl.innerHTML = reqs.map(function (r) {
+      var name = (r.fromName || "User") + (r.fromUsername ? " @" + r.fromUsername : "");
+      return '<li><span class="chat-text"><span class="chat-name">' + esc(name) + ' <span class="small">' + esc(relTime(r.createdAt)) + '</span></span>' +
+        '<span class="chat-preview">' + esc((r.text || "").slice(0, 80)) + '</span></span>' +
+        '<span class="note-btns"><button type="button" class="btn small" data-req-accept="' + esc(r.id) + '">Accept</button>' +
+        '<button type="button" class="btn small secondary" data-req-decline="' + esc(r.id) + '">Decline</button></span></li>';
+    }).join("");
+    var chats = ((chatListData && chatListData.chats) || []).filter(function (c) {
+      if (isPhantomChat(c)) return false;
+      var del = (me() && me().deletedChats) || [];
+      return del.indexOf(c.id) === -1 && isChatUnread(c);
+    });
+    chats.sort(function (a, b) {
+      var ta = (a.lastMessageAt && a.lastMessageAt.toMillis) ? a.lastMessageAt.toMillis() : 0;
+      var tb = (b.lastMessageAt && b.lastMessageAt.toMillis) ? b.lastMessageAt.toMillis() : 0;
+      return tb - ta;
+    });
+    var sb = $("newMsgSendersBox");
+    if (sb) sb.classList.toggle("hidden", chats.length === 0);
+    var sl = $("newMsgSendersList");
+    if (sl) sl.innerHTML = chats.map(function (c) {
+      var oUid = (c.participants || []).filter(function (pp) { return pp !== currentUser.uid; })[0] || "";
+      var other = usersByUid[oUid] || {};
+      var name = chatNickname(c.id) || publicName(other, "User");
+      var pv = msgPreviewText(c.lastMessage ? { text: c.lastMessage } : null) || (c.lastMessage || "");
+      return '<li class="chat-row"><button type="button" class="chat-item unread" data-newmsg-chat="' + esc(c.id) + '">' +
+        '<span class="avatar-wrap">' + avatarHtml(other) + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + esc(name) + '</span>' +
+        '<span class="chat-preview">' + esc(pv || "New message") + '</span></span>' +
+        '<span class="unread-dot" aria-label="Unread"></span></button></li>';
+    }).join("");
+    var empty = $("newMsgEmpty");
+    if (empty) empty.classList.toggle("hidden", reqs.length + chats.length > 0);
+  }
+  function openNewMsgView() { closeAllViews(); openFullView("newMsgView", "newmsg-open"); renderNewMsgList(); markNewMsgSeen(); }
+  function closeNewMsgView() { closeFullView("newMsgView", "newmsg-open"); }
+
+  /* ---------- Chat profile (?v=32): tap the name/avatar in a chat header ----------
+     Reuses the gated profile info (photo/bio/links/last-seen gates + the
+     silent admin exception) — never the admin-only user detail card. */
+  function openChatProfileFromHeader() {
+    if (!activeChat || activeChat.kind !== "direct" || !activeChat.otherUid) return;
+    openChatProfile(activeChat.otherUid);
+  }
+  function openChatProfile(uid) {
+    var u = usersByUid[uid]; if (!u) return;
+    var name = publicName(u, "User");
+    $("chatProfileName").textContent = name;
+    $("chatProfileHandle").textContent = u.username ? "@" + u.username : "";
+    setAvatarEl($("chatProfileAvatar"), u);
+    $("chatProfileStatus").textContent = u.banned === true ? "Banned" : (isOnline(u) ? "Online" : (statusText(u) || "Offline"));
+    var bio = $("chatProfileBio");
+    var showBio = !!(u.bio && canSeeBio(u));
+    bio.textContent = showBio ? u.bio : "";
+    bio.classList.toggle("hidden", !showBio);
+    var lw = $("chatProfileLinkWrap");
+    if (u.profileLink && canSeeLink(u)) {
+      var disp = String(u.profileLink).replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0];
+      lw.innerHTML = '<a class="find-link" href="' + esc(u.profileLink) + '" target="_blank" rel="noopener">' + ICO.link + ' ' + esc(disp) + '</a>';
+      lw.classList.remove("hidden");
+    } else { lw.innerHTML = ""; lw.classList.add("hidden"); }
+    $("chatProfileView").setAttribute("data-uid", uid);
+    openFullView("chatProfileView", "chatprofile-open");
+  }
+  function closeChatProfile() { closeFullView("chatProfileView", "chatprofile-open"); }
+
+  /* ---------- Admin: mail a user + delete a user's account (?v=32) ----------
+     Mail opens a mailto: with a pre-filled official message — the app
+     sends nothing itself. Delete removes the target's Firestore data
+     exactly like self-deletion; the Firebase Auth login itself CANNOT
+     be deleted from the client (needs a server + Blaze, declined) — it
+     must be removed in the Firebase console > Authentication. */
+  function mailUserDetail() {
+    if (!isAdminUser()) return;
+    var card = $("userDetailCard"); if (!card) return;
+    var uid = card.getAttribute("data-uid"); if (!uid || uid === ADMIN_UID) return;
+    var u = usersByUid[uid];
+    function sendMail(email) {
+      var name = publicName(u, "User");
+      var subject = "TRexiBook — Official Message";
+      var body = "Dear " + name + ",\n\nThis is an official message from the TRexiBook team.\n\n[Add your message here]\n\nRegards,\nTRexiBook Team";
+      var a = document.createElement("a");
+      a.href = "mailto:" + email + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    var contact = contactsCache[uid];
+    var email = (contact && contact.email) || (u && u.email) || "";
+    if (email) { sendMail(email); return; }
+    loadPrivateContact(uid, function () {
+      var c2 = contactsCache[uid];
+      var e2 = (c2 && c2.email) || "";
+      if (e2) sendMail(e2); else showToast("No email address for this user.");
+    });
+  }
+  function adminDeleteUserAccount(uid) {
+    if (!isAdminUser() || !uid || uid === ADMIN_UID || (currentUser && uid === currentUser.uid)) { showToast("You can't delete this account."); return; }
+    openConfirm("Delete this user's account?", "This deletes their profile, username, saved words, notes, stories and feedback. Their messages stay visible to the other side. The sign-in login itself can only be removed from the Firebase console. This cannot be undone.", "Delete", function () { doAdminDeleteUserAccount(uid); });
+  }
+  function doAdminDeleteUserAccount(uid) {
+    if (!isAdminUser() || !uid || uid === ADMIN_UID) return;
+    var u = usersByUid[uid] || {};
+    var username = u.username || "";
+    var contact = contactsCache[uid] || {};
+    var email = ((contact.email || u.email || "").toLowerCase());
+    var phone = contact.phone || u.phone || "";
+    var vocabQ = fb.getDocs(fb.collection(fb.db, "users", uid, "vocab"));
+    var notesQ = fb.getDocs(fb.collection(fb.db, "users", uid, "notes"));
+    var storiesQ = fb.getDocs(fb.query(fb.collection(fb.db, "stories"), fb.where("userId", "==", uid)));
+    var feedbackQ = fb.getDocs(fb.query(fb.collection(fb.db, "feedback"), fb.where("uid", "==", uid)));
+    var reportsAboutQ = fb.getDocs(fb.query(fb.collection(fb.db, "reports"), fb.where("reportedUid", "==", uid)));
+    var reportsByQ = fb.getDocs(fb.query(fb.collection(fb.db, "reports"), fb.where("reporterUid", "==", uid)));
+    Promise.all([vocabQ, notesQ, storiesQ, feedbackQ, reportsAboutQ, reportsByQ]).then(function (results) {
+      var jobs = [];
+      results.forEach(function (snap) { snap.forEach(function (d) { jobs.push(fb.deleteDoc(d.ref)); }); });
+      if (username) jobs.push(fb.deleteDoc(fb.doc(fb.db, "usernames", username)));
+      if (phone) jobs.push(fb.deleteDoc(fb.doc(fb.db, "phones", phone)));
+      if (email) jobs.push(fb.deleteDoc(fb.doc(fb.db, "emails", email)));
+      jobs.push(fb.deleteDoc(fb.doc(fb.db, "privateContacts", uid)));
+      jobs.push(fb.deleteDoc(fb.doc(fb.db, "users", uid)));
+      return Promise.all(jobs);
+    }).then(function () {
+      closeConfirm(); closeUserDetail(); renderAdminList();
+      showToast("Account data deleted. Remove the sign-in login from the Firebase console.");
+    }).catch(function () { showToast("Could not delete this account — check your connection and try again."); });
+  }
+
   function openSavedView() {
     closeAllViews();
     openFullView("savedView", "saved-open");
@@ -1138,9 +1346,9 @@
       rows.sort(function (a, b) { return storyTimeMs(a) - storyTimeMs(b); });
       ul.innerHTML = rows.map(function (s) {
         var expired = s.expiresAt && s.expiresAt.toMillis && s.expiresAt.toMillis() < now;
-        var pollTxt = (s.poll && s.poll.question) ? ' · 📊 ' + esc(s.poll.question) : '';
+        var pollTxt = (s.poll && s.poll.question) ? ' · ' + ICO.chart + ' ' + esc(s.poll.question) : '';
         return '<li><span style="display:inline-block;background:' + esc((s.bgGradient || s.bgColor) || "#0d9488") + ';color:#fff;border-radius:8px;padding:6px 10px">' + esc(s.content || "") + '</span>' +
-          '<span class="small">' + (s.caption ? esc(s.caption) + ' · ' : '') + esc(s.privacy || "everyone") + ' · 👁 ' + (s.viewCount || 0) + ' views · ' + esc(relTime(s.createdAt)) + (expired ? ' · ⏰ Expired' : '') + pollTxt + '</span></li>';
+          '<span class="small">' + (s.caption ? esc(s.caption) + ' · ' : '') + esc(s.privacy || "everyone") + ' · ' + ICO.eye + ' ' + (s.viewCount || 0) + ' views · ' + esc(relTime(s.createdAt)) + (expired ? ' · ' + ICO.clock + ' Expired' : '') + pollTxt + '</span></li>';
       }).join("") || '<li class="muted">No stories.</li>';
     }).catch(function () { ul.innerHTML = '<li class="muted">Could not load stories.</li>'; });
   }
@@ -1191,7 +1399,7 @@
       var c = previewSavedCache[key];
       var label = c ? (esc(c.sender) + ": " + esc(c.text)) : "Loading…";
       return '<li><button type="button" class="chat-item" data-preview-chat="' + esc(s.chatId) + '" data-preview-title="' + esc(c ? c.chatName : "Saved message") + '">' +
-        '<span class="chat-text"><span class="chat-name">⭐ ' + esc(c ? c.chatName : "Saved message") + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + ICO.star + ' ' + esc(c ? c.chatName : "Saved message") + '</span>' +
         '<span class="chat-preview">' + label + '</span></span></button></li>';
     }).join("");
     list.forEach(function (s) {
@@ -1316,7 +1524,7 @@
     var timer = activeChat && activeChat.kind === "direct" && chatHasAdmin(activeChat) ? activeDisappearTimer() : 0;
     if (!timer) { el.classList.add("hidden"); el.textContent = ""; return; }
     el.classList.remove("hidden");
-    el.textContent = "⏳ Disappearing messages on — messages disappear after " + disappearLabel(timer) + ".";
+    el.innerHTML = ICO.clock + " Disappearing messages on — messages disappear after " + disappearLabel(timer) + ".";
   }
 
   /* ---------- Contact privacy (?v=24) ----------
@@ -1329,6 +1537,26 @@
   }
   function ownName() {
     return currentUser.displayName || (me() && me().username) || "User";
+  }
+
+  // (?v=32, Defect E) Display name, NEVER the email prefix: the header
+  // used to read user.email.split("@")[0] when displayName had not
+  // landed yet (updateProfile runs after sign-in). Fall back to the
+  // profile doc / @username, never to the email.
+  function displayNameOf(user) {
+    if (!user) return "User";
+    if (user.displayName) return user.displayName;
+    var my = (user.uid && usersByUid[user.uid]) || me() || {};
+    if (my.displayName) return my.displayName;
+    if (my.username) return "@" + my.username;
+    return "User";
+  }
+  function renderHeaderName() {
+    if (!currentUser) return;
+    var name = displayNameOf(currentUser);
+    if ($("headerUserName")) $("headerUserName").textContent = name;
+    if ($("headerAvatar")) { $("headerAvatar").textContent = initialOf(name); $("headerAvatar").classList.remove("hidden"); }
+    if ($("settingsName")) $("settingsName").textContent = name;
   }
   // Self-heal migration (runs once per session, after profiles load):
   // accounts created before ?v=24 carry email/phone on their users doc.
@@ -1744,11 +1972,14 @@
   function updateUsernameUI() {
     var u = currentUser && usersByUid[currentUser.uid];
     var name = u && u.username;
-    if ($("usernameCurrent")) $("usernameCurrent").textContent = name ? ("@" + name) : "No username yet — others can't find you without one.";
+    if ($("usernameCurrent")) $("usernameCurrent").textContent = !usersLoaded ? "Loading…" : (name ? ("@" + name) : "No username yet — others can't find you without one.");
     // Show the banner only once profiles have loaded: before the first
     // users snapshot the cache is empty, so a fresh launch used to flash
     // the banner for users who already have a username.
     $("usernameBanner").classList.toggle("hidden", !(usersLoaded && !name));
+    // (?v=32, Defect C) Never show a stale "Username saved" confirmation:
+    // the banner message belongs to the CURRENT username state only.
+    if (!name && $("bannerUsernameMsg")) $("bannerUsernameMsg").textContent = "";
   }
   function claimUsername(raw, msgEl) {
     var clean = (raw || "").trim().toLowerCase();
@@ -1901,7 +2132,7 @@
             esc(a.name || a.email) + '<span class="muted" style="display:block;font-size:13px;font-weight:400">' + esc(a.email) + '</span></button>';
         }).join("")
       : '<p class="muted">No other accounts on this device yet.</p>';
-    body += '<button type="button" class="sheet-btn acct-new">➕ Use another account</button>';
+    body += '<button type="button" class="sheet-btn acct-new">' + ICO.userPlus + ' Use another account</button>';
     openAccountSheet("Add account", body);
   }
   function switchToAccount(email) {
@@ -1929,7 +2160,7 @@
     if (!currentUser) return;
     var my = me() || {};
     $("accountEmailVal").textContent = currentUser.email || "—";
-    $("accountUsernameVal").textContent = my.username ? "@" + my.username : "No username yet";
+    $("accountUsernameVal").textContent = !usersLoaded ? "Loading…" : (my.username ? "@" + my.username : "No username yet");
     var phone = (myContacts && myContacts.phone) || my.phone || "";
     $("accountPhoneVal").textContent = phone || "No phone number yet";
     // (?v=24, queue #18) App lock status on this device.
@@ -2138,7 +2369,7 @@
         '<span class="poll-text">' + esc(o.text) + '</span>' +
         '<span class="poll-count">' + n + (total ? ' · ' + pct + '%' : '') + '</span></button>';
     }).join("");
-    return '<div class="poll"><div class="poll-q">📊 ' + esc(p.question) + '</div>' + rows +
+    return '<div class="poll"><div class="poll-q">' + ICO.chart + ' ' + esc(p.question) + '</div>' + rows +
       '<div class="poll-total">' + total + (total === 1 ? ' vote' : ' votes') + ' · tap to vote</div></div>';
   }
   function votePoll(msgId, optIdx) {
@@ -2307,7 +2538,7 @@
     $("msgMain").classList.remove("hidden");
     renderYouProfile();
     updateMsgBar();
-    var name = user.displayName || user.email.split("@")[0];
+    var name = displayNameOf(user);
     $("headerUserName").textContent = name;
     $("headerAvatar").textContent = initialOf(name);
     $("headerAvatar").classList.remove("hidden");
@@ -2365,9 +2596,14 @@
         if (results[1].exists()) { setSignupError("This number is already in use."); return; }
         return fb.createUser(fb.auth, email, password).then(function (cred) {
           var u = cred.user;
-          var jobs = [];
-          if (name) jobs.push(fb.updateProfile(u, { displayName: name }));
-          // (?v=24) Email/phone never go on the public users doc — they
+          // (?v=32, Defect A hardening) The profile/index writes are
+          // idempotent (same doc IDs + data), so a transient failure
+          // retries the whole set once instead of stranding the user
+          // signed in with a half-written profile.
+          function buildJobs() {
+            var jobs = [];
+            if (name) jobs.push(fb.updateProfile(u, { displayName: name }));
+            // (?v=24) Email/phone never go on the public users doc — they
           // live in privateContacts/{uid} (owner+admin only). The index
           // docs (usernames/phones/emails) carry {uid, email} so login
           // and Find can resolve an identifier to the account email.
@@ -2379,7 +2615,9 @@
           jobs.push(fb.setDoc(fb.doc(fb.db, "privateContacts", u.uid), { email: email, phone: phone }));
           jobs.push(fb.setDoc(fb.doc(fb.db, "emails", email.toLowerCase()), { uid: u.uid, email: email }));
           jobs.push(fb.setDoc(fb.doc(fb.db, "usernames", username), { uid: u.uid, email: email }));
-          jobs.push(fb.setDoc(fb.doc(fb.db, "phones", phone), { uid: u.uid, email: email }));
+            jobs.push(fb.setDoc(fb.doc(fb.db, "phones", phone), { uid: u.uid, email: email }));
+            return jobs;
+          }
           // (?v=25, queue #30 fix) Do NOT auto-enter the app after
           // signup: once every profile/index doc is written, sign
           // out and return to the Login panel, pre-filled with the
@@ -2387,7 +2625,7 @@
           // write fails, Promise.all rejects — the outer catch shows
           // the error and nothing here runs (no sign-out, no panel
           // switch).
-          return Promise.all(jobs).then(function () {
+          return Promise.all(buildJobs()).catch(function () { return Promise.all(buildJobs()); }).then(function () {
             return fb.signOutFn(fb.auth);
           }).then(function () {
             $("authEmail").value = email;
@@ -2395,7 +2633,7 @@
             showToast("Account created — please log in.");
           });
         });
-      }).catch(function (e) { setSignupError((e && e.message) || "Sign-up failed."); });
+      }).catch(function (e) { var m = (e && e.message) || "Sign-up failed."; setSignupError(m); showToast(m); });
     } else {
       setAuthError("");
       var identifier = $("authEmail").value.trim();
@@ -2534,7 +2772,7 @@
             '<span class="note-btns">' +
             (f.read ? '' : '<button type="button" class="btn small secondary" data-feedback-read="' + esc(f.id) + '">Mark as read</button>') +
             (f.resolved ? '' : '<button type="button" class="btn small secondary" data-feedback-resolve="' + esc(f.id) + '">Resolve</button>') +
-            '<button type="button" class="btn small" data-feedback-msg="' + esc(f.uid) + '">💬 Message</button>' +
+            '<button type="button" class="btn small" data-feedback-msg="' + esc(f.uid) + '">' + ICO.chat + ' Message</button>' +
             '</span></li>';
         }).join("");
         Array.prototype.forEach.call(ul.querySelectorAll("[data-feedback-read]"), function (b) {
@@ -2598,7 +2836,16 @@
      subtitle + chevron, like the demo); each row opens its own
      full-screen detail view holding that section's controls.
      Back returns to Settings, like the Privacy / Account tabs. */
-  function openProfileView() { closeAllViews(); openFullView("profileView", "profile-open"); updateBioUI(); renderGenderUI(); updateLinkUI(); }
+  // (?v=32, Defect E) Pre-fill the edit form from the actual profile
+  // (displayName + gender); called when the view opens AND when the
+  // users snapshot lands while it is already open.
+  function prefillProfileForm() {
+    if ($("profileView").classList.contains("hidden")) return;
+    var en = $("editNameInput");
+    if (en && document.activeElement !== en) en.value = (me() && me().displayName) || (currentUser && currentUser.displayName) || "";
+    renderGenderUI();
+  }
+  function openProfileView() { closeAllViews(); openFullView("profileView", "profile-open"); updateBioUI(); renderGenderUI(); updateLinkUI(); prefillProfileForm(); }
   function closeProfileView() { closeFullView("profileView", "profile-open", function () { openSettingsView(); }); }
   function openThemeView() { closeAllViews(); openFullView("themeView", "theme-open"); }
   function closeThemeView() { closeFullView("themeView", "theme-open", function () { openSettingsView(); }); }
@@ -2679,6 +2926,8 @@
       renderPrivacySection();
       updateLinkUI();
       renderAccountSection();
+      renderHeaderName();
+      prefillProfileForm();
       renderBlockedList();
       refreshOwnAvatar();
       renderSavedList();
@@ -2732,11 +2981,11 @@
       // admin always sees it. The link shows only when set AND
       // visible per Links privacy (admin always sees it) — as a
       // tappable link outside the chat button, opening externally.
-      var bioLine = (u.bio && canSeeBio(u)) ? '<span class="chat-preview">' + esc(u.bio) + '</span>' : "";
+      var bioLine = (u.bio && canSeeBio(u)) ? '<span class="find-bio">' + esc(u.bio) + '</span>' : "";
       var linkLine = "";
       if (u.profileLink && canSeeLink(u)) {
         var disp = String(u.profileLink).replace(/^https?:\/\//i, "").replace(/^www\./i, "").split("/")[0];
-        linkLine = '<a class="find-link" href="' + esc(u.profileLink) + '" target="_blank" rel="noopener">🔗 ' + esc(disp) + '</a>';
+        linkLine = '<a class="find-link" href="' + esc(u.profileLink) + '" target="_blank" rel="noopener">' + ICO.link + ' ' + esc(disp) + '</a>';
       }
       return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(name) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(u) + presenceDot(u) + '</span>' +
@@ -2759,8 +3008,18 @@
       wireFindButtons();
     }
     if (!q) {
-      list.innerHTML = admin ? findRow(admin, true) : "";
-      empty.classList.add("hidden");
+      // (?v=32, queue #43) Serial list: the admin pinned at the top,
+      // then everyone else alphabetically by display name (fallback
+      // @username). Self + banned + blocked are excluded (isVisible).
+      var all = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; }).filter(function (u) { return isVisible(u); });
+      all.sort(function (a, b) {
+        var na = (publicName(a, "") || ("@" + (a.username || ""))).toLowerCase();
+        var nb = (publicName(b, "") || ("@" + (b.username || ""))).toLowerCase();
+        return na < nb ? -1 : (na > nb ? 1 : 0);
+      });
+      list.innerHTML = (admin ? findRow(admin, true) : "") + all.map(function (u) { return findRow(u, false); }).join("");
+      empty.textContent = "No users yet.";
+      empty.classList.toggle("hidden", all.length > 0 || !!admin);
       wireFindButtons();
       return;
     }
@@ -2785,9 +3044,15 @@
       }).catch(function () { if (token === findSearchToken) showMatches([]); });
       return;
     }
-    // Username: contains-match (as before). Blocked users never appear.
+    // Username: contains-match (as before), sorted alphabetically.
+    // Blocked users never appear.
     var matches = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; }).filter(function (u) {
       return isVisible(u) && u.username && u.username.toLowerCase().indexOf(q) !== -1;
+    });
+    matches.sort(function (a, b) {
+      var na = (publicName(a, "") || ("@" + (a.username || ""))).toLowerCase();
+      var nb = (publicName(b, "") || ("@" + (b.username || ""))).toLowerCase();
+      return na < nb ? -1 : (na > nb ? 1 : 0);
     });
     showMatches(matches);
   }
@@ -3028,7 +3293,7 @@
       // leak its text into the preview on the non-admin side — show a
       // neutral line once it is older than the disappearing timer.
       var previewAt = (c.lastMessageAt && c.lastMessageAt.toMillis) ? c.lastMessageAt.toMillis() : (lastMsgFallbackAt[c.id] || 0);
-      if (adminOversight(c) && (c.disappearTimer || 0) > 0 && previewAt && Date.now() - previewAt > c.disappearTimer * 1000) preview = "🕐 Disappearing messages on";
+      if (adminOversight(c) && (c.disappearTimer || 0) > 0 && previewAt && Date.now() - previewAt > c.disappearTimer * 1000) preview = ICO.clock + " Disappearing messages on";
       // (?v=24, queue #19) Clear chat: a cleared last message never
       // previews — blank it so the row falls back to "Personal chat".
       // A cleared message that arrived via the fallback is dropped too.
@@ -3044,7 +3309,7 @@
       var row = '<li class="chat-row">' +
         '<button type="button" class="chat-item' + (isUnread ? " unread" : "") + '" data-kind="direct" data-id="' + esc(c.id) + '" data-uid="' + esc(otherUid) + '" data-title="' + esc(name) + '">' +
         '<span class="avatar-wrap">' + avatarHtml(other) + presenceDot(other) + '</span>' +
-        '<span class="chat-text"><span class="chat-name">' + esc(name) + (isPinned ? ' 📌' : '') + (isMuted ? ' 🔇' : '') + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + esc(name) + (isPinned ? ' ' + ICO.pin : '') + (isMuted ? ' ' + ICO.volumeOff : '') + '</span>' +
         '<span class="chat-preview' + (otherTyping ? ' typing-text' : '') + '">' + esc(preview || "Personal chat") + '</span></span>' +
         (isUnread ? '<span class="unread-dot" aria-label="Unread"></span>' : '') + '</button></li>';
       // (?v=29) POC grouping: "Pinned" + "All chats" sections, only
@@ -3313,7 +3578,7 @@
         var chipHtml = "";
         if (/^\s*https?:\/\/[^\s]+\s*$/.test(m.text || "")) {
           var dom = (m.text.match(/https?:\/\/([^\/\s]+)/) || [])[1] || "";
-          if (dom) chipHtml = '<div class="link-chip">🔗 ' + esc(dom) + '</div>';
+          if (dom) chipHtml = '<div class="link-chip">' + ICO.link + ' ' + esc(dom) + '</div>';
         }
         var trHtml = "";
         var tr = msgTranslations[id];
@@ -3327,8 +3592,8 @@
       var edited = (m.edited && !adminOversight(activeChat)) ? ' <span class="edited">(edited)</span>' : "";
       // (?v=24) A message the sender deleted for themself still shows to
       // the admin, with a small red marker beneath it.
-      var delMark = (m.deletedForSender && isAdminUser()) ? '<div class="msg-deleted-mark">🗑 Deleted</div>' : "";
-      var pinMark = m.pinned ? ' <span title="Pinned">📌</span>' : "";
+      var delMark = (m.deletedForSender && isAdminUser()) ? '<div class="msg-deleted-mark">' + ICO.trash + ' Deleted</div>' : "";
+      var pinMark = m.pinned ? ' <span title="Pinned">' + ICO.pin + '</span>' : "";
       var reacts = m.reactions || {};
       var groups = {};
       Object.keys(reacts).forEach(function (uid) { var e = reacts[uid]; if (e) groups[e] = (groups[e] || 0) + 1; });
@@ -3352,6 +3617,30 @@
     // pill instead of yanking the user down.
     if (nearBottom || newOwn) { el.scrollTop = el.scrollHeight; hideNewMsgPill(); }
     else if (newItems.length) showNewMsgPill(newItems.length);
+    // (?v=32) Open-chat jump: land on the first unread message — or the
+    // bottom when everything is read — never at the top. Runs once per
+    // chat open, on the first render that actually has messages.
+    if (activeChat && list.length && jumpDoneForChat !== activeChat.id) {
+      jumpDoneForChat = activeChat.id;
+      var jumpTarget = null;
+      if (pendingJumpChatId === activeChat.id && pendingJumpNeeded) {
+        var lastOwnAt = 0;
+        list.forEach(function (it) { var t = it.data.createdAt && it.data.createdAt.toMillis ? it.data.createdAt.toMillis() : 0; if (it.data.senderId === currentUser.uid && t > lastOwnAt) lastOwnAt = t; });
+        var floor = Math.max(pendingJumpAt || 0, lastOwnAt);
+        for (var ji = 0; ji < list.length; ji++) {
+          var jm = list[ji].data; var jt = jm.createdAt && jm.createdAt.toMillis ? jm.createdAt.toMillis() : 0;
+          if (jm.senderId !== currentUser.uid && jt > floor) { jumpTarget = list[ji].id; break; }
+        }
+      }
+      if (jumpTarget) {
+        var tli = document.getElementById("msg-" + jumpTarget);
+        if (tli) { el.scrollTop = Math.max(0, tli.offsetTop - 8); hideNewMsgPill(); }
+        else el.scrollTop = el.scrollHeight;
+      } else {
+        el.scrollTop = el.scrollHeight; hideNewMsgPill();
+      }
+      pendingJumpChatId = null; pendingJumpNeeded = false; pendingJumpAt = 0;
+    }
     // (?v=24, queue #21) Word effects: fire once per newly arrived
     // message — never on the first render of a chat (fxPrimedChat
     // guard) and never on re-render (newItems + played set).
@@ -3471,9 +3760,9 @@
     // ?v=22: Pin/Unpin + Star/Unstar labels follow the message state;
     // Edit history shows only on edited messages that have a history —
     // and (?v=24) never on the non-admin side of an admin chat.
-    $("msgSheetPin").textContent = item.data.pinned ? "📌 Unpin" : "📌 Pin";
+    $("msgSheetPin").innerHTML = item.data.pinned ? ICO.pin + " Unpin" : ICO.pin + " Pin";
     var starred = ((me() && me().starredMsgs) || []).some(function (s) { return s.msgId === id; });
-    $("msgSheetStar").textContent = starred ? "⭐ Unstar" : "⭐ Star";
+    $("msgSheetStar").innerHTML = starred ? ICO.star + " Unstar" : ICO.star + " Star";
     $("msgSheetHistory").classList.toggle("hidden", !(item.data.edited && (item.data.history || []).length) || adminOversight(activeChat));
     $("msgSheetBackdrop").classList.remove("hidden");
     $("msgSheet").classList.remove("hidden");
@@ -3607,6 +3896,12 @@
     exitSelectMode();
     hideNewMsgPill();
     activeChat = chat;
+    // (?v=32) Jump target for the first render: capture the read state
+    // BEFORE the unread marks are cleared below (markRead runs later).
+    pendingJumpChatId = chat.id;
+    pendingJumpAt = readAllAtForMe() || 0;
+    pendingJumpNeeded = !!(unreadChats[chat.id] || ((me() && me().unreadChats) || []).indexOf(chat.id) !== -1);
+    jumpDoneForChat = null;
     document.body.classList.add("chat-open"); // full-screen chat
     $("chatCard").classList.remove("hidden");
     $("chatTitle").textContent = chatNickname(chat.id) || chat.title;
@@ -3759,6 +4054,7 @@
     if ($("msgMenu") && !$("msgMenu").classList.contains("hidden")) { closeMsgMenu(); return true; }
     // (?v=24, queue #16) Back exits selection mode before leaving the chat.
     if (selectMode) { exitSelectMode(); return true; }
+    if (!$("chatProfileView").classList.contains("hidden")) { closeChatProfile(); return true; }
     if (document.body.classList.contains("chat-open")) { closeChat(); return true; }
     if (!$("previewView").classList.contains("hidden")) { closePreviewView(); return true; }
     if ($("userDetailCard") && !$("userDetailCard").classList.contains("hidden")) { closeUserDetail(); return true; }
@@ -3774,6 +4070,7 @@
     if (!$("blockedView").classList.contains("hidden")) { closeBlockedView(); return true; }
     if (!$("settingsView").classList.contains("hidden")) { closeSettingsView(); return true; }
     if (!$("findView").classList.contains("hidden")) { closeFindView(); return true; }
+    if (!$("newMsgView").classList.contains("hidden")) { closeNewMsgView(); return true; }
     if (!$("savedView").classList.contains("hidden")) { closeSavedView(); return true; }
     if (!$("storyArchiveView").classList.contains("hidden")) { closeStoryArchive(); return true; }
     if (!$("qrView").classList.contains("hidden")) { closeQrView(); return true; }
@@ -3800,8 +4097,8 @@
     // only — never email/phone. No rules change: the message-create rule
     // has no field whitelist.
     if (extra && extra.contact) data.contact = extra.contact;
-    var preview = (extra && extra.contact) ? "👤 Contact: " + contactDisplay(extra.contact)
-      : (text || ((extra && extra.poll) ? "📊 Poll: " + extra.poll.question : ("[" + data.type + "]")));
+    var preview = (extra && extra.contact) ? ICO.user + " Contact: " + contactDisplay(extra.contact)
+      : (text || ((extra && extra.poll) ? ICO.chart + " Poll: " + extra.poll.question : ("[" + data.type + "]")));
     var coll = kind === "group" ? "groups" : "chats";
     var parent = fb.doc(fb.db, coll, chatId);
     // (?v=24) A direct chat doc is created on FIRST SEND, never on open:
@@ -4453,7 +4750,7 @@
       var joined = ids.map(function (mid) {
         var it = sheetItem(mid);
         if (!it) return "";
-        if (it.data.poll) return "📊 Poll: " + (it.data.poll.question || "");
+        if (it.data.poll) return ICO.chart + " Poll: " + (it.data.poll.question || "");
         return it.data.text || "";
       }).filter(function (t) { return !!t; }).join("\n");
       if (!joined) return Promise.resolve(false);
@@ -4624,12 +4921,12 @@
   function openChatSheet(chatId, otherUid, name) {
     sheetChat = { id: chatId, otherUid: otherUid, name: name };
     var my = me() || {};
-    $("chatSheetPin").textContent = ((my.pinnedChats || []).indexOf(chatId) !== -1) ? "📍 Unpin chat" : "📌 Pin chat";
-    $("chatSheetArchive").textContent = ((my.archivedChats || []).indexOf(chatId) !== -1) ? "📤 Unarchive chat" : "📥 Archive chat";
-    $("chatSheetMute").textContent = ((my.mutedChats || []).indexOf(chatId) !== -1) ? "🔊 Unmute chat" : "🔇 Mute chat";
+    $("chatSheetPin").innerHTML = ((my.pinnedChats || []).indexOf(chatId) !== -1) ? ICO.pin + " Unpin chat" : ICO.pin + " Pin chat";
+    $("chatSheetArchive").innerHTML = ((my.archivedChats || []).indexOf(chatId) !== -1) ? ICO.inbox + " Unarchive chat" : ICO.inbox + " Archive chat";
+    $("chatSheetMute").innerHTML = ((my.mutedChats || []).indexOf(chatId) !== -1) ? ICO.volume + " Unmute chat" : ICO.volumeOff + " Mute chat";
     // (?v=24, queue #17) Mark as unread toggles to Mark as read when
     // the chat is already marked unread.
-    $("chatSheetUnread").textContent = isMarkedUnread(chatId) ? "✅ Mark as read" : "🔵 Mark as unread";
+    $("chatSheetUnread").innerHTML = isMarkedUnread(chatId) ? ICO.checkCircle + " Mark as read" : ICO.dot + " Mark as unread";
     var other = usersByUid[otherUid];
     // The admin can never be blocked — the button is hidden for him.
     $("chatSheetBlock").classList.toggle("hidden", !!(other && other.uid === ADMIN_UID));
@@ -4640,7 +4937,7 @@
     if (isAdminChat) {
       var tc = null;
       (chatListData.chats || []).forEach(function (cc) { if (cc.id === chatId) tc = cc; });
-      $("chatSheetDisappear").textContent = "⏳ Disappearing messages · " + disappearLabel(tc ? (tc.disappearTimer || 0) : 0);
+      $("chatSheetDisappear").innerHTML = ICO.clock + " Disappearing messages · " + disappearLabel(tc ? (tc.disappearTimer || 0) : 0);
     }
     // (?v=24, queue #25) Admin delete: the admin gets TWO options in
     // his own chats — "Delete for me" (one-sided, like #1) and
@@ -4670,7 +4967,7 @@
     var cur = tc ? (tc.disappearTimer || 0) : 0;
     $("disappearSheetBody").innerHTML = DISAPPEAR_CHOICES.map(function (sec) {
       return '<button type="button" class="sheet-btn" data-disappear="' + sec + '">' +
-        (sec === cur ? "✓ " : "") + "⏳ " + (sec === 0 ? "Off" : disappearLabel(sec)) + "</button>";
+        (sec === cur ? "✓ " : "") + ICO.clock + " " + (sec === 0 ? "Off" : disappearLabel(sec)) + "</button>";
     }).join("");
     closeChatSheet();
     $("disappearSheetBackdrop").classList.remove("hidden");
@@ -4865,12 +5162,12 @@
       // (?v=24, queue #25) A chat deleted for everyone by the admin:
       // the starred entry renders neutrally, never a raw error.
       if (c && c.gone) {
-        return '<li><span class="chat-text"><span class="chat-name">⭐ Saved message</span>' +
+        return '<li><span class="chat-text"><span class="chat-name">' + ICO.star + ' Saved message</span>' +
           '<span class="chat-preview">Message no longer available</span></span></li>';
       }
       var label = c ? (esc(c.sender) + ": " + esc(c.text)) : "Loading…";
       return '<li><button type="button" class="chat-item" data-chat="' + esc(s.chatId) + '" data-msg="' + esc(s.msgId) + '">' +
-        '<span class="chat-text"><span class="chat-name">⭐ ' + esc(c ? c.chatName : "Saved message") + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + ICO.star + ' ' + esc(c ? c.chatName : "Saved message") + '</span>' +
         '<span class="chat-preview">' + label + '</span></span></button></li>';
     }).join("");
     list.forEach(function (s) {
@@ -4899,8 +5196,8 @@
           // line here — never its text.
           var txt = (m.text || "").slice(0, 80);
           if (!isAdminUser() && (cd.data().participants || []).indexOf(ADMIN_UID) !== -1) {
-            if (m.deletedForSender && m.senderId === currentUser.uid) txt = "🗑️ Deleted message";
-            else if ((cd.data().disappearTimer || 0) > 0 && msgExpired(m, cd.data().disappearTimer)) txt = "⏳ Disappeared message";
+            if (m.deletedForSender && m.senderId === currentUser.uid) txt = ICO.trash + " Deleted message";
+            else if ((cd.data().disappearTimer || 0) > 0 && msgExpired(m, cd.data().disappearTimer)) txt = ICO.clock + " Disappeared message";
           }
           savedCache[key] = { chatName: chatName, sender: m.senderName || "", text: txt, otherUid: otherUid };
           renderSavedList();
@@ -5328,11 +5625,11 @@
         var read = !!(seen && seen.toMillis && m.createdAt && m.createdAt.toMillis && seen.toMillis() >= m.createdAt.toMillis());
         return '<li><div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(fmtTime(m.createdAt)) + "</span>" +
           '<span class="tick' + (read ? " read" : "") + '">' + (read ? "✓✓" : "✓") + "</span></div>" +
-          '<div class="msg-text">' + (m.contact ? contactHtml(m) : (m.poll ? "📊 Poll: " + esc(m.poll.question || "") : linkifyText(m.text || ""))) + (m.edited ? ' <span class="small">(edited)</span>' : "") + "</div>" +
+          '<div class="msg-text">' + (m.contact ? contactHtml(m) : (m.poll ? ICO.chart + " Poll: " + esc(m.poll.question || "") : linkifyText(m.text || ""))) + (m.edited ? ' <span class="small">(edited)</span>' : "") + "</div>" +
           // (?v=24) The admin preview shows the red marker too: this is
           // the admin reading the chat, and the sender deleted it for
           // themself. The admin always sees the full text.
-          (m.deletedForSender ? '<div class="msg-deleted-mark">🗑 Deleted</div>' : "") + "</li>";
+          (m.deletedForSender ? '<div class="msg-deleted-mark">' + ICO.trash + ' Deleted</div>' : "") + "</li>";
       }).join("") || '<li class="muted">No messages in this chat.</li>';
       var el = $("chatPreviewMessages");
       el.scrollTop = el.scrollHeight;
@@ -5500,6 +5797,8 @@
       return tb - ta;
     });
     box.classList.toggle("hidden", list.length === 0);
+    renderNewMsgList();
+    updateNewMsgBadge();
     $("msgRequestsList").innerHTML = list.map(function (r) {
       var name = (r.fromName || "User") + (r.fromUsername ? " @" + r.fromUsername : "");
       return '<li><span class="chat-text"><span class="chat-name">' + esc(name) + ' <span class="small">' + esc(relTime(r.createdAt)) + '</span></span>' +
@@ -5520,6 +5819,7 @@
       delete incomingRequests[reqId];
       renderMsgRequests();
       closeFindView();
+      closeNewMsgView();
       openDirectChat(r.fromUid, r.fromName || "Chat");
     }).catch(function () { showToast("Could not accept — try again."); });
   }
@@ -5710,8 +6010,8 @@
     if (!box) return;
     box.innerHTML = mine.map(function (item) {
       var s = item.data;
-      var label = "📝 " + (s.content || "").slice(0, 40);
-      return '<li><span>' + esc(label) + ' · ' + esc(relTime(s.createdAt)) + ' · 👁 ' + (s.viewCount || 0) + '</span>' +
+      var label = ICO.doc + " " + (s.content || "").slice(0, 40);
+      return '<li><span>' + esc(label) + ' · ' + esc(relTime(s.createdAt)) + ' · ' + ICO.eye + ' ' + (s.viewCount || 0) + '</span>' +
         '<span class="note-btns"><button type="button" class="btn small secondary" data-story-view="' + esc(item.id) + '">View</button>' +
         '<button type="button" class="btn small danger" data-story-del="' + esc(item.id) + '">Delete</button></span></li>';
     }).join("") || '<li class="muted">No active stories.</li>';
@@ -5743,10 +6043,10 @@
       if (s.poll && s.poll.question) {
         var tv = 0;
         (s.poll.options || []).forEach(function (o) { tv += (o.votes || []).length; });
-        pollTxt = ' · 📊 ' + esc(s.poll.question) + ' (' + tv + ' votes)';
+        pollTxt = ' · ' + ICO.chart + ' ' + esc(s.poll.question) + ' (' + tv + ' votes)';
       }
       return '<li data-archive-story="' + esc(item.id) + '"><span class="story-text-' + st.size + (st.bold ? " story-text-bold" : "") + '" style="display:inline-block;background:' + esc(st.bg) + ';color:#fff;border-radius:8px;padding:6px 10px">' + esc(s.content || "") + '</span>' +
-        '<span class="small">' + (s.caption ? esc(s.caption) + ' · ' : '') + esc(s.privacy || "everyone") + ' · 👁 ' + (s.viewCount || 0) + ' views · ' + esc(relTime(s.createdAt)) + ' · ⏰ Expired' + pollTxt + '</span></li>';
+        '<span class="small">' + (s.caption ? esc(s.caption) + ' · ' : '') + esc(s.privacy || "everyone") + ' · ' + ICO.eye + ' ' + (s.viewCount || 0) + ' views · ' + esc(relTime(s.createdAt)) + ' · ' + ICO.clock + ' Expired' + pollTxt + '</span></li>';
     }).join("");
   }
   /* ---------- Story drafts (?v=24, queue #24) ----------
@@ -5818,7 +6118,7 @@
       var when = "";
       try { when = new Date(d.savedAt || 0).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) {}
       return '<li data-story-draft="' + esc(d.id) + '"><span style="display:inline-block;background:' + esc(d.grad || STORY_BGS[d.bg || 0] || "#0d9488") + ';color:#fff;border-radius:8px;padding:6px 10px">' + esc((d.text || "").slice(0, 60)) + '</span>' +
-        '<span class="small">' + (d.caption ? esc(d.caption) + ' · ' : '') + esc(d.privacy || "everyone") + (d.poll ? ' · 📊 Poll' : '') + ' · ' + esc(when) + '</span></li>';
+        '<span class="small">' + (d.caption ? esc(d.caption) + ' · ' : '') + esc(d.privacy || "everyone") + (d.poll ? ' · ' + ICO.chart + ' Poll' : '') + ' · ' + esc(when) + '</span></li>';
     }).join("");
   }
   function openStoryDrafts() {
@@ -5853,15 +6153,12 @@
     $("storyPollOpt3Input").value = "";
     $("storyPollOpt4Input").value = "";
     $("storyCreateMsg").textContent = "";
-    renderStoryBgRow();
-    renderStoryStyleRow();
-    renderStoryGradRow();
-    renderStoryPollRow();
-    renderStoryPrivacyRow();
-    renderStoryCustomList();
-    renderMyActiveStories();
+    // (?v=32, Defect B) Show the sheet FIRST, then render each part
+    // inside its own try/catch — one bad render can no longer stop the
+    // composer from opening at all.
     $("storyCreateBackdrop").classList.remove("hidden");
     $("storyCreateSheet").classList.remove("hidden");
+    [renderStoryBgRow, renderStoryStyleRow, renderStoryGradRow, renderStoryPollRow, renderStoryPrivacyRow, renderStoryCustomList, renderMyActiveStories].forEach(function (fn) { try { fn(); } catch (e) {} });
   }
   function closeStoryCreate() {
     $("storyCreateBackdrop").classList.add("hidden");
@@ -5963,7 +6260,7 @@
     if (isMine) {
       var viewers = Object.keys(s.viewedBy || {});
       viewsEl.classList.remove("hidden");
-      viewsEl.innerHTML = "<strong>👁 " + (s.viewCount || 0) + " views</strong>" + (viewers.length ? "<div>" + viewers.map(function (uid) { var vu = usersByUid[uid]; return esc(publicName(vu, uid)); }).join(", ") + "</div>" : "<div>No views yet.</div>");
+      viewsEl.innerHTML = "<strong>" + ICO.eye + " " + (s.viewCount || 0) + " views</strong>" + (viewers.length ? "<div>" + viewers.map(function (uid) { var vu = usersByUid[uid]; return esc(publicName(vu, uid)); }).join(", ") + "</div>" : "<div>No views yet.</div>");
     } else {
       viewsEl.classList.add("hidden");
     }
@@ -5994,7 +6291,7 @@
     var admin = isAdminUser();
     var total = 0;
     (poll.options || []).forEach(function (o) { total += (o.votes || []).length; });
-    var html = '<p style="margin:0 0 6px"><strong>📊 ' + esc(poll.question) + '</strong></p>';
+    var html = '<p style="margin:0 0 6px"><strong>' + ICO.chart + ' ' + esc(poll.question) + '</strong></p>';
     (poll.options || []).forEach(function (o, i) {
       var votes = (o.votes || []).length;
       var pct = total ? Math.round(votes * 100 / total) : 0;
@@ -6160,14 +6457,32 @@
       m.classList.remove("hidden");
       $("msgMenuBtn").setAttribute("aria-expanded", "true");
     });
-    $("msgMenuNewBtn").addEventListener("click", function () { closeMsgMenu(); openFindView(); });
+    $("msgMenuNewBtn").addEventListener("click", function () { closeMsgMenu(); openNewMsgView(); });
     $("msgMenuSavedBtn").addEventListener("click", function () { closeMsgMenu(); openSavedView(); });
     $("msgMenuSettingBtn").addEventListener("click", function () { closeMsgMenu(); openSettingsView(); });
+    // (?v=32) One capture-phase outside-tap handler for the backdrop-less
+    // menus: ⋮ menu, chat header menu, emoji picker. Tapping anywhere
+    // outside closes it (no re-tap on the same button needed) and the
+    // tap does NOT leak through to the element underneath.
     document.addEventListener("click", function (e) {
+      var t = e.target;
+      function inside(sel, btnSel) {
+        return !!(t.closest && (t.closest(sel) || (btnSel && t.closest(btnSel))));
+      }
       var m = $("msgMenu");
-      if (!m || m.classList.contains("hidden")) return;
-      if (e.target.closest && (e.target.closest("#msgMenu") || e.target.closest("#msgMenuBtn"))) return;
-      closeMsgMenu();
+      if (m && !m.classList.contains("hidden") && !inside("#msgMenu", "#msgMenuBtn")) { closeMsgMenu(); e.stopPropagation(); return; }
+      var cm = $("chatMenu");
+      if (cm && !cm.classList.contains("hidden") && !inside("#chatMenu", "#chatMenuBtn")) {
+        cm.classList.add("hidden"); $("chatMenuBtn").setAttribute("aria-expanded", "false"); e.stopPropagation(); return;
+      }
+      var ep = $("emojiPanel");
+      if (ep && !ep.classList.contains("hidden") && !inside("#emojiPanel", "#emojiBtn")) { ep.classList.add("hidden"); e.stopPropagation(); return; }
+    }, true);
+    // (?v=32, Defect D) Tapping anywhere outside the armed Delete-account
+    // row disarms it (the arm itself has no timer anymore).
+    document.addEventListener("click", function (e) {
+      var b = $("deleteAccountBtn");
+      if (b && b.hasAttribute("data-armed") && !(e.target.closest && e.target.closest("#deleteAccountBtn"))) disarmDeleteAccount();
     });
     $("settingsBackBtn").addEventListener("click", closeSettingsView);
     $("privacyBackBtn").addEventListener("click", closePrivacyView);
@@ -6189,6 +6504,26 @@
       if (a) acceptMsgRequest(a.getAttribute("data-req-accept"));
       else if (d) declineMsgRequest(d.getAttribute("data-req-decline"));
     });
+    // (?v=32) New Message view: requests + new senders.
+    $("newMsgBackBtn").addEventListener("click", closeNewMsgView);
+    $("newMsgRequestsList").addEventListener("click", function (e) {
+      var a = e.target.closest ? e.target.closest("[data-req-accept]") : null;
+      var d = e.target.closest ? e.target.closest("[data-req-decline]") : null;
+      if (a) acceptMsgRequest(a.getAttribute("data-req-accept"));
+      else if (d) declineMsgRequest(d.getAttribute("data-req-decline"));
+    });
+    $("newMsgSendersList").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-newmsg-chat]") : null;
+      if (!b) return;
+      var id = b.getAttribute("data-newmsg-chat");
+      var chat = ((chatListData && chatListData.chats) || []).filter(function (c) { return c.id === id; })[0];
+      if (chat) { closeNewMsgView(); openChat(chat); }
+    });
+    // (?v=32) Chat header profile: tap the avatar or the name block.
+    $("chatAvatar").addEventListener("click", openChatProfileFromHeader);
+    document.querySelector(".chat-head-text").addEventListener("click", openChatProfileFromHeader);
+    $("chatProfileBackBtn").addEventListener("click", closeChatProfile);
+    $("chatProfileMsgBtn").addEventListener("click", closeChatProfile);
     Array.prototype.forEach.call(document.querySelectorAll(".theme-btn"), function (b) {
       b.addEventListener("click", function () { applyTheme(b.getAttribute("data-theme")); });
     });
@@ -7121,13 +7456,19 @@
     // (?v=28, queue #33) The row title lives in #deleteAccountTitle:
     // arming swaps only the title text, never the row's inner HTML
     // (icon chip, subtitle, chevron must survive the arm/reset).
+    // (?v=32, Defect D) The arm persists until the user confirms or
+    // taps elsewhere — no timer, no re-render disarms it.
+    function disarmDeleteAccount() {
+      var b = $("deleteAccountBtn"), t = $("deleteAccountTitle");
+      if (b) b.removeAttribute("data-armed");
+      if (t) t.textContent = "Delete account";
+    }
     function wireDeleteAccount(btn, titleEl) {
       if (!btn || !titleEl) return;
       btn.addEventListener("click", function () {
         if (!btn.hasAttribute("data-armed")) {
           btn.setAttribute("data-armed", "1");
           titleEl.textContent = "Sure? Delete my account";
-          setTimeout(function () { btn.removeAttribute("data-armed"); titleEl.textContent = "Delete account"; }, 3000);
           return;
         }
         btn.removeAttribute("data-armed");
@@ -7193,6 +7534,13 @@
       if (!uid) return;
       closeUserDetail();
       openDirectChat(uid, name);
+    });
+    // (?v=32) Admin-only Mail + Delete account (never on the admin's own row).
+    $("userDetailMailBtn").addEventListener("click", mailUserDetail);
+    $("userDetailDeleteBtn").addEventListener("click", function () {
+      var card = $("userDetailCard");
+      var uid = card && card.getAttribute("data-uid");
+      if (uid) adminDeleteUserAccount(uid);
     });
     $("userDetailChats").addEventListener("click", function (e) {
       var c = e.target && e.target.closest ? e.target.closest("[data-preview-chat]") : null;

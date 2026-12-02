@@ -167,7 +167,7 @@
     if (window.ResizeObserver) new ResizeObserver(queue).observe(bar);
   })();
 
-  /* Chats filter bar (?v=31, queue #36): 5 filter buttons overflowed the
+  /* Chats filter bar (?v=32, queue #36): 5 filter buttons overflowed the
      pill on phone widths, so the bar scrolls with a hidden scrollbar and
      edge fades (CSS) show it scrolls - .scrolled / .at-end hide the fade
      on a side with no more buttons. Tapping a filter still switches the

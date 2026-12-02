@@ -202,9 +202,9 @@ body.chat-open .composer { background: var(--surface); border-top: none; border-
 .stories-row::-webkit-scrollbar { display: none; }
 .stories-row > * { scroll-snap-align: start; flex: none; }
 #globalSearchInput { height: 48px; border-radius: 16px; background: var(--surface); border-color: var(--line); padding: 0 16px; }
-.chat-filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 12px 0 6px; }
+.chat-filters { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 12px 0 6px; }
 .chat-filters::-webkit-scrollbar { display: none; }
-.chat-filters .filter-btn { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink2); border-radius: 999px; padding: 7px 15px; font-size: 13px; font-weight: 700; }
+.chat-filters .filter-btn { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink2); border-radius: 999px; padding: 6px 5px; font-size: 12px; font-weight: 700; }
 .chat-filters .filter-btn.active { background: var(--accent-grad); color: #fff; border-color: transparent; box-shadow: 0 6px 14px -6px rgba(15, 118, 110, .55); }
 
 /* Chat list rows */
@@ -275,3 +275,7 @@ body.chat-open .composer { background: var(--surface); border-top: none; border-
 }
 #tbDown.show { opacity: 1; transform: none; pointer-events: auto; }
 body:not(.chat-open) #tbDown { display: none; }
+
+/* ---------- ?v=32: tap press states (polish loads last, so these win) ---------- */
+.filter-btn:active { transform: scale(.96); }
+.msg-fab:active { transform: scale(.9); }
