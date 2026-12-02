@@ -210,6 +210,7 @@
   function onPresencePagehide() { markOfflineUid(currentUser && currentUser.uid); }
   var unreadCount = 0;
   var usersByUid = {};   // uid -> { displayName, email } (filled by loadUsers)
+  var ADMIN_EMAIL = "taslim.rishu@gmail.com"; // only this account sees the Admin Panel
   var lastSeenMsg = {};  // "direct:<id>" / "group:<id>" -> lastMessage (for unread badge)
 
   /* ---------- Dictionary ---------- */
@@ -527,6 +528,7 @@
       markOfflineUid(prevUid);
       $("authCard").classList.remove("hidden");
       $("msgMain").classList.add("hidden");
+      $("adminBtn").classList.add("hidden");
       $("headerUserName").textContent = "";
       $("headerAvatar").classList.add("hidden");
       return;
@@ -540,6 +542,7 @@
     $("profileAvatar").textContent = initialOf(name);
     $("profileName").textContent = name;
     $("profileEmail").textContent = user.email;
+    $("adminBtn").classList.toggle("hidden", user.email !== ADMIN_EMAIL);
     startPresence();
     saveFcmToken();
     loadUsers(); loadChatsAndGroups();
@@ -589,6 +592,41 @@
       Array.prototype.forEach.call($("userList").querySelectorAll("button"), function (b) {
         b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
       });
+      renderAdminList();
+    });
+  }
+
+  /* ---------- Admin panel (?v=18): user list, Rishú only ----------
+     Shown only when the signed-in email is the admin's. Reads the same
+     users snapshot as the People list (rules already allow any signed-in
+     user to read profiles). Messages are NOT shown here — chats stay
+     private; a row tap just opens a 1:1 chat like the People list. */
+  function renderAdminList() {
+    if (!currentUser || currentUser.email !== ADMIN_EMAIL) return;
+    var all = Object.keys(usersByUid).map(function (uid) { return usersByUid[uid]; });
+    all.sort(function (a, b) {
+      var ta = (a.createdAt && a.createdAt.toDate) ? a.createdAt.toDate().getTime() : 0;
+      var tb = (b.createdAt && b.createdAt.toDate) ? b.createdAt.toDate().getTime() : 0;
+      return ta - tb;
+    });
+    $("adminCount").textContent = "Total users: " + all.length;
+    $("adminUserList").innerHTML = all.map(function (u) {
+      var joined = "";
+      try {
+        if (u.createdAt && u.createdAt.toDate) {
+          joined = u.createdAt.toDate().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+        }
+      } catch (e) {}
+      var you = (currentUser && u.uid === currentUser.uid) ? " (you)" : "";
+      var status = isOnline(u) ? "Online" : (statusText(u) || "—");
+      return '<li><button type="button" class="chat-item" data-uid="' + esc(u.uid) + '" data-name="' + esc(u.displayName || u.email) + '">' +
+        '<span class="avatar-wrap"><span class="list-avatar">' + esc(initialOf(u.displayName || u.email)) + '</span>' + presenceDot(u) + '</span>' +
+        '<span class="chat-text"><span class="chat-name">' + esc(u.displayName || u.email) + you + '</span>' +
+        '<span class="chat-preview">' + esc(u.email) + ' · ' + esc(status) + '</span>' +
+        '<span class="chat-preview">Joined ' + esc(joined || "—") + '</span></span></button></li>';
+    }).join("");
+    Array.prototype.forEach.call($("adminUserList").querySelectorAll("button"), function (b) {
+      b.addEventListener("click", function () { openDirectChat(b.getAttribute("data-uid"), b.getAttribute("data-name")); });
     });
   }
 
@@ -940,6 +978,12 @@
       var wasOpen = !$("peopleCard").classList.contains("hidden");
       $("peopleCard").classList.toggle("hidden", wasOpen);
       $("usersToggleBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
+    });
+    $("adminBtn").addEventListener("click", function () {
+      var wasOpen = !$("adminCard").classList.contains("hidden");
+      $("adminCard").classList.toggle("hidden", wasOpen);
+      $("adminBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
+      if (!wasOpen) renderAdminList();
     });
     $("tabSearchBtn").addEventListener("click", function () { switchDictTab("search"); });
     $("tabVocabBtn").addEventListener("click", function () { switchDictTab("vocab"); });

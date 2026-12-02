@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
 <header class="app-header">
@@ -145,11 +145,21 @@
             <button id="usersToggleBtn" class="btn secondary" type="button" style="width:100%" aria-expanded="false" aria-controls="peopleCard">👥 Users</button>
           </div>
 
+          <div style="margin:12px 0">
+            <button id="adminBtn" class="btn secondary hidden" type="button" style="width:100%" aria-expanded="false" aria-controls="adminCard">🛡️ Admin Panel</button>
+          </div>
+
           <div class="card hidden" id="peopleCard">
             <h3>People — One-to-One</h3>
             <p class="muted">Tap a person to start a personal chat.</p>
             <ul id="userList" class="user-list"></ul>
             <p id="userListEmpty" class="muted hidden">No other users yet. Ask a friend to sign up.</p>
+          </div>
+
+          <div class="card hidden" id="adminCard">
+            <h3>Admin Panel</h3>
+            <p class="muted" id="adminCount">—</p>
+            <ul id="adminUserList" class="user-list"></ul>
           </div>
         </div>
 
@@ -174,7 +184,7 @@
     </div>
   </section>
 
-  <!-- Long-press message sheet + delete confirm (?v=17) -->
+  <!-- Long-press message sheet + delete confirm (added ?v=17) -->
   <div id="msgSheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
   <div id="msgSheet" class="msg-sheet hidden" role="dialog" aria-label="Message options">
     <div class="sheet-grip" aria-hidden="true"></div>
@@ -204,7 +214,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=17"></script>
-<script src="app.js?v=17" defer></script>
+<script src="firebase-config.js?v=18"></script>
+<script src="app.js?v=18" defer></script>
 </body>
 </html>
