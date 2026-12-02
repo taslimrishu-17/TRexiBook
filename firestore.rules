@@ -8,12 +8,31 @@ service cloud.firestore {
     }
 
     // ---- User profiles ---------------------------------------------------
-    // Anyone signed in can read profiles (needed for the user list).
-    // A user can create/update only their own profile document.
+    // Anyone signed in can read profiles (needed for find-by-username
+    // and the admin panel). A user can create/update only their own
+    // profile document.
     match /users/{uid} {
       allow read: if isSignedIn();
       allow create, update: if isSignedIn() && request.auth.uid == uid;
       allow delete: if false;
+    }
+
+    // ---- Unique usernames -------------------------------------------------
+    // Doc ID is the username (lowercase). One doc = one owner; the first
+    // creator wins, because only create is allowed — creating a doc that
+    // already exists is rejected, so a name can never be taken twice.
+    // The owner may release it (delete) when changing username.
+    // Format: 3-20 chars, starts with a letter, letters/digits/dot/
+    // underscore only, no "..", no trailing dot or underscore.
+    match /usernames/{username} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && username.matches('^[a-z][a-z0-9._]{2,19}$')
+        && !username.matches('.*\\.\\..*')
+        && !username.matches('.*[._]$');
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.uid == request.auth.uid;
     }
 
     // ---- One-to-one chats -------------------------------------------------
