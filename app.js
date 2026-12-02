@@ -729,7 +729,7 @@
     // reads as a blink on the view you return to. Freeze those for one
     // slide length; later content changes still animate.
     show.classList.add("no-child-anim");
-    setTimeout(function () { show.classList.remove("no-child-anim"); }, 380);
+    setTimeout(function () { show.classList.remove("no-child-anim"); }, 220);
     $("navDictBtn").classList.toggle("active", dict);
     $("navMsgBtn").classList.toggle("active", !dict);
     // Messaging-only listeners start/stop with the view (?v=22 quality).
@@ -843,7 +843,7 @@
     el.classList.remove("slide-in");
     el.classList.add("slide-out");
     document.body.classList.remove(bodyClass);
-    setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); updateMsgBar(); }, 240);
+    setTimeout(function () { el.classList.add("hidden"); el.classList.remove("slide-out"); updateMsgBar(); }, 190);
     // (?v=33, queue #54) Open the destination NOW, not after the 240ms
     // slide-out, so the Messaging list never flashes between the two
     // full views. (The timeout above only hides the outgoing element.)
@@ -4168,6 +4168,7 @@
     renderChatList();
     // Draft + wallpaper for this chat (?v=22); hide chat panels.
     $("chatInput").value = getDrafts()[chat.id] || "";
+    if (window.__tbSyncSendBtn) window.__tbSyncSendBtn(); // (?v=35) send-button morph follows the restored draft
     $("chatInput").disabled = false;
     $("sendMsgBtn").disabled = false;
     applyWallpaper(chat.id);
@@ -4253,6 +4254,7 @@
     closeChatPanels();
     applyWallpaper(null);
     $("chatInput").value = "";
+    if (window.__tbSyncSendBtn) window.__tbSyncSendBtn(); // (?v=35) send-button morph follows the cleared input
     updateMsgBar();
     $("chatInput").disabled = false;
     setRequestMode(null);
@@ -7031,10 +7033,11 @@
       var t = $("chatInput").value.trim();
       if (!t) return;
       sendMessage(t); $("chatInput").value = "";
+      if (window.__tbSyncSendBtn) window.__tbSyncSendBtn(); // (?v=35) mic morph returns at once after send
       hideEmojiPanel();
     });
     $("chatInput").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; hideEmojiPanel(); } }
+      if (e.key === "Enter") { var t = $("chatInput").value.trim(); if (t) { sendMessage(t); $("chatInput").value = ""; if (window.__tbSyncSendBtn) window.__tbSyncSendBtn(); hideEmojiPanel(); } }
     });
     $("chatInput").addEventListener("input", sendTyping);
     // Drafts (?v=22): save what is typed, per chat, as it is typed.

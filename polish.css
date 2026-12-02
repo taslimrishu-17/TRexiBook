@@ -54,7 +54,7 @@ html.no-splash #tbSplash { display: none; }
 .seg-ind {
   position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; z-index: 0; pointer-events: none;
   border-radius: 999px; background: var(--accent-grad); box-shadow: 0 6px 14px -6px rgba(15, 118, 110, .55);
-  transition: transform .34s var(--spring), width .34s var(--ease); will-change: transform;
+  transition: transform .26s var(--spring), width .26s var(--ease); will-change: transform;
 }
 .has-ind > .tab-btn.active { background: transparent; box-shadow: none; }
 .has-ind > .tab-btn { transition: color .2s ease; }
@@ -81,10 +81,10 @@ html.no-splash #tbSplash { display: none; }
 
 /* ---- Word result ---- */
 #wordResult { padding: 20px; }
-#wordResult > * { animation: riseIn .36s var(--ease) both; }
-#wordResult > :nth-child(2) { animation-delay: .04s; }
-#wordResult > :nth-child(3) { animation-delay: .08s; }
-#wordResult > :nth-child(4) { animation-delay: .12s; }
+#wordResult > * { animation: riseIn .28s var(--ease) both; }
+#wordResult > :nth-child(2) { animation-delay: .02s; }
+#wordResult > :nth-child(3) { animation-delay: .04s; }
+#wordResult > :nth-child(4) { animation-delay: .06s; }
 .word-head .en { font-size: 32px; line-height: 1.15; letter-spacing: -.6px; }
 .word-head .bn { font-size: 24px; }
 .example { font-style: normal; border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; margin: 14px 0; }

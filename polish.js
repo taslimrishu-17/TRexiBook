@@ -135,7 +135,12 @@
     var sync = function () { if (inp && send) send.classList.toggle("is-empty", !inp.value.trim()); };
     if (inp && send) {
       inp.addEventListener("input", sync);
-      setInterval(function () { if (document.body.classList.contains("chat-open")) sync(); }, 300);
+      // (?v=35, queue #65) No 300ms polling interval any more: the
+      // input event covers typing, and app.js calls
+      // window.__tbSyncSendBtn() after every programmatic change
+      // (send, draft restore, chat close) — so the mic/send morph
+      // follows at once without waking the JS thread 3×/second.
+      window.__tbSyncSendBtn = sync;
       sync();
     }
     enhance();
