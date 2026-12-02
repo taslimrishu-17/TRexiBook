@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
+<script>try{var __t=localStorage.getItem("trexibook-theme");if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}</script>
 </head>
 <body>
 <header class="app-header">
@@ -88,6 +89,8 @@
     <div class="msg-head">
       <button id="msgBackBtn" class="back-btn" type="button" aria-label="Back to Dictionary">←</button>
       <h2>Messaging</h2>
+      <button id="findUserIconBtn" class="icon-btn" type="button" aria-label="Find user" aria-expanded="false" aria-controls="findUserCard">🔍</button>
+      <button id="settingsIconBtn" class="icon-btn" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settingsCard">⚙️</button>
     </div>
     <p class="lede">Personal Chat · One-to-One</p>
 
@@ -134,6 +137,33 @@
         <p id="bannerUsernameMsg" class="form-ok"></p>
       </div>
 
+      <div class="card hidden" id="settingsCard">
+        <h3>Settings</h3>
+        <h4>Profile</h4>
+        <div class="row">
+          <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
+          <button id="saveNameBtn" class="btn small" type="button">Save name</button>
+        </div>
+        <div class="row">
+          <input id="usernameInput" type="text" placeholder="Change username" aria-label="Username" style="max-width:200px">
+          <button id="saveUsernameBtn" class="btn small" type="button">Save username</button>
+        </div>
+        <p id="usernameMsg" class="form-ok"></p>
+        <p id="profileMsg" class="form-ok"></p>
+        <h4>Theme</h4>
+        <div class="theme-row" id="themeRow">
+          <button type="button" class="theme-btn" data-theme="teal"><span class="dot" style="background:#0d9488"></span>Teal</button>
+          <button type="button" class="theme-btn" data-theme="dark"><span class="dot" style="background:#1e293b"></span>Dark</button>
+          <button type="button" class="theme-btn" data-theme="cream"><span class="dot" style="background:#d97706"></span>Cream</button>
+          <button type="button" class="theme-btn" data-theme="purple"><span class="dot" style="background:#7c3aed"></span>Purple</button>
+          <button type="button" class="theme-btn" data-theme="ocean"><span class="dot" style="background:#2563eb"></span>Ocean</button>
+        </div>
+        <div class="row">
+          <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
+          <button id="logoutBtn" class="btn small danger" type="button">Log out</button>
+        </div>
+      </div>
+
       <div class="card profile-box" id="profileBox">
         <button id="profileToggle" class="profile-toggle" type="button" aria-expanded="false" aria-controls="profileDetails">
           <span id="profileAvatar" class="avatar large">?</span>
@@ -143,18 +173,7 @@
         <div class="profile-details" id="profileDetails">
           <p id="profileEmail" class="muted" style="margin:2px 0 8px">—</p>
           <p id="usernameCurrent" class="muted" style="margin:2px 0 8px"></p>
-          <div class="row">
-            <input id="editNameInput" type="text" placeholder="New display name" aria-label="New display name" style="max-width:200px">
-            <button id="saveNameBtn" class="btn small" type="button">Save name</button>
-            <button id="notifBtn" class="btn small secondary" type="button">Enable notifications</button>
-            <button id="logoutBtn" class="btn small danger" type="button">Log out</button>
-          </div>
-          <div class="row">
-            <input id="usernameInput" type="text" placeholder="Change username" aria-label="Username" style="max-width:200px">
-            <button id="saveUsernameBtn" class="btn small" type="button">Save username</button>
-          </div>
-          <p id="usernameMsg" class="form-ok"></p>
-          <p id="profileMsg" class="form-ok"></p>
+          <p class="muted" style="margin:2px 0 0">Edit your profile and theme from ⚙️ Settings above.</p>
         </div>
       </div>
 
@@ -163,10 +182,6 @@
           <div class="card">
             <h3>Your chats</h3>
             <ul id="chatList" class="chat-list"></ul>
-          </div>
-
-          <div style="margin:12px 0">
-            <button id="findUserBtn" class="btn secondary" type="button" style="width:100%" aria-expanded="false" aria-controls="findUserCard">🔍 Find user</button>
           </div>
 
           <div style="margin:12px 0">
@@ -239,7 +254,7 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=20"></script>
-<script src="app.js?v=20" defer></script>
+<script src="firebase-config.js?v=21"></script>
+<script src="app.js?v=21" defer></script>
 </body>
 </html>

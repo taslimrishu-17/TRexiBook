@@ -205,6 +205,8 @@
   var lastMarkAt = 0;
   var typingTimer = null;
   var renderedCount = 0;
+  var renderedSig = "";   // signature of the last rendered message list
+  var renderedIds = {};   // ids already shown (only new ones animate)
   var presenceTimer = null;
   var presencePagehideBound = false;
   function onPresencePagehide() { markOfflineUid(currentUser && currentUser.uid); }
@@ -399,6 +401,26 @@
     if (name === "recent") renderRecent();
   }
 
+  /* ---------- Themes (?v=21): 5 themes, picked in Settings ----------
+     Applied on <html> so the whole app (Dictionary too) changes.
+     Choice is saved in localStorage; a tiny inline script in <head>
+     applies it before first paint. */
+  var THEMES = ["teal", "dark", "cream", "purple", "ocean"];
+  function savedTheme() {
+    try { var t = localStorage.getItem("trexibook-theme"); return THEMES.indexOf(t) !== -1 ? t : "teal"; }
+    catch (e) { return "teal"; }
+  }
+  function applyTheme(name) {
+    if (THEMES.indexOf(name) === -1) name = "teal";
+    document.documentElement.setAttribute("data-theme", name);
+    try { localStorage.setItem("trexibook-theme", name); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll(".theme-btn"), function (b) {
+      var on = b.getAttribute("data-theme") === name;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
   function switchView(name) {
     var dict = name === "dict";
     document.body.classList.remove("chat-open"); // leaving Messaging exits full-screen chat
@@ -578,6 +600,8 @@
       $("authCard").classList.remove("hidden");
       $("msgMain").classList.add("hidden");
       $("bannedCard").classList.add("hidden");
+      $("findUserIconBtn").classList.add("hidden");
+      $("settingsIconBtn").classList.add("hidden");
       $("adminBtn").classList.add("hidden");
       $("headerUserName").textContent = "";
       $("headerAvatar").classList.add("hidden");
@@ -585,6 +609,8 @@
     }
     $("authCard").classList.add("hidden");
     $("msgMain").classList.remove("hidden");
+    $("findUserIconBtn").classList.remove("hidden");
+    $("settingsIconBtn").classList.remove("hidden");
     var name = user.displayName || user.email.split("@")[0];
     $("headerUserName").textContent = name;
     $("headerAvatar").textContent = initialOf(name);
@@ -881,6 +907,18 @@
     var el = $("chatMessages");
     var nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
     var grew = chatMsgs.length > renderedCount;
+    // Smooth & fast (?v=21): skip the rebuild entirely when nothing
+    // changed (read receipts / typing used to re-animate every bubble),
+    // and animate only genuinely new messages.
+    var sig = chatMsgs.map(function (item) {
+      var m = item.data, reacts = m.reactions || {};
+      return item.id + "|" + (m.text || "") + "|" + (m.edited ? 1 : 0) + "|" + Object.keys(reacts).length + "|" + (isRead(m) ? 1 : 0);
+    }).join(";");
+    if (sig === renderedSig && el.innerHTML) {
+      if (nearBottom) el.scrollTop = el.scrollHeight;
+      return;
+    }
+    renderedSig = sig;
     var html = "";
     chatMsgs.forEach(function (item) {
       var m = item.data, id = item.id;
@@ -901,11 +939,13 @@
         return '<span class="react-chip' + (reacts[currentUser.uid] === e ? " mine" : "") + '">' + esc(e) + " " + groups[e] + "</span>";
       }).join("");
       var reactHtml = chips ? '<div class="react-row">' + chips + "</div>" : "";
-      html += '<li class="' + (own ? "msg-own" : "") + '" data-id="' + id + '">' +
+      var isNew = !renderedIds[id];
+      html += '<li class="' + (own ? "msg-own" : "") + (isNew ? " msg-new" : "") + '" data-id="' + id + '">' +
         '<div class="msg-meta"><span>' + esc(m.senderName || "") + "</span><span>" + esc(time) + "</span>" + edited + tick + "</div>" +
         '<p class="msg-text">' + body + "</p>" + reactHtml + "</li>";
     });
     el.innerHTML = html || '<li class="muted">No messages yet. Say hello!</li>';
+    chatMsgs.forEach(function (item) { renderedIds[item.id] = 1; });
     renderedCount = chatMsgs.length;
     if (nearBottom || grew) el.scrollTop = el.scrollHeight;
   }
@@ -1046,12 +1086,28 @@
     if (typingTimer) { clearTimeout(typingTimer); typingTimer = null; }
     activeChat = null;
     chatMsgs = []; chatSeenBy = {}; chatTyping = {}; presenceUser = null; renderedCount = 0;
+    renderedSig = ""; renderedIds = {};
     $("composer").classList.add("hidden");
     $("chatHint").classList.remove("hidden");
     $("chatTitle").textContent = "Select a chat";
     $("chatMessages").innerHTML = "";
     $("chatStatus").textContent = "";
   }
+
+  /* System back button (Android, ?v=21): the APK calls this on back
+     press. Returns true if the app handled it (stay in the app),
+     false to exit. Order: sheet/confirm -> close chat -> close panels
+     -> Messaging back to Dictionary -> Dictionary exits. */
+  window.handleSystemBack = function () {
+    if ($("msgSheet") && !$("msgSheet").classList.contains("hidden")) { closeMsgSheet(); return true; }
+    if ($("confirmBox") && !$("confirmBox").classList.contains("hidden")) { $("confirmBox").classList.add("hidden"); return true; }
+    if (document.body.classList.contains("chat-open")) { closeChat(); return true; }
+    if ($("settingsCard") && !$("settingsCard").classList.contains("hidden")) { $("settingsCard").classList.add("hidden"); return true; }
+    if ($("findUserCard") && !$("findUserCard").classList.contains("hidden")) { $("findUserCard").classList.add("hidden"); return true; }
+    if ($("adminCard") && !$("adminCard").classList.contains("hidden")) { $("adminCard").classList.add("hidden"); return true; }
+    if (!$("msgView").classList.contains("hidden")) { switchView("dict"); return true; }
+    return false;
+  };
 
   function sendMessage(text, extra) {
     if (!activeChat || !currentUser) return;
@@ -1097,12 +1153,22 @@
       var open = $("profileBox").classList.toggle("expanded");
       $("profileToggle").setAttribute("aria-expanded", open ? "true" : "false");
     });
-    $("findUserBtn").addEventListener("click", function () {
+    $("findUserIconBtn").addEventListener("click", function () {
       var wasOpen = !$("findUserCard").classList.contains("hidden");
       $("findUserCard").classList.toggle("hidden", wasOpen);
-      $("findUserBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
-      if (!wasOpen) { renderFindResults(); $("findUserInput").focus(); }
+      $("findUserIconBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
+      if (!wasOpen) { renderFindResults(); $("findUserInput").focus(); $("settingsCard").classList.add("hidden"); $("settingsIconBtn").setAttribute("aria-expanded", "false"); }
     });
+    $("settingsIconBtn").addEventListener("click", function () {
+      var wasOpen = !$("settingsCard").classList.contains("hidden");
+      $("settingsCard").classList.toggle("hidden", wasOpen);
+      $("settingsIconBtn").setAttribute("aria-expanded", wasOpen ? "false" : "true");
+      if (!wasOpen) { $("findUserCard").classList.add("hidden"); $("findUserIconBtn").setAttribute("aria-expanded", "false"); }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".theme-btn"), function (b) {
+      b.addEventListener("click", function () { applyTheme(b.getAttribute("data-theme")); });
+    });
+    applyTheme(savedTheme());
     $("findUserInput").addEventListener("input", renderFindResults);
     $("saveUsernameBtn").addEventListener("click", function () {
       claimUsername($("usernameInput").value, $("usernameMsg"));
