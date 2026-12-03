@@ -1797,14 +1797,23 @@
   function applyWallpaper(chatId) {
     var el = $("chatMessages");
     if (!el) return;
-    el.classList.remove("wp-1", "wp-2", "wp-3", "wp-4", "wp-5");
+    el.classList.remove("wp-1", "wp-2", "wp-3", "wp-4", "wp-5", "wp-6");
     el.style.background = "";
     var w = chatId ? (getWallpapers()[chatId] || 0) : 0;
+    /* (?v=37) Liquid Glass default wallpaper: when this chat has no
+       per-chat wallpaper (or custom colour), fall back to the global
+       default from Settings (?v=37, trexibook-glass). Per-chat wins. */
+    if (!w) { try { var g = JSON.parse(localStorage.getItem("trexibook-glass") || "null") || {}; w = (typeof g.wallpaper === "number") ? g.wallpaper : 0; } catch (e) { w = 0; } }
+    if (w > 6) w = 0;
     // (?v=24, queue #23) Custom color: a string value renders as a
     // solid-color chat background (inline style beats the presets).
     if (typeof w === "string" && w) { el.style.background = w; return; }
     if (w > 0) el.classList.add("wp-" + w);
   }
+  /* (?v=37) Liquid Glass hook: polish.js calls this when the global
+     default wallpaper changes while a chat is open, so the per-chat
+     rule above is re-applied exactly as on chat open. */
+  window.__tbApplyGlassWallpaper = function () { if (activeChat) applyWallpaper(activeChat.id); };
   function getDismissedAnn() {
     try { return JSON.parse(localStorage.getItem("trexibook-dismissed-ann") || "[]"); } catch (e) { return []; }
   }

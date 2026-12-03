@@ -6,9 +6,10 @@
 <meta name="theme-color" content="#0f766e">
 <script>try{if(sessionStorage.getItem("tb-splash"))document.documentElement.className+=" no-splash";}catch(e){}</script>
 <title>TRexiBook</title>
-<link rel="stylesheet" href="styles.css?v=36">
-<link rel="stylesheet" href="polish.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
+<link rel="stylesheet" href="polish.css?v=37">
 <script>try{var __t=localStorage.getItem("trexibook-theme");if(__t==="auto")__t=(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"teal";if(__t==="custom"){try{var __c=JSON.parse(localStorage.getItem("trexibook-custom-theme")||"null");if(__c){var __s=document.documentElement.style;__s.setProperty("--accent-grad","linear-gradient(135deg,"+__c.gradStart+" 0%,"+__c.gradEnd+" 100%)");__s.setProperty("--accent",__c.accent);__s.setProperty("--accent-deep",__c.accent);__s.setProperty("--accent-soft",__c.accent+"33");__s.setProperty("--bg",__c.bg);__s.setProperty("--bubble-grad","linear-gradient(135deg,"+__c.bubble+" 0%,"+__c.bubble+" 100%)");}}catch(e){}__t="";}if(__t)document.documentElement.setAttribute("data-theme",__t);}catch(e){}try{var __f=localStorage.getItem("trexibook-font-size");if(__f)document.documentElement.setAttribute("data-font-size",__f);}catch(e){}</script>
+<script>/* Liquid Glass prefs (?v=37): applied before first paint so there is no flash. Defaults: glass ON, rounded bubbles, classic ticks, classic home. Wallpaper lives on #chatMessages (app.js reads the same key); accent only tints the glass accent. */try{var __g=JSON.parse(localStorage.getItem("trexibook-glass")||"null")||{};var __h=document.documentElement;__h.setAttribute("data-glass",__g.glass===false?"off":"on");__h.setAttribute("data-bubble",__g.bubble||"rounded");__h.setAttribute("data-tick",__g.tick||"classic");__h.setAttribute("data-home",__g.home||"classic");if(__g.accent)__h.style.setProperty("--glass-accent",__g.accent);}catch(e){}</script>
 </head>
 <body>
 <!-- App lock (?v=24, queue #18): full lock screen shown on launch when a
@@ -374,7 +375,7 @@
         </div>
         <div class="c-sec c-sec-tab">
           <button type="button" class="privacy-row" id="themeTabRow">
-            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#0ea5e9;--c2:#7dd3fc"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.42-4.03-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="11" cy="7.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9.5" r="1.3" fill="currentColor" stroke="none"/></svg></span> Theme</strong><span class="muted">Teal, Dark, Cream, Purple, Ocean, Auto</span></span>
+            <span class="privacy-row-text"><strong><span class="c-ico" style="--c1:#0ea5e9;--c2:#7dd3fc"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.42-4.03-8-9-8z"/><circle cx="7.5" cy="11.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="11" cy="7.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="9.5" r="1.3" fill="currentColor" stroke="none"/></svg></span> Theme</strong><span class="muted">Teal, Dark, Cream, Purple, Ocean, Auto · Liquid Glass</span></span>
             <span class="privacy-row-chev">›</span>
           </button>
         </div>
@@ -619,6 +620,53 @@
             <input id="ctBubble" type="color" value="#0d9488" style="width:100%;margin:4px 0 8px">
             <p id="customThemeMsg" class="form-ok"></p>
             <div class="row"><button id="customThemeSaveBtn" class="btn small" type="button">Save custom theme</button><button id="customThemeResetBtn" class="btn small secondary" type="button">Reset</button></div>
+          </div>
+          <!-- Liquid Glass (?v=37): Wupp-style theme options. Visual only — no privacy change, no Ghost Mode, no hidden ticks. -->
+          <div class="glass-sec" id="glassSec">
+            <h4><span class="c-ico" style="--c1:#14b8a6;--c2:#5eead4"><svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.7s6.5 7 6.5 11.3a6.5 6.5 0 0 1-13 0C5.5 9.7 12 2.7 12 2.7z"/></svg></span>Liquid Glass</h4>
+            <p class="muted">Frosted-glass surfaces across Dictionary, Messaging and Settings. Works with every theme.</p>
+            <label class="muted glass-label">Liquid Glass</label>
+            <div class="glass-row" id="glassToggleRow" role="group" aria-label="Liquid Glass">
+              <button type="button" class="glass-opt" data-glass="on">On</button>
+              <button type="button" class="glass-opt" data-glass="off">Off</button>
+            </div>
+            <label class="muted glass-label">Bubble shape</label>
+            <div class="glass-row" id="glassBubbleRow" role="group" aria-label="Bubble shape">
+              <button type="button" class="glass-opt" data-glass-bubble="rounded">Rounded</button>
+              <button type="button" class="glass-opt" data-glass-bubble="squircle">Squircle</button>
+              <button type="button" class="glass-opt" data-glass-bubble="pill">Pill</button>
+            </div>
+            <label class="muted glass-label">Tick style</label>
+            <div class="glass-row" id="glassTickRow" role="group" aria-label="Tick style">
+              <button type="button" class="glass-opt" data-glass-tick="classic">Classic ✓✓</button>
+              <button type="button" class="glass-opt" data-glass-tick="dots">Minimal dots ••</button>
+            </div>
+            <label class="muted glass-label">Home layout</label>
+            <div class="glass-row" id="glassHomeRow" role="group" aria-label="Home layout">
+              <button type="button" class="glass-opt" data-glass-home="classic">Classic</button>
+              <button type="button" class="glass-opt" data-glass-home="compact">Compact</button>
+            </div>
+            <label class="muted glass-label">Chat wallpaper — default for chats without their own wallpaper</label>
+            <div class="wallpaper-row" id="glassWallpaperRow">
+              <button type="button" class="wp-swatch" data-glass-wp="0" title="Default" aria-label="Default wallpaper"></button>
+              <button type="button" class="wp-swatch" data-glass-wp="1" title="Teal mist" aria-label="Teal mist wallpaper"></button>
+              <button type="button" class="wp-swatch" data-glass-wp="2" title="Warm sand" aria-label="Warm sand wallpaper"></button>
+              <button type="button" class="wp-swatch" data-glass-wp="3" title="Lavender" aria-label="Lavender wallpaper"></button>
+              <button type="button" class="wp-swatch" data-glass-wp="4" title="Ocean" aria-label="Ocean wallpaper"></button>
+              <button type="button" class="wp-swatch" data-glass-wp="5" title="Slate" aria-label="Slate wallpaper"></button>
+              <button type="button" class="wp-swatch" data-glass-wp="6" title="Glass mist" aria-label="Glass mist wallpaper"></button>
+            </div>
+            <label class="muted glass-label">Glass accent tint — tints only the glass highlights, your theme stays as it is</label>
+            <div class="glass-row" id="glassAccentRow" role="group" aria-label="Glass accent tint">
+              <button type="button" class="glass-swatch" data-glass-accent="#0d9488" style="background:#0d9488" title="Teal" aria-label="Teal accent"></button>
+              <button type="button" class="glass-swatch" data-glass-accent="#0284c7" style="background:#0284c7" title="Sky" aria-label="Sky accent"></button>
+              <button type="button" class="glass-swatch" data-glass-accent="#7c3aed" style="background:#7c3aed" title="Violet" aria-label="Violet accent"></button>
+              <button type="button" class="glass-swatch" data-glass-accent="#e11d48" style="background:#e11d48" title="Rose" aria-label="Rose accent"></button>
+              <button type="button" class="glass-swatch" data-glass-accent="#d97706" style="background:#d97706" title="Amber" aria-label="Amber accent"></button>
+              <button type="button" class="glass-swatch" data-glass-accent="#059669" style="background:#059669" title="Green" aria-label="Green accent"></button>
+              <button type="button" class="glass-opt" data-glass-accent="">Theme default</button>
+            </div>
+            <p class="muted small">The bottom navigation is already hidden in TRexiBook, so there is no hide-tabs option — the Messaging Chats / Stories / You bar stays, it is the only way to switch those tabs.</p>
           </div>
     </div>
   </section>
@@ -1283,10 +1331,10 @@
   </button>
 </nav>
 
-<script src="firebase-config.js?v=36"></script>
-<script src="app.js?v=36" defer></script>
-<script src="polish.js?v=36" defer></script>
+<script src="firebase-config.js?v=37"></script>
+<script src="app.js?v=37" defer></script>
+<script src="polish.js?v=37" defer></script>
 </body>
 </html>
-<!-- v36 pages rebuild trigger -->
+<!-- v37 pages rebuild trigger -->
 <!-- v36 pages rebuild trigger 2 -->

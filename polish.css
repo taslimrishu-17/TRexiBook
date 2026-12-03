@@ -326,3 +326,173 @@ body:not(.chat-open) #tbDown { display: none; }
 /* ---------- ?v=32: tap press states (polish loads last, so these win) ---------- */
 .filter-btn:active { transform: scale(.96); }
 .msg-fab:active { transform: scale(.9); }
+
+/* ===================== v37 — Liquid Glass (?v=37) =====================
+   Wupp-style Liquid Glass + theme options, whole app.
+   - Glass visuals are gated on html[data-glass="on"] (default ON, off
+     returns the exact pre-v37 look). Bubble shape, tick style, home
+     layout and wallpaper are INDEPENDENT options — they work with
+     glass on or off.
+   - NO full-screen fixed translucent layer: backdrop-filter is only on
+     bars, cards, sheets and menus (never a whole-screen overlay), so
+     no new shade can fall over the app. Bubbles get translucency only
+     (no per-bubble blur — blur over a scrolling list is the slowest
+     thing a WebView paints; see the v28 crystal note).
+   - Everything is driven by the existing theme variables (--surface,
+     --accent, --line, --ink …), so all 7 themes keep working. Where
+     color-mix is unsupported the solid fallback line above it wins. */
+
+/* ---------- Glass options UI (Theme view) — works with glass on/off ---------- */
+.glass-sec { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.glass-sec h4 { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 16px; }
+.glass-label { display: block; font-weight: 700; margin: 10px 0 0; }
+.glass-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+.glass-opt {
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: transform .15s var(--ease), background .18s ease;
+}
+.glass-opt:active { transform: scale(.95); }
+.glass-opt.active { background: var(--glass-accent, var(--accent)); border-color: transparent; color: #fff; }
+.glass-swatch {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line);
+  padding: 0; cursor: pointer; flex: none; transition: transform .15s var(--ease);
+}
+.glass-swatch:active { transform: scale(.92); }
+.glass-swatch.active { border-color: transparent; outline: 2px solid var(--glass-accent, var(--accent)); outline-offset: 2px; }
+#glassWallpaperRow { border-bottom: none; margin-bottom: 4px; }
+#glassWallpaperRow .wp-swatch[data-glass-wp="0"] { background: var(--bg); }
+#glassWallpaperRow .wp-swatch[data-glass-wp="1"] { background: linear-gradient(135deg, #ccfbf1, #99f6e4); }
+#glassWallpaperRow .wp-swatch[data-glass-wp="2"] { background: linear-gradient(135deg, #fef3c7, #fde68a); }
+#glassWallpaperRow .wp-swatch[data-glass-wp="3"] { background: linear-gradient(135deg, #ede9fe, #ddd6fe); }
+#glassWallpaperRow .wp-swatch[data-glass-wp="4"] { background: linear-gradient(135deg, #dbeafe, #93c5fd); }
+#glassWallpaperRow .wp-swatch[data-glass-wp="5"] { background: linear-gradient(135deg, #334155, #0f172a); }
+#glassWallpaperRow .wp-swatch[data-glass-wp="6"] { background: linear-gradient(135deg, rgba(255, 255, 255, .9), var(--accent-soft)); }
+
+/* ---------- Bubble shape (independent of glass on/off) ---------- */
+html[data-bubble="rounded"] .msg-list li:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) { border-radius: 18px; border-top-left-radius: 6px; }
+html[data-bubble="rounded"] .msg-list li.msg-own:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) { border-top-left-radius: 18px; border-top-right-radius: 6px; }
+html[data-bubble="squircle"] .msg-list li:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) { border-radius: 24px; border-top-left-radius: 10px; }
+html[data-bubble="squircle"] .msg-list li.msg-own:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) { border-top-left-radius: 24px; border-top-right-radius: 10px; }
+html[data-bubble="pill"] .msg-list li:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) { border-radius: 999px; padding-left: 18px; padding-right: 18px; }
+html[data-bubble="pill"] .msg-list li.msg-own:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) { border-radius: 999px; }
+
+/* ---------- Tick style (independent of glass on/off) ----------
+   Classic keeps the rendered ✓ / ✓✓ text. Minimal dots hides that
+   text (font-size: 0) and shows • / •• instead — read receipts still
+   exist, only their look changes. */
+html[data-tick="dots"] .tick { font-size: 0; letter-spacing: 0; }
+html[data-tick="dots"] .tick::after { content: "•"; font-size: 15px; line-height: 1; }
+html[data-tick="dots"] .tick.read::after { content: "••"; letter-spacing: -1px; }
+
+/* ---------- Home layout: Compact (independent of glass on/off) ---------- */
+html[data-home="compact"] main { padding: 10px 12px; }
+html[data-home="compact"] .view h2 { font-size: 20px; }
+html[data-home="compact"] .card { padding: 12px 14px; margin-bottom: 10px; }
+html[data-home="compact"] .tabs { margin: 8px 0 10px; }
+html[data-home="compact"] .chat-item { padding: 6px 10px; }
+html[data-home="compact"] .chat-list .list-avatar, html[data-home="compact"] .chat-list .avatar { width: 44px; height: 44px; font-size: 18px; }
+html[data-home="compact"] .user-list li, html[data-home="compact"] .chat-list li { padding: 3px 2px; }
+html[data-home="compact"] .daily-word { padding: 14px; }
+
+/* ---------- Liquid Glass visuals (only when glass is ON) ---------- */
+html[data-glass="on"] body {
+  background-image:
+    radial-gradient(560px 300px at 100% -60px, var(--accent-soft), transparent 70%),
+    radial-gradient(420px 240px at 0% 22%, var(--accent-soft), transparent 75%);
+}
+/* Header keeps its brand gradient (it is the app identity) + glass sheen
+   and a frosted top highlight; blur is harmless on the opaque gradient. */
+html[data-glass="on"] .app-header {
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  border-bottom: 1px solid rgba(255, 255, 255, .28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 10px 26px -14px rgba(15, 118, 110, .5);
+}
+/* Frosted surfaces: cards, tabs, menus, sheets, search. Translucent
+   surface + blur + light edge + top highlight. The solid line first is
+   the fallback for WebViews without color-mix. */
+html[data-glass="on"] .card,
+html[data-glass="on"] .tabs,
+html[data-glass="on"] .direction-toggle,
+html[data-glass="on"] .chat-filters,
+html[data-glass="on"] .emoji-panel,
+html[data-glass="on"] .msg-sheet,
+html[data-glass="on"] .msg-menu,
+html[data-glass="on"] #msgMenu,
+html[data-glass="on"] #chatMenu,
+html[data-glass="on"] .confirm-box,
+html[data-glass="on"] .full-view.crystal .settings-account,
+html[data-glass="on"] .full-view.crystal #settingsCard,
+html[data-glass="on"] .full-view.crystal #privacyCard,
+html[data-glass="on"] .full-view.crystal #accountCard,
+html[data-glass="on"] .full-view.crystal #profileCard,
+html[data-glass="on"] .full-view.crystal #themeCard,
+html[data-glass="on"] .full-view.crystal #msgPrivacyCard,
+html[data-glass="on"] .full-view.crystal #fontSizeCard,
+html[data-glass="on"] .full-view.crystal #msgSoundCard,
+html[data-glass="on"] .full-view.crystal #wordFxCard,
+html[data-glass="on"] .full-view.crystal #blockedCard {
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 66%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, .35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 14px 32px -18px rgba(15, 23, 42, .28);
+}
+/* Search inputs + letter bar: translucent only, no blur — they carry a
+   mask-image fade (letter bar) or an icon background that blur would
+   fight, and they sit on cards that already blur. */
+html[data-glass="on"] .search-row input[type="search"],
+html[data-glass="on"] #globalSearchInput,
+html[data-glass="on"] .chat-list-search input,
+html[data-glass="on"] .letter-jump {
+  background-color: var(--surface);
+  background-color: color-mix(in srgb, var(--surface) 72%, transparent);
+  border: 1px solid rgba(255, 255, 255, .35);
+}
+/* Messaging bottom bar (Chats / Stories / You): dark frosted pill. */
+html[data-glass="on"] .msg-bar {
+  background: var(--nav);
+  background: color-mix(in srgb, var(--nav) 74%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, .16);
+}
+/* Chat composer: frosted, rounded top. */
+html[data-glass="on"] .composer,
+html[data-glass="on"] body.chat-open .composer {
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, .32);
+  border-bottom: none;
+}
+/* Toast stays dark (white text) — dark glass, not light. */
+html[data-glass="on"] .toast {
+  background: rgba(15, 23, 42, .72);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, .22);
+}
+/* Chat bubbles, glass on: incoming = translucent surface (no blur, see
+   note at the top); own = keeps its theme gradient for white-text
+   contrast in every theme, + frosted edge and top highlight. */
+html[data-glass="on"] .msg-list li:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) {
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  border-color: rgba(255, 255, 255, .38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 6px 16px -10px rgba(15, 23, 42, .28);
+}
+html[data-glass="on"] .msg-list li.msg-own:not(.sticker):not(.emoji-only):not(.date-sep):not(.call-sys) {
+  background: var(--bubble-grad, var(--accent-grad));
+  border: 1px solid rgba(255, 255, 255, .32);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 8px 18px -8px rgba(15, 118, 110, .55);
+}
+/* Glass accent tint: only the glass chrome follows --glass-accent
+   (sliding tab pill, active chat filter, Messaging bar pill). The 7
+   themes and --accent itself are untouched. */
+html[data-glass="on"] .seg-ind { background: var(--glass-accent, var(--accent)); }
+html[data-glass="on"] .chat-filters .filter-btn.active { background: var(--glass-accent, var(--accent)); border-color: transparent; }
+html[data-glass="on"] .msg-bar-pill { background: var(--glass-accent, var(--accent)); background: color-mix(in srgb, var(--glass-accent, var(--accent)) 34%, transparent); }

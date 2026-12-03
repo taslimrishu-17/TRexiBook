@@ -703,6 +703,9 @@ mark.search-hit { background: #fde047; color: #0f172a; border-radius: 3px; paddi
 #chatMessages.wp-3 { background: linear-gradient(160deg, #faf5ff 0%, #ede9fe 100%); border-radius: 14px; }
 #chatMessages.wp-4 { background: linear-gradient(160deg, #eff6ff 0%, #dbeafe 100%); border-radius: 14px; }
 #chatMessages.wp-5 { background: linear-gradient(160deg, #1e293b 0%, #0f172a 100%); border-radius: 14px; }
+/* (?v=37) Glass mist: translucent white over the theme accent wash — the
+   default chat wallpaper choice in the Liquid Glass settings. */
+#chatMessages.wp-6 { background: linear-gradient(160deg, rgba(255, 255, 255, .6) 0%, var(--accent-soft) 100%); border-radius: 14px; }
 /* Reply / forward / link / translation inside a message */
 .msg-text { margin: 3px 0 0; white-space: pre-wrap; word-break: break-word; font-size: 15px; }
 .reply-quote { border-left: 3px solid var(--accent); background: rgba(13, 148, 136, .12); border-radius: 8px; padding: 6px 9px; margin-bottom: 5px; cursor: pointer; }
@@ -1158,7 +1161,7 @@ body.chat-open #chatMessages {
 }
 body.chat-open #chatMessages.wp-1, body.chat-open #chatMessages.wp-2,
 body.chat-open #chatMessages.wp-3, body.chat-open #chatMessages.wp-4,
-body.chat-open #chatMessages.wp-5 { background-image: none; }
+body.chat-open #chatMessages.wp-5, body.chat-open #chatMessages.wp-6 { background-image: none; }
 .msg-list li.msg-own {
   /* POC own bubble: keep the variable-based gradient (custom themes
      override it via --bubble-grad) — only the shadow is POC-specific. */

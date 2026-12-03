@@ -229,3 +229,106 @@
     if (window.ResizeObserver) new ResizeObserver(queue).observe(row);
   })();
 })();
+
+/* ---- Liquid Glass theme options (?v=37) ----
+   Wupp-style theme customisation, stored in localStorage only
+   ("trexibook-glass"). Visual only — no privacy change, no Ghost
+   Mode, no hidden ticks. The head boot script in index.html already
+   applied these before first paint; this module wires the Settings
+   UI and applies changes immediately. */
+(function () {
+  "use strict";
+  var KEY = "trexibook-glass";
+  var DEFAULTS = { glass: true, bubble: "rounded", tick: "classic", home: "classic", wallpaper: 0, accent: "" };
+  var BUBBLES = ["rounded", "squircle", "pill"];
+  var TICKS = ["classic", "dots"];
+  var HOMES = ["classic", "compact"];
+  var ACCENTS = ["#0d9488", "#0284c7", "#7c3aed", "#e11d48", "#d97706", "#059669"];
+
+  function load() {
+    var p = {};
+    try { p = JSON.parse(localStorage.getItem(KEY) || "null") || {}; } catch (e) { p = {}; }
+    var out = {};
+    out.glass = p.glass === false ? false : true;
+    out.bubble = BUBBLES.indexOf(p.bubble) !== -1 ? p.bubble : DEFAULTS.bubble;
+    out.tick = TICKS.indexOf(p.tick) !== -1 ? p.tick : DEFAULTS.tick;
+    out.home = HOMES.indexOf(p.home) !== -1 ? p.home : DEFAULTS.home;
+    out.wallpaper = (typeof p.wallpaper === "number" && p.wallpaper >= 0 && p.wallpaper <= 6) ? p.wallpaper : DEFAULTS.wallpaper;
+    out.accent = (typeof p.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(p.accent)) ? p.accent.toLowerCase() : "";
+    return out;
+  }
+  var prefs = load();
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) {} }
+
+  function apply() {
+    var h = document.documentElement;
+    h.setAttribute("data-glass", prefs.glass ? "on" : "off");
+    h.setAttribute("data-bubble", prefs.bubble);
+    h.setAttribute("data-tick", prefs.tick);
+    h.setAttribute("data-home", prefs.home);
+    if (prefs.accent) h.style.setProperty("--glass-accent", prefs.accent);
+    else h.style.removeProperty("--glass-accent");
+    applyWallpaperVisual();
+    syncUI();
+  }
+
+  /* Global default wallpaper: a per-chat wallpaper (or custom colour)
+     always wins — only touch #chatMessages when no per-chat wallpaper
+     is active. app.js applyWallpaper() reads the same key, so the
+     next chat open agrees with this. */
+  function applyWallpaperVisual() {
+    var el = document.getElementById("chatMessages");
+    if (!el) return;
+    var hasPerChat = false;
+    for (var i = 1; i <= 6; i++) if (el.classList.contains("wp-" + i)) { hasPerChat = true; break; }
+    if (el.style.background) hasPerChat = true;
+    if (hasPerChat) return;
+    for (var j = 1; j <= 6; j++) el.classList.remove("wp-" + j);
+    if (prefs.wallpaper > 0) el.classList.add("wp-" + prefs.wallpaper);
+  }
+
+  function mark(rowId, attr, value) {
+    var row = document.getElementById(rowId);
+    if (!row) return;
+    Array.prototype.forEach.call(row.querySelectorAll("[" + attr + "]"), function (b) {
+      var on = b.getAttribute(attr) === String(value);
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  function syncUI() {
+    mark("glassToggleRow", "data-glass", prefs.glass ? "on" : "off");
+    mark("glassBubbleRow", "data-glass-bubble", prefs.bubble);
+    mark("glassTickRow", "data-glass-tick", prefs.tick);
+    mark("glassHomeRow", "data-glass-home", prefs.home);
+    mark("glassWallpaperRow", "data-glass-wp", prefs.wallpaper);
+    mark("glassAccentRow", "data-glass-accent", prefs.accent);
+  }
+
+  function bind(rowId, attr, fn) {
+    var row = document.getElementById(rowId);
+    if (!row) return;
+    row.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[" + attr + "]") : null;
+      if (!b) return;
+      fn(b.getAttribute(attr));
+    });
+  }
+  bind("glassToggleRow", "data-glass", function (v) { prefs.glass = (v === "on"); save(); apply(); });
+  bind("glassBubbleRow", "data-glass-bubble", function (v) { if (BUBBLES.indexOf(v) !== -1) { prefs.bubble = v; save(); apply(); } });
+  bind("glassTickRow", "data-glass-tick", function (v) { if (TICKS.indexOf(v) !== -1) { prefs.tick = v; save(); apply(); } });
+  bind("glassHomeRow", "data-glass-home", function (v) { if (HOMES.indexOf(v) !== -1) { prefs.home = v; save(); apply(); } });
+  bind("glassWallpaperRow", "data-glass-wp", function (v) {
+    var n = parseInt(v, 10);
+    if (isNaN(n) || n < 0 || n > 6) return;
+    prefs.wallpaper = n; save(); apply();
+    /* Re-apply through app.js when a chat is open, so a per-chat
+       wallpaper (which wins) is respected exactly as on chat open. */
+    if (window.__tbApplyGlassWallpaper) { try { window.__tbApplyGlassWallpaper(); } catch (err) {} }
+  });
+  bind("glassAccentRow", "data-glass-accent", function (v) {
+    if (v === "" || ACCENTS.indexOf((v || "").toLowerCase()) !== -1) { prefs.accent = (v || "").toLowerCase(); save(); apply(); }
+  });
+
+  apply();
+})();
