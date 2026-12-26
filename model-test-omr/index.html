@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#f5f1e8" />
 <link rel="icon" href="data:," />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1120,6 +1121,183 @@
     .review-row,.r-bubble,.stat,.toggle button,.review-legend .dot{
       -webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
+
+  /* ================= v15 — অনেক থিম (theme picker) =================
+     প্রতিটা থিম শুধু রঙের ভ্যারিয়েবল বদলায়; রেজাল্টের সবুজ/লাল/অ্যাম্বার
+     গ্রেডিং হালকা থিমে হালকা-রূপে আর গাঢ় থিমে গাঢ়-রূপে সবসময় পরিষ্কার।
+     Auto = আগের মতোই ফোনের light/dark অনুসরণ করে। */
+  :root[data-theme="light"],
+  :root[data-theme="rose"],
+  :root[data-theme="sunset"],
+  :root[data-theme="golden"],
+  :root[data-theme="mint"],
+  :root[data-theme="sky"],
+  :root[data-theme="lavender"]{
+    color-scheme:light;
+    --ok-ink:#0a6e38; --ok-fill:#0f7f45;
+    --ok-grad:linear-gradient(145deg,#0a6e38 0%,#128a4b 100%);
+    --ok-soft:#e0f3e7; --ok-tint:#f2faf4; --ok-line:#b9e2c8; --ok-ring:rgba(15,127,69,.20);
+    --bad-ink:#b42318; --bad-fill:#c22e24;
+    --bad-grad:linear-gradient(145deg,#a61e14 0%,#d63c31 100%);
+    --bad-soft:#fdeae8; --bad-tint:#fff4f2; --bad-line:#f3c2bb; --bad-ring:rgba(194,46,36,.18);
+    --blank-ink:#86590a; --blank-fill:#e9a20b; --blank-on:#3d2b00;
+    --blank-grad:linear-gradient(145deg,#f4b61e 0%,#e09500 100%);
+    --blank-soft:#fdf0d0; --blank-tint:#fff9ea; --blank-line:#eed18c; --blank-ring:rgba(233,162,11,.30);
+    --green:var(--ok-ink); --green-soft:var(--ok-soft);
+    --red:var(--bad-ink); --red-soft:var(--bad-soft);
+    --amber:var(--blank-ink); --amber-soft:var(--blank-soft);
+    --row-shadow:0 .12rem .45rem rgba(24,45,36,.05);
+  }
+  :root[data-theme="dark"],
+  :root[data-theme="midnight"],
+  :root[data-theme="forest"],
+  :root[data-theme="violet"],
+  :root[data-theme="ocean"],
+  :root[data-theme="coffee"],
+  :root[data-theme="crimson"],
+  :root[data-theme="charcoal"]{
+    color-scheme:dark;
+    --ok-ink:#63dc97; --ok-fill:#159a56;
+    --ok-grad:linear-gradient(145deg,#0c7a40 0%,#159a56 100%);
+    --ok-soft:#163626; --ok-tint:#14291d; --ok-line:#275c3d; --ok-ring:rgba(99,220,151,.22);
+    --bad-ink:#ffa294; --bad-fill:#e05244;
+    --bad-grad:linear-gradient(145deg,#b92c22 0%,#dd4638 100%);
+    --bad-soft:#3d201b; --bad-tint:#2c1c19; --bad-line:#65352d; --bad-ring:rgba(255,162,148,.20);
+    --blank-ink:#f4c95c; --blank-fill:#e9a20b; --blank-on:#3d2b00;
+    --blank-grad:linear-gradient(145deg,#f4b61e 0%,#e09500 100%);
+    --blank-soft:#3a2f14; --blank-tint:#2a2312; --blank-line:#63501d; --blank-ring:rgba(244,201,92,.24);
+    --green:var(--ok-ink); --green-soft:var(--ok-soft);
+    --red:var(--bad-ink); --red-soft:var(--bad-soft);
+    --amber:var(--blank-ink); --amber-soft:var(--blank-soft);
+    --row-shadow:0 .12rem .45rem rgba(0,0,0,.28);
+  }
+  :root[data-theme="rose"]{
+    --bg:#faf0f2; --card:#fffafb; --card2:#f7e6ea; --ink:#33202a; --muted:#7a5a68;
+    --teal:#c2436e; --teal-dark:#9c2f56; --teal-soft:#f9dde6; --line:#eed3dc;
+    --deep:#7c2445;
+    --grad:linear-gradient(135deg,#8e2a4f 0%,#c2436e 100%);
+    --shadow:0 .45rem 1.4rem rgba(40,30,20,.12); --shadow-sm:0 .14rem .55rem rgba(40,30,20,.08);
+  }
+  :root[data-theme="sunset"]{
+    --bg:#fdf1e7; --card:#fffaf4; --card2:#fae8d8; --ink:#35231a; --muted:#7d5f4e;
+    --teal:#c24e1c; --teal-dark:#9a3d12; --teal-soft:#fbe3d0; --line:#f0d7c2;
+    --deep:#7a2f0e;
+    --grad:linear-gradient(135deg,#96400f 0%,#c6531d 100%);
+    --shadow:0 .45rem 1.4rem rgba(40,30,20,.12); --shadow-sm:0 .14rem .55rem rgba(40,30,20,.08);
+  }
+  :root[data-theme="golden"]{
+    --bg:#faf3df; --card:#fffdf4; --card2:#f4ead0; --ink:#33290f; --muted:#75643c;
+    --teal:#966e06; --teal-dark:#7d5c04; --teal-soft:#f3e5bb; --line:#e8d9ac;
+    --deep:#5f4503;
+    --grad:linear-gradient(135deg,#7d5c04 0%,#966e06 100%);
+    --shadow:0 .45rem 1.4rem rgba(40,30,20,.12); --shadow-sm:0 .14rem .55rem rgba(40,30,20,.08);
+  }
+  :root[data-theme="mint"]{
+    --bg:#e9f7f0; --card:#fbfefc; --card2:#dcf0e6; --ink:#173028; --muted:#527366;
+    --teal:#0b7a57; --teal-dark:#086647; --teal-soft:#d3efe0; --line:#c4e4d4;
+    --deep:#06503a;
+    --grad:linear-gradient(135deg,#086647 0%,#0e8a63 100%);
+    --shadow:0 .45rem 1.4rem rgba(40,30,20,.12); --shadow-sm:0 .14rem .55rem rgba(40,30,20,.08);
+  }
+  :root[data-theme="sky"]{
+    --bg:#eaf3fb; --card:#fbfdff; --card2:#dfeef9; --ink:#16283a; --muted:#546b80;
+    --teal:#1673b8; --teal-dark:#0f5a92; --teal-soft:#d6eaf8; --line:#c8dff0;
+    --deep:#0b4470;
+    --grad:linear-gradient(135deg,#0f5a92 0%,#1673b8 100%);
+    --shadow:0 .45rem 1.4rem rgba(40,30,20,.12); --shadow-sm:0 .14rem .55rem rgba(40,30,20,.08);
+  }
+  :root[data-theme="lavender"]{
+    --bg:#f1eefb; --card:#fdfbff; --card2:#e7e1f7; --ink:#28203e; --muted:#665c85;
+    --teal:#6d4fc2; --teal-dark:#563aa3; --teal-soft:#e3dbf8; --line:#d8cff0;
+    --deep:#422b80;
+    --grad:linear-gradient(135deg,#563aa3 0%,#7556cc 100%);
+    --shadow:0 .45rem 1.4rem rgba(40,30,20,.12); --shadow-sm:0 .14rem .55rem rgba(40,30,20,.08);
+  }
+  :root[data-theme="midnight"]{
+    --bg:#0a1224; --card:#121e38; --card2:#182747; --ink:#e8eefc; --muted:#a3b4d4;
+    --teal:#3f7fd9; --teal-dark:#93bcff; --teal-soft:#1c2f55; --line:#263a63;
+    --deep:#122a52;
+    --grad:linear-gradient(135deg,#16325e 0%,#2f66b8 100%);
+    --shadow:0 .45rem 1.4rem rgba(0,0,0,.5); --shadow-sm:0 .14rem .55rem rgba(0,0,0,.42);
+  }
+  :root[data-theme="forest"]{
+    --bg:#0b1a12; --card:#13261b; --card2:#193122; --ink:#e9f5ec; --muted:#a4c0ac;
+    --teal:#259153; --teal-dark:#7fd8a4; --teal-soft:#173a27; --line:#24452f;
+    --deep:#0f3d26;
+    --grad:linear-gradient(135deg,#14532f 0%,#1e7a45 100%);
+    --shadow:0 .45rem 1.4rem rgba(0,0,0,.5); --shadow-sm:0 .14rem .55rem rgba(0,0,0,.42);
+  }
+  :root[data-theme="violet"]{
+    --bg:#150f26; --card:#201638; --card2:#281d47; --ink:#f0eafd; --muted:#b3a6d6;
+    --teal:#8b5cf6; --teal-dark:#c4a8ff; --teal-soft:#2e2154; --line:#3a2c66;
+    --deep:#341b6e;
+    --grad:linear-gradient(135deg,#4c2a99 0%,#7c4de0 100%);
+    --shadow:0 .45rem 1.4rem rgba(0,0,0,.5); --shadow-sm:0 .14rem .55rem rgba(0,0,0,.42);
+  }
+  :root[data-theme="ocean"]{
+    --bg:#06202b; --card:#0b2f3d; --card2:#103c4d; --ink:#e6f4f8; --muted:#9fc2cf;
+    --teal:#0e82a0; --teal-dark:#6fd3ec; --teal-soft:#0e3d4f; --line:#1a4c61;
+    --deep:#07455c;
+    --grad:linear-gradient(135deg,#075a73 0%,#0e82a0 100%);
+    --shadow:0 .45rem 1.4rem rgba(0,0,0,.5); --shadow-sm:0 .14rem .55rem rgba(0,0,0,.42);
+  }
+  :root[data-theme="coffee"]{
+    --bg:#1d130e; --card:#2b1d15; --card2:#36261b; --ink:#f5e9dd; --muted:#c4a98f;
+    --teal:#a96a32; --teal-dark:#e8b07d; --teal-soft:#3d2a1c; --line:#4a3423;
+    --deep:#4a2c14;
+    --grad:linear-gradient(135deg,#5c3a1c 0%,#9c622c 100%);
+    --shadow:0 .45rem 1.4rem rgba(0,0,0,.5); --shadow-sm:0 .14rem .55rem rgba(0,0,0,.42);
+  }
+  :root[data-theme="crimson"]{
+    --bg:#200a10; --card:#2f1019; --card2:#3b1621; --ink:#fbe9ec; --muted:#d3a3ad;
+    --teal:#d63a52; --teal-dark:#ff9dab; --teal-soft:#471c28; --line:#552633;
+    --deep:#5c1224;
+    --grad:linear-gradient(135deg,#6e162c 0%,#b02a42 100%);
+    --shadow:0 .45rem 1.4rem rgba(0,0,0,.5); --shadow-sm:0 .14rem .55rem rgba(0,0,0,.42);
+  }
+  :root[data-theme="charcoal"]{
+    --bg:#101012; --card:#1b1b1e; --card2:#242428; --ink:#f2f2f4; --muted:#a8a8b0;
+    --teal:#6b7280; --teal-dark:#c3c9d4; --teal-soft:#2a2d33; --line:#33363d;
+    --deep:#26282c;
+    --grad:linear-gradient(135deg,#2e3036 0%,#4b5058 100%);
+    --shadow:0 .45rem 1.4rem rgba(0,0,0,.5); --shadow-sm:0 .14rem .55rem rgba(0,0,0,.42);
+  }
+
+  /* রেজাল্টের বড় কার্ড ও টোস্ট থিমের গাঢ় রঙে — ভিতরের সবুজ/লাল/অ্যাম্বার
+     পরিসংখ্যান সব থিমেই আলাদা করে চোখে পড়ে */
+  .result-score{background:linear-gradient(155deg,
+    color-mix(in srgb,var(--deep) 86%,#000) 0%,var(--deep) 58%,
+    color-mix(in srgb,var(--deep) 78%,var(--teal)) 130%)}
+  .result-score .grade{color:#fff}
+  .toast{background:var(--deep);color:#fff}
+  .sheet-overlay{background:color-mix(in srgb,var(--deep) 55%,transparent)}
+
+  /* থিম বাছাইয়ের গ্রিড */
+  .theme-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin:.6rem 0 .2rem}
+  @media (min-width:560px){.theme-grid{grid-template-columns:repeat(4,1fr)}}
+  .theme-opt{background:var(--card2);border:1.5px solid var(--line);border-radius:1rem;
+    padding:.45rem .45rem .5rem;min-height:0;text-align:center;
+    transition:border-color .15s,box-shadow .15s,transform .1s}
+  .theme-opt:active{transform:scale(.97)}
+  .theme-opt.active{border-color:var(--teal);
+    box-shadow:0 0 0 .16rem var(--teal-soft),var(--shadow-sm)}
+  .theme-prev{position:relative;display:block;height:3.35rem;border-radius:.7rem;
+    overflow:hidden;border:1px solid rgba(0,0,0,.08)}
+  .theme-prev .tp-card{position:absolute;left:.45rem;right:.45rem;top:.42rem;
+    height:1.12rem;border-radius:.34rem;box-shadow:0 .1rem .3rem rgba(0,0,0,.14)}
+  .theme-prev .tp-bar{position:absolute;left:.45rem;bottom:.48rem;width:52%;
+    height:.5rem;border-radius:999px}
+  .theme-prev .tp-dot{position:absolute;right:.5rem;bottom:.38rem;width:.72rem;
+    height:.72rem;border-radius:50%;box-shadow:inset 0 0 0 .14rem rgba(255,255,255,.85)}
+  .theme-prev .tp-check{position:absolute;top:.3rem;right:.3rem;width:1.25rem;
+    height:1.25rem;border-radius:50%;color:#fff;font-size:.78rem;font-weight:800;
+    display:none;align-items:center;justify-content:center;line-height:1;
+    box-shadow:0 .12rem .35rem rgba(0,0,0,.3)}
+  .theme-opt.active .tp-check{display:flex}
+  .theme-name{display:block;margin-top:.42rem;font-size:.84rem;font-weight:700;
+    color:var(--ink);line-height:1.25}
+  .theme-opt.active .theme-name{color:var(--teal-dark)}
+  @media (prefers-reduced-motion: reduce){.theme-opt{transition:none}}
 </style>
 </head>
 <body>
@@ -1200,7 +1378,8 @@
       </div></div>
       <div class="set-row"><div class="grow">
         <div class="t" data-bn="থিম">Theme</div>
-        <div class="seg" id="set-theme"></div>
+        <div class="d" data-bn="যেকোনো একটা বেছে নাও — পুরো অ্যাপ সঙ্গে সঙ্গে সেই রঙে বদলে যাবে।">Pick any one — the whole app changes to that colour right away.</div>
+        <div class="theme-grid" id="set-theme" role="group" aria-label="Theme" data-bn-aria="থিম"></div>
       </div></div>
       <div class="set-row"><div class="grow">
         <div class="t" data-bn="লেখার আকার">Font size</div>
@@ -1441,6 +1620,50 @@ function fmtDate(iso){
 }
 function uid(){ return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
 function $(sel){ return document.querySelector(sel); }
+
+/* ================= থিমের তালিকা (Settings → Appearance) =================
+   bg/card/accent শুধু বাছাই-কার্ডের ছোট প্রিভিউর জন্য; আসল রঙ CSS-এ
+   [data-theme] অনুযায়ী। Auto = ফোনের light/dark অনুসরণ (আগের আচরণ)। */
+var THEMES = [
+  {id:"auto",     en:"Auto",     bn:"অটো",       fullEn:"Auto (follow phone)", fullBn:"অটো (ফোন অনুযায়ী)",
+   bg:"linear-gradient(90deg,#f5f1e8 50%,#101714 50%)",
+   card:"linear-gradient(90deg,#fffdf8 50%,#1a2420 50%)", accent:"#0a6b5c"},
+  {id:"light",    en:"Light",    bn:"হালকা",     fullEn:"Light", fullBn:"হালকা",
+   bg:"#f5f1e8", card:"#fffdf8", accent:"#0a6b5c"},
+  {id:"dark",     en:"Dark",     bn:"ডার্ক",      fullEn:"Dark", fullBn:"ডার্ক",
+   bg:"#101714", card:"#1a2420", accent:"#2bb79b"},
+  {id:"midnight", en:"Midnight", bn:"মিডনাইট",   fullEn:"Midnight Blue", fullBn:"মিডনাইট নীল",
+   bg:"#0a1224", card:"#121e38", accent:"#3f7fd9"},
+  {id:"forest",   en:"Forest",   bn:"বন",        fullEn:"Forest Green", fullBn:"বন সবুজ",
+   bg:"#0b1a12", card:"#13261b", accent:"#259153"},
+  {id:"ocean",    en:"Ocean",    bn:"সমুদ্র",    fullEn:"Ocean", fullBn:"সমুদ্র",
+   bg:"#06202b", card:"#0b2f3d", accent:"#0e82a0"},
+  {id:"violet",   en:"Violet",   bn:"বেগুনি",    fullEn:"Purple / Violet", fullBn:"বেগুনি",
+   bg:"#150f26", card:"#201638", accent:"#8b5cf6"},
+  {id:"crimson",  en:"Crimson",  bn:"ক্রিমসন",   fullEn:"Crimson Red", fullBn:"গাঢ় লাল",
+   bg:"#200a10", card:"#2f1019", accent:"#d63a52"},
+  {id:"coffee",   en:"Coffee",   bn:"কফি",       fullEn:"Coffee Brown", fullBn:"কফি বাদামি",
+   bg:"#1d130e", card:"#2b1d15", accent:"#a96a32"},
+  {id:"charcoal", en:"Charcoal", bn:"চারকোল",    fullEn:"Charcoal Black", fullBn:"চারকোল কালো",
+   bg:"#101012", card:"#1b1b1e", accent:"#6b7280"},
+  {id:"rose",     en:"Rose",     bn:"গোলাপি",    fullEn:"Rose", fullBn:"গোলাপি",
+   bg:"#faf0f2", card:"#fffafb", accent:"#c2436e"},
+  {id:"sunset",   en:"Sunset",   bn:"সূর্যাস্ত", fullEn:"Sunset Orange", fullBn:"সূর্যাস্ত কমলা",
+   bg:"#fdf1e7", card:"#fffaf4", accent:"#c24e1c"},
+  {id:"golden",   en:"Golden",   bn:"সোনালি",    fullEn:"Golden", fullBn:"সোনালি",
+   bg:"#faf3df", card:"#fffdf4", accent:"#966e06"},
+  {id:"mint",     en:"Mint",     bn:"মিন্ট",     fullEn:"Mint", fullBn:"মিন্ট",
+   bg:"#e9f7f0", card:"#fbfefc", accent:"#0b7a57"},
+  {id:"sky",      en:"Sky",      bn:"আকাশি",     fullEn:"Sky", fullBn:"আকাশি",
+   bg:"#eaf3fb", card:"#fbfdff", accent:"#1673b8"},
+  {id:"lavender", en:"Lavender", bn:"ল্যাভেন্ডার", fullEn:"Lavender", fullBn:"ল্যাভেন্ডার",
+   bg:"#f1eefb", card:"#fdfbff", accent:"#6d4fc2"}
+];
+var THEME_IDS = THEMES.map(function(t){ return t.id; });
+function themeById(id){
+  for(var i=0;i<THEMES.length;i++) if(THEMES[i].id===id) return THEMES[i];
+  return THEMES[0];
+}
 
 /* ================= state (session only; backup export/import keeps it) ================= */
 /* উত্তরমালা পড়ার ম্যাপ — catalogueTests() শুরুতেই parseAnswers() ডাকে বলে এটা আগে থাকতে হবে */
@@ -2092,10 +2315,39 @@ function applyLanguage(){
 }
 function applySettings(){
   var st = state.settings;
-  if(st.theme==="dark" || st.theme==="light")
-    document.documentElement.setAttribute("data-theme", st.theme);
-  else document.documentElement.removeAttribute("data-theme");
+  /* পুরনো সেটিংসের auto/light/dark আগের মতোই; নতুন থিমগুলোও একই পথে।
+     auto হলে data-theme থাকে না — ফোনের light/dark-ই চলবে। */
+  if(THEME_IDS.indexOf(st.theme) < 0) st.theme = "auto";
+  if(st.theme === "auto")
+    document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.setAttribute("data-theme", st.theme);
   document.documentElement.setAttribute("data-font", st.fontSize || "m");
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if(meta){
+    var th = themeById(st.theme);
+    var bg = th.bg;
+    if(st.theme === "auto")
+      bg = (window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches)
+           ? "#101714" : "#f5f1e8";
+    meta.setAttribute("content", bg);
+  }
+}
+function themeGridHtml(current){
+  return THEMES.map(function(t){
+    var active = current === t.id;
+    return '<button type="button" class="theme-opt' + (active ? " active" : "") +
+      '" data-action="set-seg" data-seg="theme" data-val="' + t.id +
+      '" aria-pressed="' + (active ? "true" : "false") +
+      '" aria-label="' + esc(L(t.fullEn, t.fullBn)) + '">' +
+      '<span class="theme-prev" style="background:' + t.bg + '">' +
+        '<span class="tp-card" style="background:' + t.card + '"></span>' +
+        '<span class="tp-bar" style="background:' + t.accent + '"></span>' +
+        '<span class="tp-dot" style="background:' + t.accent + '"></span>' +
+        '<span class="tp-check" style="background:' + t.accent + '">\u2713</span>' +
+      '</span>' +
+      '<span class="theme-name">' + esc(L(t.en, t.bn)) + '</span></button>';
+  }).join("");
 }
 function segHtml(id, options, current){
   return options.map(function(o){
@@ -2107,9 +2359,7 @@ function renderSettings(){
   var st = state.settings;
   $("#set-language").innerHTML = segHtml("language",
     [["en","English"],["bn","বাংলা"]], st.language || "en");
-  $("#set-theme").innerHTML = segHtml("theme",
-    [["auto",L("Auto","অটো")],["light",L("Light","হালকা")],
-     ["dark",L("Dark","ডার্ক")]], st.theme);
+  $("#set-theme").innerHTML = themeGridHtml(st.theme);
   $("#set-font").innerHTML = segHtml("fontSize",
     [["s",L("Small","ছোট")],["m",L("Medium","মাঝারি")],
      ["l",L("Large","বড়")]], st.fontSize);
@@ -3888,7 +4138,7 @@ function sanitizeImport(data){
              : [],
            settings:{
              target: (target>=1 && target<=100) ? target : 80,
-             theme: ["auto","light","dark"].indexOf(ds.theme)>=0 ? ds.theme : "auto",
+             theme: THEME_IDS.indexOf(ds.theme)>=0 ? ds.theme : "auto",
              fontSize: ["s","m","l"].indexOf(ds.fontSize)>=0 ? ds.fontSize : "m",
              vibrate: ds.vibrate !== false,
              defaultNegative: !!ds.defaultNegative,
