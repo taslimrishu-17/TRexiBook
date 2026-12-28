@@ -1862,8 +1862,218 @@
     border:1px solid rgba(255,255,255,.55);color:#fff;
     box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .65rem 1.8rem rgba(38,64,124,.35)}
 
+  /* ================= v18 — Aurora হালকা (lag fix) =================
+     Galaxy M14-এ স্লো/ল্যাগের কারণ ছিল: tab bar ও sticky bar-এর
+     backdrop blur (স্ক্রলের প্রতি ফ্রেমে নিচের পুরো পেজ আবার blur),
+     background-attachment:fixed-সহ তিনটা বিশাল radial gradient,
+     আর ১০০টা কার্ড/সারি/বাবলের প্রতিটায় gradient + নরম shadow।
+     এখন: blur কোথাও নেই, background একটাই static linear gradient
+     (fixed নয়), repeated জিনিসে shadow/gradient নেই — সমতল
+     প্রায়-অস্বচ্ছ সাদা আর সাদা ঘেরেই কাচের ভাব থাকে। রঙ, গ্রেডিং
+     আর বাকি থিম আগের মতোই। */
+  :root[data-theme="aurora"]{
+    --card:rgba(255,255,255,.82); --card2:rgba(255,255,255,.60);
+    --shadow:0 .3rem .9rem rgba(38,84,124,.16); --shadow-sm:none;
+    --row-shadow:none;
+    --glass:rgba(255,255,255,.80);
+    --glass-strong:rgba(255,255,255,.96);
+  }
+  :root[data-theme="aurora"] body{background:transparent}
+  /* অরোরা gradient একটা fixed layer-এ: একবার raster হয়ে compositor-এ
+     থাকে, স্ক্রলে repaint হয় না — অথচ সব রঙ viewport-এই দেখা যায় */
+  :root[data-theme="aurora"] body::before{
+    content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:linear-gradient(160deg,#d9f2e2 0%,#d7ecf7 50%,#e6defa 100%)}
+  :root[data-theme="aurora"] .pause-overlay{
+    background:linear-gradient(160deg,#d9f2e2 0%,#d7ecf7 50%,#e6defa 100%)}
+  :root[data-theme="aurora"] section:not([hidden]){animation:none}
+  :root[data-theme="aurora"] .tabs,
+  :root[data-theme="aurora"] .home-tools,
+  :root[data-theme="aurora"] .exam-bar,
+  :root[data-theme="aurora"] .card-menu,
+  :root[data-theme="aurora"] .sheet,
+  :root[data-theme="aurora"] .modal,
+  :root[data-theme="aurora"] .sheet-overlay,
+  :root[data-theme="aurora"] .overlay{
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+
+  /* ভাসমান/sticky বার: blur-এর বদলে প্রায়-অস্বচ্ছ সমতল রঙ */
+  :root[data-theme="aurora"] .tabs{
+    background:rgba(242,250,246,.97);
+    box-shadow:0 -.2rem .6rem rgba(38,84,124,.12)}
+  :root[data-theme="aurora"] .tabs button.active{box-shadow:none}
+  :root[data-theme="aurora"] .home-tools,
+  :root[data-theme="aurora"] .exam-bar{
+    background:rgba(235,247,241,.97);box-shadow:none}
+  :root[data-theme="aurora"] .card-menu{
+    background:rgba(255,255,255,.98);box-shadow:var(--shadow)}
+  :root[data-theme="aurora"] .sheet-overlay,
+  :root[data-theme="aurora"] .overlay{background:rgba(24,48,86,.45)}
+  :root[data-theme="aurora"] .sheet,
+  :root[data-theme="aurora"] .modal{
+    background:rgba(250,253,251,.98);box-shadow:var(--shadow)}
+  :root[data-theme="aurora"] .sheet-row{background:rgba(255,255,255,.55)}
+  :root[data-theme="aurora"] .sheet-row:nth-child(even){background:rgba(255,255,255,.85)}
+
+  /* কার্ড ও repeated পৃষ্ঠ: সমতল, shadow ছাড়া */
+  :root[data-theme="aurora"] .card,
+  :root[data-theme="aurora"] .stat-tile,
+  :root[data-theme="aurora"] .omr,
+  :root[data-theme="aurora"] .app-head{
+    background:rgba(255,255,255,.80);box-shadow:none}
+  :root[data-theme="aurora"] .continue-card{
+    background:rgba(214,242,230,.88);box-shadow:none}
+  :root[data-theme="aurora"] .tile-ico,
+  :root[data-theme="aurora"] .set-ico{
+    background:rgba(176,240,219,.65);box-shadow:none}
+  :root[data-theme="aurora"] .tile-ico.amber-ico{background:var(--blank-soft)}
+  :root[data-theme="aurora"] .badge{background:var(--teal-soft)}
+  :root[data-theme="aurora"] .badge.ok{background:var(--ok-soft)}
+  :root[data-theme="aurora"] .badge.warn{background:var(--blank-soft)}
+  :root[data-theme="aurora"] .score-pill{background:rgba(255,255,255,.65)}
+  :root[data-theme="aurora"] .notice{background:rgba(253,240,208,.88);box-shadow:none}
+  :root[data-theme="aurora"] .head-bubbles span{
+    background:rgba(255,255,255,.65);box-shadow:none}
+  :root[data-theme="aurora"] .btn{box-shadow:none}
+  :root[data-theme="aurora"] .btn.ghost{background:rgba(255,255,255,.82);box-shadow:none}
+  :root[data-theme="aurora"] .btn.danger{background:var(--bad-soft);box-shadow:none}
+  :root[data-theme="aurora"] .search-box{
+    background:rgba(255,255,255,.90);box-shadow:none}
+  :root[data-theme="aurora"] .chips button{
+    background:rgba(255,255,255,.80);box-shadow:none}
+  :root[data-theme="aurora"] .chips button.active{box-shadow:none}
+  :root[data-theme="aurora"] .group-head .g-count{background:var(--teal-soft)}
+  :root[data-theme="aurora"] .group-head.keyless-head .g-count{background:var(--blank-soft)}
+  :root[data-theme="aurora"] .test-num{
+    background:rgba(255,255,255,.88);box-shadow:none}
+  :root[data-theme="aurora"] .test-card.keyed .test-num{box-shadow:none}
+  :root[data-theme="aurora"] .test-card.keyless .test-num{background:rgba(255,255,255,.45)}
+  :root[data-theme="aurora"] .test-card:active{background:rgba(255,255,255,.92)}
+  :root[data-theme="aurora"] .menu-btn{background:rgba(255,255,255,.65);box-shadow:none}
+  :root[data-theme="aurora"] .progress-track,
+  :root[data-theme="aurora"] .goal-track,
+  :root[data-theme="aurora"] .bar-track,
+  :root[data-theme="aurora"] .stat-tile .goal-track{
+    background:rgba(255,255,255,.62);box-shadow:none}
+  :root[data-theme="aurora"] .progress-fill,
+  :root[data-theme="aurora"] .goal-fill,
+  :root[data-theme="aurora"] .bar-fill{box-shadow:none}
+  :root[data-theme="aurora"] .section-head{
+    background:rgba(255,255,255,.72);box-shadow:none}
+  :root[data-theme="aurora"] .section-head .sec-range,
+  :root[data-theme="aurora"] .nav-group-head .sec-range{background:rgba(255,255,255,.78)}
+
+  /* পরীক্ষার বাবল (৪০০টা পর্যন্ত): সমতল, shadow/gradient ছাড়া */
+  :root[data-theme="aurora"] .bubble{
+    background:rgba(255,255,255,.88);
+    border:1.5px solid rgba(38,84,124,.20);box-shadow:none;
+    transition:background-color .12s,color .12s,border-color .12s,transform .12s}
+  :root[data-theme="aurora"] .bubble.selected{box-shadow:none}
+  :root[data-theme="aurora"] .flag-btn{background:rgba(255,255,255,.65);box-shadow:none}
+  :root[data-theme="aurora"] .flag-btn.on{background:var(--blank-soft)}
+  :root[data-theme="aurora"] .nav-cell{background:rgba(255,255,255,.88);box-shadow:none}
+  :root[data-theme="aurora"] .nav-cell.answered{box-shadow:none}
+  :root[data-theme="aurora"] .nav-close{background:rgba(255,255,255,.80)}
+
+  /* রেজাল্ট: বড় কার্ড একটাই, হালকা shadow; বাকি সমতল */
+  :root[data-theme="aurora"] .result-score{
+    background:linear-gradient(150deg,#065f50 0%,#0a5a82 52%,#4c37a0 118%);
+    box-shadow:0 .4rem 1rem rgba(38,64,124,.28)}
+  :root[data-theme="aurora"] .stat.ok,
+  :root[data-theme="aurora"] .stat.bad,
+  :root[data-theme="aurora"] .stat.blank{
+    box-shadow:inset 0 .2rem 0 var(--st-fill,var(--teal))}
+  :root[data-theme="aurora"] .stat.ok{background:var(--ok-soft)}
+  :root[data-theme="aurora"] .stat.bad{background:var(--bad-soft)}
+  :root[data-theme="aurora"] .stat.blank{background:var(--blank-soft)}
+  :root[data-theme="aurora"] .result-score .stat.ok{background:rgba(52,211,130,.20)}
+  :root[data-theme="aurora"] .result-score .stat.bad{background:rgba(255,107,92,.18)}
+  :root[data-theme="aurora"] .result-score .stat.blank{background:rgba(245,183,49,.22)}
+  :root[data-theme="aurora"] .target-note{box-shadow:none}
+  :root[data-theme="aurora"] .toggle,
+  :root[data-theme="aurora"] #review-card .toggle{
+    background:rgba(255,255,255,.80);box-shadow:none}
+  :root[data-theme="aurora"] .toggle button.f-ok{background:var(--ok-soft)}
+  :root[data-theme="aurora"] .toggle button.f-wrong{background:var(--bad-soft)}
+  :root[data-theme="aurora"] .toggle button.f-blank{background:var(--blank-soft)}
+  :root[data-theme="aurora"] .toggle button.active{box-shadow:none}
+  :root[data-theme="aurora"] .legend-bubble{
+    background:rgba(255,255,255,.88);box-shadow:none}
+  :root[data-theme="aurora"] .legend-bubble.ringed{background:var(--ok-soft);box-shadow:none}
+
+  /* উত্তরপত্রের ১০০ সারি: status-রঙের সমতল আভা + রঙিন ঘের,
+     ভিতরের বাবল/মেডেলিয়ন/pill-এ gradient-shadow নেই */
+  :root[data-theme="aurora"] .review-row,
+  :root[data-theme="aurora"] .review-row.is-ok,
+  :root[data-theme="aurora"] .review-row.is-bad,
+  :root[data-theme="aurora"] .review-row.is-blank,
+  :root[data-theme="aurora"] .review-row.is-nokey{
+    background:var(--st-soft);border:1px solid var(--st-line);box-shadow:none}
+  :root[data-theme="aurora"] .review-row.is-nokey{background:rgba(255,255,255,.72)}
+  :root[data-theme="aurora"] .review-row .qnum,
+  :root[data-theme="aurora"] .review-row.is-ok .qnum,
+  :root[data-theme="aurora"] .review-row.is-bad .qnum,
+  :root[data-theme="aurora"] .review-row.is-blank .qnum,
+  :root[data-theme="aurora"] .review-row.is-nokey .qnum{
+    background:rgba(255,255,255,.88);border:1px solid var(--st-line);
+    color:var(--st-ink);box-shadow:none}
+  :root[data-theme="aurora"] .r-bubble{
+    background:rgba(255,255,255,.88);
+    border:1.5px solid rgba(38,84,124,.20);box-shadow:none}
+  :root[data-theme="aurora"] .r-bubble.pick-ok{background:var(--ok-fill);box-shadow:none}
+  :root[data-theme="aurora"] .r-bubble.pick-bad{background:var(--bad-fill);box-shadow:none}
+  :root[data-theme="aurora"] .r-bubble.pick-neutral{box-shadow:none}
+  :root[data-theme="aurora"] .r-bubble.is-key{
+    background:rgba(255,255,255,.92);box-shadow:none}
+  :root[data-theme="aurora"] .key-check{background:var(--ok-fill);box-shadow:none}
+  :root[data-theme="aurora"] .mark-pill{
+    background:rgba(255,255,255,.88);border:1px solid var(--st-line);
+    color:var(--st-ink);box-shadow:none}
+  :root[data-theme="aurora"] .mark-ico{box-shadow:none}
+  :root[data-theme="aurora"] .review-row.is-ok .mark-ico{background:var(--ok-fill)}
+  :root[data-theme="aurora"] .review-row.is-bad .mark-ico{background:var(--bad-fill)}
+  :root[data-theme="aurora"] .review-row.is-blank .mark-ico{background:var(--blank-fill)}
+  :root[data-theme="aurora"] .review-note .key-txt,
+  :root[data-theme="aurora"] .review-note .mine-ok-txt{background:var(--ok-soft)}
+  :root[data-theme="aurora"] .review-note .mine-bad-txt{background:var(--bad-soft)}
+
+  /* সার্বিক / ভুলের খাতা / সেটিংস / ফর্ম */
+  :root[data-theme="aurora"] .overall-grid .stat{
+    background:var(--teal-soft);box-shadow:none}
+  :root[data-theme="aurora"] .overall-grid .stat:nth-child(2){background:var(--blank-soft)}
+  :root[data-theme="aurora"] .overall-grid .stat:nth-child(3){background:var(--ok-soft)}
+  :root[data-theme="aurora"] .overall-grid .stat:nth-child(4){background:var(--bad-soft)}
+  :root[data-theme="aurora"] .achieve{
+    background:rgba(255,255,255,.55);filter:none}
+  :root[data-theme="aurora"] .achieve.earned{background:var(--blank-soft);box-shadow:none}
+  :root[data-theme="aurora"] .miss-chip{background:var(--bad-soft);box-shadow:none}
+  :root[data-theme="aurora"] .miss-chip.blank-miss{background:var(--blank-soft)}
+  :root[data-theme="aurora"] .seg{background:rgba(255,255,255,.55);box-shadow:none}
+  :root[data-theme="aurora"] .seg button.active{box-shadow:none}
+  :root[data-theme="aurora"] .switch input{background:rgba(255,255,255,.72);box-shadow:none}
+  :root[data-theme="aurora"] .set-input,
+  :root[data-theme="aurora"] .target-edit input,
+  :root[data-theme="aurora"] label.field input[type=text],
+  :root[data-theme="aurora"] label.field input[type=number],
+  :root[data-theme="aurora"] label.field textarea{
+    background:rgba(255,255,255,.88);box-shadow:none}
+  :root[data-theme="aurora"] .check,
+  :root[data-theme="aurora"] .neg-row{background:rgba(255,255,255,.62);box-shadow:none}
+  :root[data-theme="aurora"] .parse-preview{background:var(--teal-soft)}
+  :root[data-theme="aurora"] .theme-opt{background:rgba(255,255,255,.78);box-shadow:none}
+  :root[data-theme="aurora"] .theme-opt.active{
+    box-shadow:0 0 0 .18rem rgba(11,124,134,.28)}
+  :root[data-theme="aurora"] .form-error,
+  :root[data-theme="aurora"] .set-error,
+  :root[data-theme="aurora"] .time-warn{background:var(--bad-soft)}
+  :root[data-theme="aurora"] .time-chip{background:rgba(255,255,255,.82);box-shadow:none}
+  :root[data-theme="aurora"] .time-chip.active{box-shadow:none}
+  :root[data-theme="aurora"] .preexam-summary{background:var(--teal-soft)}
+  :root[data-theme="aurora"] .toast{box-shadow:0 .3rem .9rem rgba(38,64,124,.30)}
+
   @media print{
     :root[data-theme="aurora"] body{background:#fff}
+    :root[data-theme="aurora"] body::before{display:none}
     :root[data-theme="aurora"] .card,
     :root[data-theme="aurora"] .review-row,
     :root[data-theme="aurora"] .omr{background:#fff;border-color:#d9d9d9;box-shadow:none}
