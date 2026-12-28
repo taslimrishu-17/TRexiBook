@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="aurora">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<meta name="theme-color" content="#d8efe4" />
+<meta name="theme-color" content="#f5f1e8" />
 <link rel="icon" href="data:," />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -261,10 +261,8 @@
   .review-row.is-blank{background:var(--amber-soft);border-color:var(--amber)}
   .review-row.is-nokey{background:var(--card2);border-color:var(--line)}
   .review-row .qnum{width:2.75rem;height:2.75rem;flex:none;border-radius:50%;display:flex;
-    align-items:center;justify-content:center;color:#fff;background:var(--muted);font-size:1.125rem}
-  .review-row.is-ok .qnum{background:var(--ok-fill)}
-  .review-row.is-bad .qnum{background:var(--bad-fill)}
-  .review-row.is-blank .qnum{background:var(--blank-fill)}
+    align-items:center;justify-content:center;color:var(--ink);background:var(--card);
+    border:0.0625rem solid var(--line);font-size:1.125rem}
   .review-main{flex:1;min-width:0}
   .review-bubbles{display:flex;gap:0.4375rem}
   .r-bubble{width:2.375rem;height:2.375rem;border-radius:50%;border:0.1562rem solid var(--line);
@@ -1037,16 +1035,9 @@
   .review-row.is-nokey{background:linear-gradient(92deg,var(--card2) 0%,var(--card) 70%);
     border-color:var(--line);border-left-color:var(--muted)}
 
-  /* প্রশ্ন-নম্বরের বৃত্ত */
-  .review-row .qnum{box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
-  .review-row.is-ok .qnum{background:var(--ok-grad);color:#fff;
-    box-shadow:0 0 0 .22rem var(--ok-ring),inset 0 1px 0 rgba(255,255,255,.35)}
-  .review-row.is-bad .qnum{background:var(--bad-grad);color:#fff;
-    box-shadow:0 0 0 .22rem var(--bad-ring),inset 0 1px 0 rgba(255,255,255,.35)}
-  .review-row.is-blank .qnum{background:var(--blank-grad);color:var(--blank-on);
-    box-shadow:0 0 0 .22rem var(--blank-ring),inset 0 1px 0 rgba(255,255,255,.45)}
-  .review-row.is-nokey .qnum{background:linear-gradient(145deg,
-    color-mix(in srgb,var(--muted) 80%,#000),var(--muted));color:#fff}
+  /* প্রশ্ন-নম্বরের বৃত্ত: সব সারিতে একই নিরপেক্ষ রঙ — রঙ শুধু উত্তর-বাবলে */
+  .review-row .qnum{background:var(--card);color:var(--ink);
+    border:0.0625rem solid var(--line);box-shadow:none}
 
   /* A B C D বাবল: নিজের উত্তর ভরা গ্রেডিয়েন্টে, সঠিক উত্তর সবুজ ঘেরে */
   .r-bubble{background:var(--card);border-color:var(--line);color:var(--muted)}
@@ -1298,788 +1289,6 @@
     color:var(--ink);line-height:1.25}
   .theme-opt.active .theme-name{color:var(--teal-dark)}
   @media (prefers-reduced-motion: reduce){.theme-opt{transition:none}}
-  /* ================= v16 — result / answer-sheet cards =================
-     এক সারির প্রশস্ত কার্ড: নরম রঙের নম্বর-মেডেলিয়ন, বড় A B C D বাবল,
-     ডানদিকে একটাই status pill। আগের মোটা বাম-প্রান্ত, গাঢ় নম্বর-বৃত্ত
-     আর দুইবার লেখা status বাদ — রঙ শুধু যেখানে অর্থ বহন করে।
-     সব রঙ v13/v15-এর --ok/--bad/--blank ভ্যারিয়েবল থেকে, তাই
-     ১৬ থিমেই light/dark অনুযায়ী নিজে নিজে মানিয়ে যায়। */
-  #review-card{background:transparent;border:0;box-shadow:none;
-    padding:.35rem 0 0;margin-bottom:.35rem}
-  #review-card h2{margin-bottom:.55rem}
-  #review-card .toggle{background:var(--card);box-shadow:var(--shadow-sm)}
-  .review-legend{gap:.45rem 1.15rem;align-items:center;margin-bottom:.85rem}
-  .review-legend>span{display:inline-flex;align-items:center;gap:.45rem}
-  .legend-bubble{position:relative;width:1.55rem;height:1.55rem;border-radius:50%;
-    display:inline-flex;align-items:center;justify-content:center;flex:none;
-    font-size:.78rem;font-weight:800}
-  .legend-bubble.filled{background:var(--grad);color:#fff}
-  .legend-bubble.ringed{background:var(--ok-soft);color:var(--ok-ink);
-    border:.14rem solid var(--ok-fill);box-shadow:0 0 0 .16rem var(--ok-ring)}
-
-  .review-row{
-    --st-ink:var(--muted); --st-grad:linear-gradient(145deg,
-      color-mix(in srgb,var(--muted) 80%,#000),var(--muted));
-    --st-soft:var(--card2); --st-tint:var(--card2);
-    --st-line:var(--line); --st-ring:color-mix(in srgb,var(--muted) 20%,transparent);
-    display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .9rem;
-    padding:1rem 1.05rem;margin-bottom:.65rem;border-radius:1.35rem;
-    border:1px solid var(--st-line);border-left:1px solid var(--st-line);
-    background:linear-gradient(115deg,var(--st-tint) 0%,var(--card) 64%);
-    box-shadow:0 .4rem 1.1rem rgba(24,45,36,.06),
-      inset 0 1px 0 rgba(255,255,255,.55)}
-  .review-row.is-ok{
-    --st-ink:var(--ok-ink); --st-grad:var(--ok-grad); --st-soft:var(--ok-soft);
-    --st-tint:var(--ok-tint); --st-line:var(--ok-line); --st-ring:var(--ok-ring)}
-  .review-row.is-bad{
-    --st-ink:var(--bad-ink); --st-grad:var(--bad-grad); --st-soft:var(--bad-soft);
-    --st-tint:var(--bad-tint); --st-line:var(--bad-line); --st-ring:var(--bad-ring)}
-  .review-row.is-blank{
-    --st-ink:var(--blank-ink); --st-grad:var(--blank-grad);
-    --st-soft:var(--blank-soft); --st-tint:var(--blank-tint);
-    --st-line:var(--blank-line); --st-ring:var(--blank-ring)}
-  .review-row.is-nokey{--st-tint:var(--card2)}
-
-  /* প্রশ্ন-নম্বর: নরম মেডেলিয়ন, গাঢ় রঙ শুধু সংখ্যায় */
-  .review-row .qnum{width:2.9rem;height:2.9rem;flex:none;border-radius:50%;
-    background:var(--st-soft);color:var(--st-ink);
-    border:1.5px solid var(--st-line);font-size:1.16rem;font-weight:800;
-    font-variant-numeric:tabular-nums;box-shadow:none}
-
-  .review-main{flex:1;min-width:0}
-  .review-bubbles{display:flex;gap:.5rem;justify-content:center}
-  .r-bubble{position:relative;flex:0 1 2.8rem;width:2.8rem;height:auto;
-    aspect-ratio:1;min-width:2rem;border-radius:50%;
-    border:1.5px solid var(--line);background:var(--card);
-    color:color-mix(in srgb,var(--muted) 88%,transparent);
-    font-size:1.08rem;font-weight:700}
-  .r-bubble.pick-ok{background:var(--ok-grad);border-color:transparent;color:#fff;
-    box-shadow:0 .32rem .85rem var(--ok-ring),0 0 0 .18rem var(--ok-soft),
-      inset 0 1px 0 rgba(255,255,255,.35)}
-  .r-bubble.pick-bad{background:var(--bad-grad);border-color:transparent;color:#fff;
-    box-shadow:0 .32rem .85rem var(--bad-ring),0 0 0 .18rem var(--bad-soft),
-      inset 0 1px 0 rgba(255,255,255,.35)}
-  .r-bubble.pick-neutral{border-color:transparent;color:#fff;
-    box-shadow:0 0 0 .18rem color-mix(in srgb,var(--muted) 18%,transparent)}
-  .r-bubble.is-key{background:var(--ok-soft);border:.17rem solid var(--ok-fill);
-    color:var(--ok-ink);font-weight:800;box-shadow:0 0 0 .18rem var(--ok-ring)}
-  .key-check{position:absolute;top:-.34rem;right:-.34rem;width:1.08rem;height:1.08rem;
-    border-radius:50%;background:var(--ok-grad);color:#fff;font-size:.64rem;
-    font-style:normal;font-weight:800;line-height:1;display:flex;
-    align-items:center;justify-content:center;border:2px solid var(--card);
-    box-shadow:0 .14rem .4rem var(--ok-ring)}
-  .legend-bubble .key-check{width:.92rem;height:.92rem;top:-.3rem;right:-.3rem;
-    font-size:.55rem}
-
-  /* একমাত্র status: ছোট্ট রঙিন আইকনসহ pill */
-  .mark-pill{flex:none;display:inline-flex;align-items:center;gap:.42rem;
-    padding:.42rem .78rem .42rem .5rem;border-radius:999px;white-space:nowrap;
-    background:var(--st-soft);color:var(--st-ink);
-    border:1px solid var(--st-line);font-size:.88rem;font-weight:800;line-height:1}
-  .mark-ico{width:1.28rem;height:1.28rem;border-radius:50%;flex:none;
-    background:var(--st-grad);color:#fff;display:inline-flex;
-    align-items:center;justify-content:center;font-size:.78rem;font-weight:800;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
-  .review-row.is-blank .mark-ico{color:var(--blank-on)}
-
-  .review-note{flex:1 1 100%;margin-top:.15rem;text-align:center;color:var(--muted);
-    font-size:.88rem;font-weight:600;line-height:1.45}
-
-  /* বিষয়ের শিরোনাম: কার্ডগুলোর ফাঁকে পরিষ্কার বিরতি */
-  #review-list .section-head{margin:1.15rem .15rem .65rem;padding:0 0 .5rem}
-  #review-list .section-head:first-child{margin-top:.15rem}
-
-
-  /* v13-এর status-ভিত্তিক নিয়মের চেয়ে নির্দিষ্ট করে v16-এর হালকা রূপ */
-  .review-row.is-ok,.review-row.is-bad,.review-row.is-blank,.review-row.is-nokey{
-    background:linear-gradient(115deg,var(--st-tint) 0%,var(--card) 64%);
-    border:1px solid var(--st-line)}
-  .review-row.is-ok .qnum,.review-row.is-bad .qnum,
-  .review-row.is-blank .qnum,.review-row.is-nokey .qnum{
-    background:var(--st-soft);color:var(--st-ink);box-shadow:none}
-  .review-legend{flex-wrap:nowrap;font-size:.86rem}
-  @media (max-width:400px){
-    .review-row{gap:.65rem;padding:.88rem .82rem;border-radius:1.2rem}
-    .review-row .qnum{width:2.55rem;height:2.55rem;font-size:1.05rem}
-    .review-bubbles{gap:.38rem}
-    .r-bubble{font-size:1rem}
-    .mark-pill{gap:.34rem;padding:.36rem .62rem .36rem .42rem;font-size:.82rem}
-    .mark-ico{width:1.12rem;height:1.12rem;font-size:.7rem}
-  }
-  @media print{
-    .review-row,.r-bubble,.mark-pill,.mark-ico,.key-check,.legend-bubble{
-      -webkit-print-color-adjust:exact;print-color-adjust:exact}
-  }
-
-  /* ================= v17 — Liquid Glass Aurora (Option 13) =================
-     সবুজ → নীল → বেগুনি অরোরা পটভূমির ওপর হিম-কাচের কার্ড: স্বচ্ছ সাদা
-     ঢাল, সাদা স্বচ্ছ ঘের, ভিতরে ওপরের আলোর রেখা, নরম রঙিন ছায়া।
-     লেখা গাঢ় স্লেট-টিল বলে সব জায়গায় পরিষ্কার; সঠিক সবুজ / ভুল লাল /
-     ফাঁকা অ্যাম্বার আগের মতোই স্পষ্ট। blur শুধু যেখানে নিচে লেখা সরে
-     (tab bar, sticky bar, sheet, modal) — শত শত কার্ডে blur দিলে ফোন
-     ধীর হয়ে যেত, আর মসৃণ অরোরার ওপর স্বচ্ছতাতেই কাচের ভাব আসে। */
-  :root[data-theme="aurora"]{
-    color-scheme:light;
-    --bg:#d8efe4; --card:rgba(255,255,255,.58); --card2:rgba(255,255,255,.40);
-    --ink:#132b36; --muted:#3d5a66;
-    --teal:#0b7c86; --teal-dark:#075e6b; --teal-soft:rgba(176,240,219,.55);
-    --line:rgba(255,255,255,.72); --deep:#14586e;
-    --grad:linear-gradient(135deg,#07755c 0%,#0e6f9e 54%,#5b4bc4 118%);
-    --shadow:inset 0 1px 0 rgba(255,255,255,.80),0 .65rem 1.8rem rgba(38,84,124,.20);
-    --shadow-sm:inset 0 1px 0 rgba(255,255,255,.75),0 .28rem .95rem rgba(38,84,124,.15);
-    --radius:1.35rem;
-    --glass:linear-gradient(150deg,rgba(255,255,255,.70),rgba(255,255,255,.40));
-    --glass-strong:linear-gradient(150deg,rgba(255,255,255,.88),rgba(255,255,255,.68));
-    --glass-border:rgba(255,255,255,.82);
-    --ok-ink:#0a6e38; --ok-fill:#0f7f45;
-    --ok-grad:linear-gradient(145deg,#0a7a40 0%,#14a35c 100%);
-    --ok-soft:rgba(52,211,130,.22); --ok-tint:rgba(255,255,255,.42);
-    --ok-line:rgba(15,127,69,.42); --ok-ring:rgba(15,127,69,.24);
-    --bad-ink:#b42318; --bad-fill:#c22e24;
-    --bad-grad:linear-gradient(145deg,#a61e14 0%,#d63c31 100%);
-    --bad-soft:rgba(255,107,92,.20); --bad-tint:rgba(255,255,255,.42);
-    --bad-line:rgba(194,46,36,.40); --bad-ring:rgba(194,46,36,.22);
-    --blank-ink:#86590a; --blank-fill:#e9a20b; --blank-on:#3d2b00;
-    --blank-grad:linear-gradient(145deg,#f4b61e 0%,#e09500 100%);
-    --blank-soft:rgba(245,183,49,.28); --blank-tint:rgba(255,255,255,.42);
-    --blank-line:rgba(217,144,0,.45); --blank-ring:rgba(233,162,11,.32);
-    --green:var(--ok-ink); --green-soft:var(--ok-soft);
-    --red:var(--bad-ink); --red-soft:var(--bad-soft);
-    --amber:var(--blank-ink); --amber-soft:var(--blank-soft);
-    --row-shadow:0 .45rem 1.2rem rgba(38,84,124,.13);
-    background:linear-gradient(160deg,#cdeedd 0%,#cfe6f6 52%,#e0d4f8 100%);
-  }
-  :root[data-theme="aurora"] body{
-    background:
-      radial-gradient(58rem 32rem at -12% -8%,rgba(110,231,183,.62),transparent 62%),
-      radial-gradient(54rem 34rem at 112% -4%,rgba(125,211,252,.60),transparent 62%),
-      radial-gradient(58rem 38rem at 50% 112%,rgba(196,181,253,.66),transparent 66%),
-      linear-gradient(160deg,#d9f2e2 0%,#d7ecf7 50%,#e6defa 100%);
-    background-attachment:fixed;
-  }
-  :root[data-theme="aurora"] ::selection{background:rgba(125,211,252,.55)}
-  :root[data-theme="aurora"] button:focus-visible,
-  :root[data-theme="aurora"] input:focus-visible,
-  :root[data-theme="aurora"] textarea:focus-visible,
-  :root[data-theme="aurora"] [tabindex]:focus-visible{outline-color:#0e6f9e}
-  :root[data-theme="aurora"] ::placeholder{color:var(--muted);opacity:.85}
-
-  /* কাচের মূল পৃষ্ঠ */
-  :root[data-theme="aurora"] .card,
-  :root[data-theme="aurora"] .stat-tile,
-  :root[data-theme="aurora"] .omr{
-    background:var(--glass);border:1px solid var(--glass-border);
-    box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] #review-card{background:transparent;border:0;box-shadow:none}
-  :root[data-theme="aurora"] .continue-card{
-    background:linear-gradient(120deg,rgba(176,240,219,.58),rgba(255,255,255,.46) 55%,rgba(216,204,250,.54));
-    border:1px solid var(--glass-border)}
-  :root[data-theme="aurora"] .tile-ico,
-  :root[data-theme="aurora"] .set-ico{
-    background:linear-gradient(150deg,rgba(255,255,255,.78),var(--teal-soft));
-    border:1px solid var(--glass-border);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 .22rem .6rem rgba(38,84,124,.13)}
-  :root[data-theme="aurora"] .tile-ico.amber-ico{
-    background:linear-gradient(150deg,rgba(255,255,255,.78),var(--blank-soft))}
-  :root[data-theme="aurora"] .badge{
-    background:linear-gradient(150deg,rgba(255,255,255,.72),var(--teal-soft));
-    border:1px solid var(--glass-border);color:var(--teal-dark)}
-  :root[data-theme="aurora"] .badge.ok{background:linear-gradient(150deg,rgba(255,255,255,.72),var(--ok-soft));
-    color:var(--ok-ink);border-color:var(--glass-border)}
-  :root[data-theme="aurora"] .badge.warn{background:linear-gradient(150deg,rgba(255,255,255,.72),var(--blank-soft));
-    color:var(--blank-ink);border-color:var(--glass-border)}
-  :root[data-theme="aurora"] .score-pill{
-    background:rgba(255,255,255,.48);border:1px solid var(--glass-border)}
-  :root[data-theme="aurora"] .notice{
-    background:linear-gradient(150deg,rgba(255,255,255,.66),var(--blank-soft));
-    border:1px solid var(--glass-border);color:var(--blank-ink);
-    box-shadow:var(--shadow-sm)}
-
-  /* হেডার */
-  :root[data-theme="aurora"] .app-head{
-    background:var(--glass);border:1px solid var(--glass-border);
-    border-radius:1.5rem;padding:.95rem 1.1rem;margin-bottom:.75rem;
-    box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .head-bubbles span{
-    background:rgba(255,255,255,.50);border-color:rgba(255,255,255,.92);
-    color:var(--teal-dark);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 .22rem .55rem rgba(38,84,124,.16)}
-  :root[data-theme="aurora"] .head-bubbles span.filled{
-    background:var(--grad);border-color:transparent;color:#fff}
-
-  /* বোতাম */
-  :root[data-theme="aurora"] .btn{
-    background:var(--grad);border:1px solid rgba(255,255,255,.35);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .45rem 1.1rem rgba(14,111,158,.30)}
-  :root[data-theme="aurora"] .btn.ghost{
-    background:linear-gradient(150deg,rgba(255,255,255,.74),rgba(255,255,255,.46));
-    border:1px solid var(--glass-border);color:var(--teal-dark);
-    box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .btn.danger{
-    background:linear-gradient(150deg,rgba(255,255,255,.70),var(--bad-soft));
-    border:1px solid var(--glass-border);color:var(--bad-ink);
-    box-shadow:var(--shadow-sm)}
-
-  /* নিচের tab bar — ভাসমান কাচ */
-  :root[data-theme="aurora"] .tabs{
-    background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.44));
-    -webkit-backdrop-filter:blur(20px) saturate(165%);
-    backdrop-filter:blur(20px) saturate(165%);
-    border-top:1px solid rgba(255,255,255,.85);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 -.55rem 1.6rem rgba(38,84,124,.18)}
-  :root[data-theme="aurora"] .tabs button{color:#33525e}
-  :root[data-theme="aurora"] .tabs button.active{
-    background:var(--grad);color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .35rem .9rem rgba(14,111,158,.32)}
-
-  /* হোম: sticky খোঁজ + ফিল্টার */
-  :root[data-theme="aurora"] .home-tools{
-    background:linear-gradient(180deg,rgba(240,250,246,.64),rgba(240,250,246,.40));
-    -webkit-backdrop-filter:blur(18px) saturate(165%);
-    backdrop-filter:blur(18px) saturate(165%);
-    border-bottom:1px solid rgba(255,255,255,.55);
-    box-shadow:0 .5rem 1.2rem rgba(38,84,124,.10)}
-  :root[data-theme="aurora"] .search-box{
-    background:rgba(255,255,255,.64);border:1px solid var(--glass-border);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 .28rem .8rem rgba(38,84,124,.12)}
-  :root[data-theme="aurora"] .search-box:focus{
-    border-color:var(--teal);box-shadow:0 0 0 .19rem rgba(11,124,134,.25)}
-  :root[data-theme="aurora"] .chips-wrap::after{
-    background:linear-gradient(90deg,transparent,rgba(232,246,240,.92) 85%)}
-  :root[data-theme="aurora"] .chips button{
-    background:linear-gradient(150deg,rgba(255,255,255,.72),rgba(255,255,255,.44));
-    border:1px solid var(--glass-border);color:#33525e;box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .chips button.active{
-    background:var(--grad);border-color:transparent;color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .35rem .9rem rgba(14,111,158,.30)}
-  :root[data-theme="aurora"] .group-head .g-count{
-    background:linear-gradient(150deg,rgba(255,255,255,.74),var(--teal-soft));
-    border:1px solid var(--glass-border);color:var(--teal-dark)}
-  :root[data-theme="aurora"] .group-head.keyless-head .g-count{
-    background:linear-gradient(150deg,rgba(255,255,255,.74),var(--blank-soft));
-    color:var(--blank-ink)}
-  :root[data-theme="aurora"] .test-num{
-    background:linear-gradient(150deg,rgba(255,255,255,.80),var(--teal-soft));
-    border:1px solid var(--glass-border);color:var(--teal-dark);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 .25rem .65rem rgba(38,84,124,.15)}
-  :root[data-theme="aurora"] .test-card.keyed .test-num{
-    background:var(--grad);border-color:transparent;color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .35rem .9rem rgba(14,111,158,.30)}
-  :root[data-theme="aurora"] .test-card.keyless .test-num{
-    background:rgba(255,255,255,.34);border:1.5px dashed rgba(255,255,255,.95);
-    color:var(--muted);box-shadow:none}
-  :root[data-theme="aurora"] .test-card:active{background:rgba(255,255,255,.66)}
-  :root[data-theme="aurora"] .menu-btn{
-    background:rgba(255,255,255,.48);border:1px solid var(--glass-border);
-    border-radius:50%;color:#33525e;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
-  :root[data-theme="aurora"] .card-menu{
-    background:var(--glass-strong);border:1px solid var(--glass-border);
-    -webkit-backdrop-filter:blur(20px) saturate(165%);
-    backdrop-filter:blur(20px) saturate(165%);box-shadow:var(--shadow)}
-  :root[data-theme="aurora"] .card-menu button:active{background:rgba(255,255,255,.65)}
-
-  /* অগ্রগতির ট্র্যাক */
-  :root[data-theme="aurora"] .progress-track,
-  :root[data-theme="aurora"] .goal-track,
-  :root[data-theme="aurora"] .bar-track,
-  :root[data-theme="aurora"] .stat-tile .goal-track{
-    background:rgba(255,255,255,.55);
-    box-shadow:inset 0 1px 3px rgba(38,84,124,.22),inset 0 -1px 0 rgba(255,255,255,.8)}
-  :root[data-theme="aurora"] .progress-fill,
-  :root[data-theme="aurora"] .goal-fill,
-  :root[data-theme="aurora"] .bar-fill{
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
-
-  /* পরীক্ষা */
-  :root[data-theme="aurora"] .exam-bar{
-    background:linear-gradient(180deg,rgba(240,250,246,.70),rgba(240,250,246,.48));
-    -webkit-backdrop-filter:blur(18px) saturate(165%);
-    backdrop-filter:blur(18px) saturate(165%);
-    border-bottom:1px solid rgba(255,255,255,.70);
-    box-shadow:0 .55rem 1.3rem rgba(38,84,124,.13)}
-  :root[data-theme="aurora"] .omr-row:nth-child(even){background:rgba(255,255,255,.30)}
-  :root[data-theme="aurora"] .section-head{
-    background:linear-gradient(120deg,rgba(176,240,219,.52),rgba(255,255,255,.44) 60%,rgba(216,204,250,.48));
-    border:1px solid var(--glass-border);border-radius:1rem;
-    padding:.55rem .85rem;box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] #review-list .section-head{padding:.55rem .85rem}
-  :root[data-theme="aurora"] .section-head .sec-range,
-  :root[data-theme="aurora"] .nav-group-head .sec-range{
-    background:rgba(255,255,255,.62);border:1px solid var(--glass-border);
-    color:var(--teal-dark)}
-  :root[data-theme="aurora"] .bubble{
-    background:linear-gradient(150deg,rgba(255,255,255,.78),rgba(255,255,255,.42));
-    border:1.5px solid rgba(255,255,255,.92);color:#33525e;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 .25rem .65rem rgba(38,84,124,.15)}
-  :root[data-theme="aurora"] .bubble.selected{
-    background:var(--grad);border-color:transparent;color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),
-      0 0 0 .2rem rgba(14,111,158,.26),0 .4rem 1rem rgba(14,111,158,.32)}
-  :root[data-theme="aurora"] .flag-btn{
-    background:rgba(255,255,255,.48);border:1px solid var(--glass-border);
-    color:#33525e;box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
-  :root[data-theme="aurora"] .flag-btn.on{
-    background:linear-gradient(150deg,rgba(255,255,255,.74),var(--blank-soft));
-    color:var(--blank-ink)}
-  :root[data-theme="aurora"] .nav-cell{
-    background:linear-gradient(150deg,rgba(255,255,255,.74),rgba(255,255,255,.42));
-    border:1px solid var(--glass-border);color:#33525e;box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .nav-cell.answered{
-    background:var(--grad);border-color:transparent;color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .3rem .8rem rgba(14,111,158,.30)}
-  :root[data-theme="aurora"] .nav-cell.current{
-    border-color:var(--blank-fill);color:var(--blank-ink);
-    box-shadow:0 0 0 .16rem rgba(255,255,255,.92),0 0 0 .34rem var(--blank-fill)}
-  :root[data-theme="aurora"] .nav-cell.answered.current{color:#fff}
-  :root[data-theme="aurora"] .nav-close{
-    background:rgba(255,255,255,.55);border:1px solid var(--glass-border);color:#33525e}
-  :root[data-theme="aurora"] .pause-overlay{
-    background:
-      radial-gradient(58rem 32rem at -12% -8%,rgba(110,231,183,.62),transparent 62%),
-      radial-gradient(54rem 34rem at 112% -4%,rgba(125,211,252,.60),transparent 62%),
-      radial-gradient(58rem 38rem at 50% 112%,rgba(196,181,253,.66),transparent 66%),
-      linear-gradient(160deg,#d9f2e2 0%,#d7ecf7 50%,#e6defa 100%)}
-
-  /* রেজাল্টের বড় কার্ড — গাঢ় অরোরা কাচ */
-  :root[data-theme="aurora"] .result-score{
-    background:linear-gradient(150deg,rgba(6,95,80,.94) 0%,rgba(10,90,130,.92) 52%,rgba(76,55,160,.94) 118%);
-    border:1px solid rgba(255,255,255,.55);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .8rem 2rem rgba(38,64,124,.35)}
-  :root[data-theme="aurora"] .result-score .badge{
-    background:rgba(255,255,255,.20);border:1px solid rgba(255,255,255,.45);color:#fff}
-  :root[data-theme="aurora"] .result-score .badge.warn{
-    background:rgba(245,183,49,.24);color:#ffe1a1;border-color:rgba(255,214,110,.5)}
-  :root[data-theme="aurora"] .stat.ok,
-  :root[data-theme="aurora"] .stat.bad,
-  :root[data-theme="aurora"] .stat.blank{
-    border:1px solid var(--glass-border);
-    box-shadow:inset 0 .2rem 0 var(--st-fill,var(--teal)),
-      inset 0 1px 0 rgba(255,255,255,.7),0 .3rem .85rem rgba(38,84,124,.13)}
-  :root[data-theme="aurora"] .stat.ok{--st-fill:var(--ok-fill);
-    background:linear-gradient(160deg,rgba(255,255,255,.62),var(--ok-soft))}
-  :root[data-theme="aurora"] .stat.bad{--st-fill:var(--bad-fill);
-    background:linear-gradient(160deg,rgba(255,255,255,.62),var(--bad-soft))}
-  :root[data-theme="aurora"] .stat.blank{--st-fill:var(--blank-fill);
-    background:linear-gradient(160deg,rgba(255,255,255,.62),var(--blank-soft))}
-  :root[data-theme="aurora"] .result-score .stat.ok{
-    background:linear-gradient(160deg,rgba(52,211,130,.30),rgba(52,211,130,.12));
-    border-color:rgba(140,240,185,.55);box-shadow:inset 0 .2rem 0 #2fbf71}
-  :root[data-theme="aurora"] .result-score .stat.bad{
-    background:linear-gradient(160deg,rgba(255,107,92,.28),rgba(255,107,92,.11));
-    border-color:rgba(255,183,168,.55);box-shadow:inset 0 .2rem 0 #ff6b5c}
-  :root[data-theme="aurora"] .result-score .stat.blank{
-    background:linear-gradient(160deg,rgba(245,183,49,.32),rgba(245,183,49,.13));
-    border-color:rgba(255,224,150,.58);box-shadow:inset 0 .2rem 0 #f5b731}
-  :root[data-theme="aurora"] .target-note{
-    border:1px solid var(--glass-border);box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .result-score .target-note.hit{
-    background:rgba(52,211,130,.22);color:#b9f6cf;border-color:rgba(140,240,185,.5)}
-  :root[data-theme="aurora"] .result-score .target-note.miss{
-    background:rgba(245,183,49,.22);color:#ffe9b0;border-color:rgba(255,224,150,.52)}
-
-  /* ফিল্টার + লেজেন্ড */
-  :root[data-theme="aurora"] .toggle,
-  :root[data-theme="aurora"] #review-card .toggle{
-    background:var(--glass);border:1px solid var(--glass-border);
-    box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .toggle button{border-color:rgba(255,255,255,.68)}
-  :root[data-theme="aurora"] .toggle button.f-all{
-    background:rgba(255,255,255,.58);color:var(--ink)}
-  :root[data-theme="aurora"] .toggle button.f-ok{
-    background:linear-gradient(150deg,rgba(255,255,255,.62),var(--ok-soft));color:var(--ok-ink)}
-  :root[data-theme="aurora"] .toggle button.f-wrong{
-    background:linear-gradient(150deg,rgba(255,255,255,.62),var(--bad-soft));color:var(--bad-ink)}
-  :root[data-theme="aurora"] .toggle button.f-blank{
-    background:linear-gradient(150deg,rgba(255,255,255,.62),var(--blank-soft));color:var(--blank-ink)}
-  :root[data-theme="aurora"] .toggle button.f-all.active{
-    background:var(--grad);color:#fff;border-color:transparent}
-  :root[data-theme="aurora"] .toggle button.f-ok.active{
-    background:var(--ok-grad);color:#fff;border-color:transparent}
-  :root[data-theme="aurora"] .toggle button.f-wrong.active{
-    background:var(--bad-grad);color:#fff;border-color:transparent}
-  :root[data-theme="aurora"] .toggle button.f-blank.active{
-    background:var(--blank-grad);color:var(--blank-on);border-color:transparent}
-  :root[data-theme="aurora"] .legend-bubble{
-    background:linear-gradient(150deg,rgba(255,255,255,.80),rgba(255,255,255,.44));
-    border:1.5px solid rgba(255,255,255,.92);color:#33525e;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 .22rem .55rem rgba(38,84,124,.15)}
-  :root[data-theme="aurora"] .legend-bubble.filled{
-    background:var(--grad);border-color:transparent;color:#fff}
-  :root[data-theme="aurora"] .legend-bubble.ringed{
-    background:linear-gradient(150deg,rgba(255,255,255,.76),var(--ok-soft));
-    border:.14rem solid var(--ok-fill);color:var(--ok-ink);
-    box-shadow:0 0 0 .16rem var(--ok-ring)}
-
-  /* উত্তরপত্রের সারি — কাচের কার্ড, মেডেলিয়ন, বাবল, status pill */
-  :root[data-theme="aurora"] .review-row,
-  :root[data-theme="aurora"] .review-row.is-ok,
-  :root[data-theme="aurora"] .review-row.is-bad,
-  :root[data-theme="aurora"] .review-row.is-blank,
-  :root[data-theme="aurora"] .review-row.is-nokey{
-    background:linear-gradient(120deg,var(--st-soft) 0%,rgba(255,255,255,.52) 58%,rgba(255,255,255,.38) 100%);
-    border:1px solid rgba(255,255,255,.88);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),
-      0 0 0 1px var(--st-line),var(--row-shadow)}
-  :root[data-theme="aurora"] .review-row .qnum,
-  :root[data-theme="aurora"] .review-row.is-ok .qnum,
-  :root[data-theme="aurora"] .review-row.is-bad .qnum,
-  :root[data-theme="aurora"] .review-row.is-blank .qnum,
-  :root[data-theme="aurora"] .review-row.is-nokey .qnum{
-    background:linear-gradient(150deg,rgba(255,255,255,.86),var(--st-soft));
-    border:1px solid rgba(255,255,255,.95);color:var(--st-ink);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.95),
-      0 0 0 .18rem var(--st-ring),0 .3rem .8rem rgba(38,84,124,.16)}
-  :root[data-theme="aurora"] .r-bubble{
-    background:linear-gradient(150deg,rgba(255,255,255,.80),rgba(255,255,255,.42));
-    border:1.5px solid rgba(255,255,255,.92);color:#33525e;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 .25rem .65rem rgba(38,84,124,.15)}
-  :root[data-theme="aurora"] .r-bubble.pick-ok{
-    background:var(--ok-grad);border-color:transparent;color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),
-      0 0 0 .2rem var(--ok-ring),0 .4rem 1rem rgba(15,127,69,.34)}
-  :root[data-theme="aurora"] .r-bubble.pick-bad{
-    background:var(--bad-grad);border-color:transparent;color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),
-      0 0 0 .2rem var(--bad-ring),0 .4rem 1rem rgba(194,46,36,.34)}
-  :root[data-theme="aurora"] .r-bubble.pick-neutral{
-    border-color:transparent;color:#fff}
-  :root[data-theme="aurora"] .r-bubble.is-key{
-    background:linear-gradient(150deg,rgba(255,255,255,.82),var(--ok-soft));
-    border:.17rem solid var(--ok-fill);color:var(--ok-ink);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 0 0 .2rem var(--ok-ring)}
-  :root[data-theme="aurora"] .key-check{
-    border-color:rgba(255,255,255,.96);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .18rem .45rem var(--ok-ring)}
-  :root[data-theme="aurora"] .mark-pill{
-    background:linear-gradient(150deg,rgba(255,255,255,.78),var(--st-soft));
-    border:1px solid rgba(255,255,255,.92);color:var(--st-ink);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.95),
-      0 0 0 1px var(--st-line),0 .3rem .8rem rgba(38,84,124,.14)}
-  :root[data-theme="aurora"] .mark-ico{
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 .22rem .55rem var(--st-ring)}
-  :root[data-theme="aurora"] .review-note .key-txt,
-  :root[data-theme="aurora"] .review-note .mine-ok-txt{
-    background:linear-gradient(150deg,rgba(255,255,255,.72),var(--ok-soft));
-    border-color:rgba(255,255,255,.9);color:var(--ok-ink)}
-  :root[data-theme="aurora"] .review-note .mine-bad-txt{
-    background:linear-gradient(150deg,rgba(255,255,255,.72),var(--bad-soft));
-    border-color:rgba(255,255,255,.9);color:var(--bad-ink)}
-
-  /* সার্বিক রেজাল্ট + ভুলের খাতা */
-  :root[data-theme="aurora"] .overall-grid .stat{
-    background:linear-gradient(160deg,rgba(255,255,255,.66),var(--teal-soft));
-    border:1px solid var(--glass-border);box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .overall-grid .stat:nth-child(2){
-    background:linear-gradient(160deg,rgba(255,255,255,.66),var(--blank-soft))}
-  :root[data-theme="aurora"] .overall-grid .stat:nth-child(3){
-    background:linear-gradient(160deg,rgba(255,255,255,.66),var(--ok-soft))}
-  :root[data-theme="aurora"] .overall-grid .stat:nth-child(4){
-    background:linear-gradient(160deg,rgba(255,255,255,.66),var(--bad-soft))}
-  :root[data-theme="aurora"] .history-row{border-bottom-color:rgba(255,255,255,.65)}
-  :root[data-theme="aurora"] .achieve{
-    background:rgba(255,255,255,.42);border:1px solid var(--glass-border)}
-  :root[data-theme="aurora"] .achieve.earned{
-    background:linear-gradient(160deg,rgba(255,255,255,.68),var(--blank-soft));
-    border-color:var(--glass-border);box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .miss-chip{
-    background:linear-gradient(150deg,rgba(255,255,255,.70),var(--bad-soft));
-    border:1px solid var(--glass-border);color:var(--bad-ink);box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .miss-chip.blank-miss{
-    background:linear-gradient(150deg,rgba(255,255,255,.70),var(--blank-soft));
-    color:var(--blank-ink)}
-
-  /* সেটিংস + ফর্ম */
-  :root[data-theme="aurora"] .set-row{border-top-color:rgba(255,255,255,.62)}
-  :root[data-theme="aurora"] .seg{
-    background:rgba(255,255,255,.44);border:1px solid var(--glass-border);
-    box-shadow:inset 0 1px 3px rgba(38,84,124,.14)}
-  :root[data-theme="aurora"] .seg button{color:#33525e}
-  :root[data-theme="aurora"] .seg button.active{
-    background:var(--grad);color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .3rem .8rem rgba(14,111,158,.30)}
-  :root[data-theme="aurora"] .switch input{
-    background:rgba(255,255,255,.62);border:1px solid var(--glass-border);
-    box-shadow:inset 0 1px 3px rgba(38,84,124,.20)}
-  :root[data-theme="aurora"] .switch input:checked{background:var(--grad)}
-  :root[data-theme="aurora"] .set-input,
-  :root[data-theme="aurora"] .target-edit input,
-  :root[data-theme="aurora"] label.field input[type=text],
-  :root[data-theme="aurora"] label.field input[type=number],
-  :root[data-theme="aurora"] label.field textarea{
-    background:rgba(255,255,255,.60);border:1.5px solid var(--glass-border);
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 .25rem .7rem rgba(38,84,124,.11)}
-  :root[data-theme="aurora"] .set-input:focus,
-  :root[data-theme="aurora"] .target-edit input:focus,
-  :root[data-theme="aurora"] label.field input:focus,
-  :root[data-theme="aurora"] label.field textarea:focus{
-    border-color:var(--teal);box-shadow:0 0 0 .19rem rgba(11,124,134,.25)}
-  :root[data-theme="aurora"] .check,
-  :root[data-theme="aurora"] .neg-row{
-    background:rgba(255,255,255,.46);border:1px solid var(--glass-border);
-    box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .parse-preview{
-    background:linear-gradient(150deg,rgba(255,255,255,.70),var(--teal-soft));
-    border:1px solid var(--glass-border);color:var(--teal-dark)}
-  :root[data-theme="aurora"] .theme-opt{
-    background:linear-gradient(150deg,rgba(255,255,255,.72),rgba(255,255,255,.42));
-    border:1.5px solid var(--glass-border);box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .theme-opt.active{
-    border-color:var(--teal);
-    box-shadow:0 0 0 .18rem rgba(11,124,134,.28),var(--shadow-sm)}
-  :root[data-theme="aurora"] .theme-prev{border-color:rgba(255,255,255,.75)}
-  :root[data-theme="aurora"] .form-error,
-  :root[data-theme="aurora"] .set-error,
-  :root[data-theme="aurora"] .time-warn{
-    background:linear-gradient(150deg,rgba(255,255,255,.70),var(--bad-soft));
-    border:1px solid var(--glass-border);color:var(--bad-ink)}
-
-  /* sheet / modal / toast */
-  :root[data-theme="aurora"] .sheet-overlay,
-  :root[data-theme="aurora"] .overlay{
-    background:rgba(24,48,86,.38);
-    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-  :root[data-theme="aurora"] .sheet,
-  :root[data-theme="aurora"] .modal{
-    background:var(--glass-strong);border:1px solid var(--glass-border);
-    -webkit-backdrop-filter:blur(24px) saturate(165%);
-    backdrop-filter:blur(24px) saturate(165%);box-shadow:var(--shadow)}
-  :root[data-theme="aurora"] .sheet .grab{background:rgba(19,43,54,.24)}
-  :root[data-theme="aurora"] .sheet-rows{border:1px solid var(--glass-border)}
-  :root[data-theme="aurora"] .sheet-row{background:rgba(255,255,255,.40)}
-  :root[data-theme="aurora"] .sheet-row:nth-child(even){background:rgba(255,255,255,.60)}
-  :root[data-theme="aurora"] .time-chip{
-    background:linear-gradient(150deg,rgba(255,255,255,.74),rgba(255,255,255,.44));
-    border:1.5px solid var(--glass-border);color:#33525e;box-shadow:var(--shadow-sm)}
-  :root[data-theme="aurora"] .time-chip.active{
-    background:var(--grad);border-color:transparent;color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .35rem .9rem rgba(14,111,158,.30)}
-  :root[data-theme="aurora"] .preexam-summary{
-    background:linear-gradient(150deg,rgba(255,255,255,.70),var(--teal-soft));
-    border:1px solid var(--glass-border);color:var(--teal-dark)}
-  :root[data-theme="aurora"] .toast{
-    background:linear-gradient(135deg,rgba(6,95,80,.94),rgba(10,90,130,.92) 55%,rgba(76,55,160,.94));
-    border:1px solid rgba(255,255,255,.55);color:#fff;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 .65rem 1.8rem rgba(38,64,124,.35)}
-
-  /* ================= v18 — Aurora হালকা (lag fix) =================
-     Galaxy M14-এ স্লো/ল্যাগের কারণ ছিল: tab bar ও sticky bar-এর
-     backdrop blur (স্ক্রলের প্রতি ফ্রেমে নিচের পুরো পেজ আবার blur),
-     background-attachment:fixed-সহ তিনটা বিশাল radial gradient,
-     আর ১০০টা কার্ড/সারি/বাবলের প্রতিটায় gradient + নরম shadow।
-     এখন: blur কোথাও নেই, background একটাই static linear gradient
-     (fixed নয়), repeated জিনিসে shadow/gradient নেই — সমতল
-     প্রায়-অস্বচ্ছ সাদা আর সাদা ঘেরেই কাচের ভাব থাকে। রঙ, গ্রেডিং
-     আর বাকি থিম আগের মতোই। */
-  :root[data-theme="aurora"]{
-    --card:rgba(255,255,255,.82); --card2:rgba(255,255,255,.60);
-    --shadow:0 .3rem .9rem rgba(38,84,124,.16); --shadow-sm:none;
-    --row-shadow:none;
-    --glass:rgba(255,255,255,.80);
-    --glass-strong:rgba(255,255,255,.96);
-  }
-  :root[data-theme="aurora"] body{background:transparent}
-  /* অরোরা gradient একটা fixed layer-এ: একবার raster হয়ে compositor-এ
-     থাকে, স্ক্রলে repaint হয় না — অথচ সব রঙ viewport-এই দেখা যায় */
-  :root[data-theme="aurora"] body::before{
-    content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-    background:linear-gradient(160deg,#d9f2e2 0%,#d7ecf7 50%,#e6defa 100%)}
-  :root[data-theme="aurora"] .pause-overlay{
-    background:linear-gradient(160deg,#d9f2e2 0%,#d7ecf7 50%,#e6defa 100%)}
-  :root[data-theme="aurora"] section:not([hidden]){animation:none}
-  :root[data-theme="aurora"] .tabs,
-  :root[data-theme="aurora"] .home-tools,
-  :root[data-theme="aurora"] .exam-bar,
-  :root[data-theme="aurora"] .card-menu,
-  :root[data-theme="aurora"] .sheet,
-  :root[data-theme="aurora"] .modal,
-  :root[data-theme="aurora"] .sheet-overlay,
-  :root[data-theme="aurora"] .overlay{
-    -webkit-backdrop-filter:none;backdrop-filter:none}
-
-  /* ভাসমান/sticky বার: blur-এর বদলে প্রায়-অস্বচ্ছ সমতল রঙ */
-  :root[data-theme="aurora"] .tabs{
-    background:rgba(242,250,246,.97);
-    box-shadow:0 -.2rem .6rem rgba(38,84,124,.12)}
-  :root[data-theme="aurora"] .tabs button.active{box-shadow:none}
-  :root[data-theme="aurora"] .home-tools,
-  :root[data-theme="aurora"] .exam-bar{
-    background:rgba(235,247,241,.97);box-shadow:none}
-  :root[data-theme="aurora"] .card-menu{
-    background:rgba(255,255,255,.98);box-shadow:var(--shadow)}
-  :root[data-theme="aurora"] .sheet-overlay,
-  :root[data-theme="aurora"] .overlay{background:rgba(24,48,86,.45)}
-  :root[data-theme="aurora"] .sheet,
-  :root[data-theme="aurora"] .modal{
-    background:rgba(250,253,251,.98);box-shadow:var(--shadow)}
-  :root[data-theme="aurora"] .sheet-row{background:rgba(255,255,255,.55)}
-  :root[data-theme="aurora"] .sheet-row:nth-child(even){background:rgba(255,255,255,.85)}
-
-  /* কার্ড ও repeated পৃষ্ঠ: সমতল, shadow ছাড়া */
-  :root[data-theme="aurora"] .card,
-  :root[data-theme="aurora"] .stat-tile,
-  :root[data-theme="aurora"] .omr,
-  :root[data-theme="aurora"] .app-head{
-    background:rgba(255,255,255,.80);box-shadow:none}
-  :root[data-theme="aurora"] .continue-card{
-    background:rgba(214,242,230,.88);box-shadow:none}
-  :root[data-theme="aurora"] .tile-ico,
-  :root[data-theme="aurora"] .set-ico{
-    background:rgba(176,240,219,.65);box-shadow:none}
-  :root[data-theme="aurora"] .tile-ico.amber-ico{background:var(--blank-soft)}
-  :root[data-theme="aurora"] .badge{background:var(--teal-soft)}
-  :root[data-theme="aurora"] .badge.ok{background:var(--ok-soft)}
-  :root[data-theme="aurora"] .badge.warn{background:var(--blank-soft)}
-  :root[data-theme="aurora"] .score-pill{background:rgba(255,255,255,.65)}
-  :root[data-theme="aurora"] .notice{background:rgba(253,240,208,.88);box-shadow:none}
-  :root[data-theme="aurora"] .head-bubbles span{
-    background:rgba(255,255,255,.65);box-shadow:none}
-  :root[data-theme="aurora"] .btn{box-shadow:none}
-  :root[data-theme="aurora"] .btn.ghost{background:rgba(255,255,255,.82);box-shadow:none}
-  :root[data-theme="aurora"] .btn.danger{background:var(--bad-soft);box-shadow:none}
-  :root[data-theme="aurora"] .search-box{
-    background:rgba(255,255,255,.90);box-shadow:none}
-  :root[data-theme="aurora"] .chips button{
-    background:rgba(255,255,255,.80);box-shadow:none}
-  :root[data-theme="aurora"] .chips button.active{box-shadow:none}
-  :root[data-theme="aurora"] .group-head .g-count{background:var(--teal-soft)}
-  :root[data-theme="aurora"] .group-head.keyless-head .g-count{background:var(--blank-soft)}
-  :root[data-theme="aurora"] .test-num{
-    background:rgba(255,255,255,.88);box-shadow:none}
-  :root[data-theme="aurora"] .test-card.keyed .test-num{box-shadow:none}
-  :root[data-theme="aurora"] .test-card.keyless .test-num{background:rgba(255,255,255,.45)}
-  :root[data-theme="aurora"] .test-card:active{background:rgba(255,255,255,.92)}
-  :root[data-theme="aurora"] .menu-btn{background:rgba(255,255,255,.65);box-shadow:none}
-  :root[data-theme="aurora"] .progress-track,
-  :root[data-theme="aurora"] .goal-track,
-  :root[data-theme="aurora"] .bar-track,
-  :root[data-theme="aurora"] .stat-tile .goal-track{
-    background:rgba(255,255,255,.62);box-shadow:none}
-  :root[data-theme="aurora"] .progress-fill,
-  :root[data-theme="aurora"] .goal-fill,
-  :root[data-theme="aurora"] .bar-fill{box-shadow:none}
-  :root[data-theme="aurora"] .section-head{
-    background:rgba(255,255,255,.72);box-shadow:none}
-  :root[data-theme="aurora"] .section-head .sec-range,
-  :root[data-theme="aurora"] .nav-group-head .sec-range{background:rgba(255,255,255,.78)}
-
-  /* পরীক্ষার বাবল (৪০০টা পর্যন্ত): সমতল, shadow/gradient ছাড়া */
-  :root[data-theme="aurora"] .bubble{
-    background:rgba(255,255,255,.88);
-    border:1.5px solid rgba(38,84,124,.20);box-shadow:none;
-    transition:background-color .12s,color .12s,border-color .12s,transform .12s}
-  :root[data-theme="aurora"] .bubble.selected{box-shadow:none}
-  :root[data-theme="aurora"] .flag-btn{background:rgba(255,255,255,.65);box-shadow:none}
-  :root[data-theme="aurora"] .flag-btn.on{background:var(--blank-soft)}
-  :root[data-theme="aurora"] .nav-cell{background:rgba(255,255,255,.88);box-shadow:none}
-  :root[data-theme="aurora"] .nav-cell.answered{box-shadow:none}
-  :root[data-theme="aurora"] .nav-close{background:rgba(255,255,255,.80)}
-
-  /* রেজাল্ট: বড় কার্ড একটাই, হালকা shadow; বাকি সমতল */
-  :root[data-theme="aurora"] .result-score{
-    background:linear-gradient(150deg,#065f50 0%,#0a5a82 52%,#4c37a0 118%);
-    box-shadow:0 .4rem 1rem rgba(38,64,124,.28)}
-  :root[data-theme="aurora"] .stat.ok,
-  :root[data-theme="aurora"] .stat.bad,
-  :root[data-theme="aurora"] .stat.blank{
-    box-shadow:inset 0 .2rem 0 var(--st-fill,var(--teal))}
-  :root[data-theme="aurora"] .stat.ok{background:var(--ok-soft)}
-  :root[data-theme="aurora"] .stat.bad{background:var(--bad-soft)}
-  :root[data-theme="aurora"] .stat.blank{background:var(--blank-soft)}
-  :root[data-theme="aurora"] .result-score .stat.ok{background:rgba(52,211,130,.20)}
-  :root[data-theme="aurora"] .result-score .stat.bad{background:rgba(255,107,92,.18)}
-  :root[data-theme="aurora"] .result-score .stat.blank{background:rgba(245,183,49,.22)}
-  :root[data-theme="aurora"] .target-note{box-shadow:none}
-  :root[data-theme="aurora"] .toggle,
-  :root[data-theme="aurora"] #review-card .toggle{
-    background:rgba(255,255,255,.80);box-shadow:none}
-  :root[data-theme="aurora"] .toggle button.f-ok{background:var(--ok-soft)}
-  :root[data-theme="aurora"] .toggle button.f-wrong{background:var(--bad-soft)}
-  :root[data-theme="aurora"] .toggle button.f-blank{background:var(--blank-soft)}
-  :root[data-theme="aurora"] .toggle button.active{box-shadow:none}
-  :root[data-theme="aurora"] .legend-bubble{
-    background:rgba(255,255,255,.88);box-shadow:none}
-  :root[data-theme="aurora"] .legend-bubble.ringed{background:var(--ok-soft);box-shadow:none}
-
-  /* উত্তরপত্রের ১০০ সারি: status-রঙের সমতল আভা + রঙিন ঘের,
-     ভিতরের বাবল/মেডেলিয়ন/pill-এ gradient-shadow নেই */
-  :root[data-theme="aurora"] .review-row,
-  :root[data-theme="aurora"] .review-row.is-ok,
-  :root[data-theme="aurora"] .review-row.is-bad,
-  :root[data-theme="aurora"] .review-row.is-blank,
-  :root[data-theme="aurora"] .review-row.is-nokey{
-    background:var(--st-soft);border:1px solid var(--st-line);box-shadow:none}
-  :root[data-theme="aurora"] .review-row.is-nokey{background:rgba(255,255,255,.72)}
-  :root[data-theme="aurora"] .review-row .qnum,
-  :root[data-theme="aurora"] .review-row.is-ok .qnum,
-  :root[data-theme="aurora"] .review-row.is-bad .qnum,
-  :root[data-theme="aurora"] .review-row.is-blank .qnum,
-  :root[data-theme="aurora"] .review-row.is-nokey .qnum{
-    background:rgba(255,255,255,.88);border:1px solid var(--st-line);
-    color:var(--st-ink);box-shadow:none}
-  :root[data-theme="aurora"] .r-bubble{
-    background:rgba(255,255,255,.88);
-    border:1.5px solid rgba(38,84,124,.20);box-shadow:none}
-  :root[data-theme="aurora"] .r-bubble.pick-ok{background:var(--ok-fill);box-shadow:none}
-  :root[data-theme="aurora"] .r-bubble.pick-bad{background:var(--bad-fill);box-shadow:none}
-  :root[data-theme="aurora"] .r-bubble.pick-neutral{box-shadow:none}
-  :root[data-theme="aurora"] .r-bubble.is-key{
-    background:rgba(255,255,255,.92);box-shadow:none}
-  :root[data-theme="aurora"] .key-check{background:var(--ok-fill);box-shadow:none}
-  :root[data-theme="aurora"] .mark-pill{
-    background:rgba(255,255,255,.88);border:1px solid var(--st-line);
-    color:var(--st-ink);box-shadow:none}
-  :root[data-theme="aurora"] .mark-ico{box-shadow:none}
-  :root[data-theme="aurora"] .review-row.is-ok .mark-ico{background:var(--ok-fill)}
-  :root[data-theme="aurora"] .review-row.is-bad .mark-ico{background:var(--bad-fill)}
-  :root[data-theme="aurora"] .review-row.is-blank .mark-ico{background:var(--blank-fill)}
-  :root[data-theme="aurora"] .review-note .key-txt,
-  :root[data-theme="aurora"] .review-note .mine-ok-txt{background:var(--ok-soft)}
-  :root[data-theme="aurora"] .review-note .mine-bad-txt{background:var(--bad-soft)}
-
-  /* সার্বিক / ভুলের খাতা / সেটিংস / ফর্ম */
-  :root[data-theme="aurora"] .overall-grid .stat{
-    background:var(--teal-soft);box-shadow:none}
-  :root[data-theme="aurora"] .overall-grid .stat:nth-child(2){background:var(--blank-soft)}
-  :root[data-theme="aurora"] .overall-grid .stat:nth-child(3){background:var(--ok-soft)}
-  :root[data-theme="aurora"] .overall-grid .stat:nth-child(4){background:var(--bad-soft)}
-  :root[data-theme="aurora"] .achieve{
-    background:rgba(255,255,255,.55);filter:none}
-  :root[data-theme="aurora"] .achieve.earned{background:var(--blank-soft);box-shadow:none}
-  :root[data-theme="aurora"] .miss-chip{background:var(--bad-soft);box-shadow:none}
-  :root[data-theme="aurora"] .miss-chip.blank-miss{background:var(--blank-soft)}
-  :root[data-theme="aurora"] .seg{background:rgba(255,255,255,.55);box-shadow:none}
-  :root[data-theme="aurora"] .seg button.active{box-shadow:none}
-  :root[data-theme="aurora"] .switch input{background:rgba(255,255,255,.72);box-shadow:none}
-  :root[data-theme="aurora"] .set-input,
-  :root[data-theme="aurora"] .target-edit input,
-  :root[data-theme="aurora"] label.field input[type=text],
-  :root[data-theme="aurora"] label.field input[type=number],
-  :root[data-theme="aurora"] label.field textarea{
-    background:rgba(255,255,255,.88);box-shadow:none}
-  :root[data-theme="aurora"] .check,
-  :root[data-theme="aurora"] .neg-row{background:rgba(255,255,255,.62);box-shadow:none}
-  :root[data-theme="aurora"] .parse-preview{background:var(--teal-soft)}
-  :root[data-theme="aurora"] .theme-opt{background:rgba(255,255,255,.78);box-shadow:none}
-  :root[data-theme="aurora"] .theme-opt.active{
-    box-shadow:0 0 0 .18rem rgba(11,124,134,.28)}
-  :root[data-theme="aurora"] .form-error,
-  :root[data-theme="aurora"] .set-error,
-  :root[data-theme="aurora"] .time-warn{background:var(--bad-soft)}
-  :root[data-theme="aurora"] .time-chip{background:rgba(255,255,255,.82);box-shadow:none}
-  :root[data-theme="aurora"] .time-chip.active{box-shadow:none}
-  :root[data-theme="aurora"] .preexam-summary{background:var(--teal-soft)}
-  :root[data-theme="aurora"] .toast{box-shadow:0 .3rem .9rem rgba(38,64,124,.30)}
-
-  @media print{
-    :root[data-theme="aurora"] body{background:#fff}
-    :root[data-theme="aurora"] body::before{display:none}
-    :root[data-theme="aurora"] .card,
-    :root[data-theme="aurora"] .review-row,
-    :root[data-theme="aurora"] .omr{background:#fff;border-color:#d9d9d9;box-shadow:none}
-    :root[data-theme="aurora"] .card.result-score{
-      background:linear-gradient(150deg,#065f50,#0a5a82 52%,#4c37a0)}
-  }
 </style>
 </head>
 <body>
@@ -2407,11 +1616,6 @@ function $(sel){ return document.querySelector(sel); }
    bg/card/accent শুধু বাছাই-কার্ডের ছোট প্রিভিউর জন্য; আসল রঙ CSS-এ
    [data-theme] অনুযায়ী। Auto = ফোনের light/dark অনুসরণ (আগের আচরণ)। */
 var THEMES = [
-  {id:"aurora",   en:"Liquid Glass Aurora", bn:"লিকুইড গ্লাস অরোরা",
-   fullEn:"Liquid Glass Aurora", fullBn:"লিকুইড গ্লাস অরোরা", meta:"#d8efe4",
-   bg:"linear-gradient(135deg,#a7e8c5 0%,#a5d8f5 52%,#cdbcf7 100%)",
-   card:"linear-gradient(150deg,rgba(255,255,255,.88),rgba(255,255,255,.45))",
-   accent:"#0e7c86"},
   {id:"auto",     en:"Auto",     bn:"অটো",       fullEn:"Auto (follow phone)", fullBn:"অটো (ফোন অনুযায়ী)",
    bg:"linear-gradient(90deg,#f5f1e8 50%,#101714 50%)",
    card:"linear-gradient(90deg,#fffdf8 50%,#1a2420 50%)", accent:"#0a6b5c"},
@@ -2791,8 +1995,7 @@ function catalogueTests(){
 var state = {
   tests: catalogueTests(),
   attempts: [],
-  settings: { target: 80, theme: "aurora", auroraDefaultApplied: true,
-              fontSize: "m", vibrate: true,
+  settings: { target: 80, theme: "auto", fontSize: "m", vibrate: true,
               defaultNegative: false, defaultTimeMin: null, dailyGoal: 2,
               lastExamMinutes: undefined, /* শেষবার বেছে নেওয়া সময়; undefined = এখনো বাছা হয়নি */
               language: "en" },
@@ -2876,13 +2079,6 @@ function loadPersisted(){
   state.attempts = parsed.attempts;
   state.settings = parsed.settings;
   state.deletedIds = parsed.deletedIds || [];
-  if(!state.settings.auroraDefaultApplied){
-    /* Liquid Glass Aurora একবার ডিফল্ট হিসেবে বসে; এরপর নিজে থিম
-       বদলালে সেই পছন্দই থাকবে, আর জোর করে বদলাবে না। */
-    state.settings.theme = "aurora";
-    state.settings.auroraDefaultApplied = true;
-    persist();
-  }
 }
 loadPersisted();
 
@@ -3112,7 +2308,7 @@ function applySettings(){
   var st = state.settings;
   /* পুরনো সেটিংসের auto/light/dark আগের মতোই; নতুন থিমগুলোও একই পথে।
      auto হলে data-theme থাকে না — ফোনের light/dark-ই চলবে। */
-  if(THEME_IDS.indexOf(st.theme) < 0) st.theme = "aurora";
+  if(THEME_IDS.indexOf(st.theme) < 0) st.theme = "auto";
   if(st.theme === "auto")
     document.documentElement.removeAttribute("data-theme");
   else document.documentElement.setAttribute("data-theme", st.theme);
@@ -3120,7 +2316,7 @@ function applySettings(){
   var meta = document.querySelector('meta[name="theme-color"]');
   if(meta){
     var th = themeById(st.theme);
-    var bg = th.meta || th.bg;
+    var bg = th.bg;
     if(st.theme === "auto")
       bg = (window.matchMedia &&
             window.matchMedia("(prefers-color-scheme: dark)").matches)
@@ -4449,10 +3645,9 @@ function renderResult(attempt, celebrateNow){
   html += '<div class="card" id="review-card"><h2>' +
     L("Check your answers", "উত্তর মিলিয়ে দেখো") + '</h2>' +
     '<div class="review-legend">' +
-      '<span><span class="legend-bubble filled">A</span>' +
-        L("Filled = yours", "ভরা = তোমার উত্তর") + '</span>' +
-      '<span><span class="legend-bubble ringed">A<i class="key-check">✓</i></span>' +
-        L("Ringed = correct", "ঘের = সঠিক উত্তর") + '</span>' +
+      '<span><span class="dot ok"></span>' + L("Green = correct", "সবুজ = সঠিক") + '</span>' +
+      '<span><span class="dot bad"></span>' + L("Red = wrong", "লাল = ভুল") + '</span>' +
+      '<span><span class="dot blank"></span>' + L("Yellow = blank", "হলুদ = ফাঁকা") + '</span>' +
     '</div>' +
     '<div class="toggle" role="group" aria-label="' +
       L("Which answers to show", "কোন উত্তরগুলো দেখাবে") + '">' +
@@ -4495,40 +3690,47 @@ function statusOf(mine, key){
   return isNoKey(key) ? "nokey"
     : !mine ? "blank" : (keyAccepts(key, mine) ? "ok" : "bad");
 }
-/* একটা প্রশ্নের রিভিউ কার্ড (v16): নম্বর + A B C D বাবল + একটাই
-   status pill — একই কথা দুইবার নয়। নিজের উত্তর ভরা রঙে
-   (সঠিক সবুজ / ভুল লাল), সঠিক উত্তর সবুজ ঘেরে ছোট্ট ✓ ব্যাজসহ।
-   বাড়তি নোট (ভুলের খাতায় কতবার ভুল) থাকলেই কেবল নিচে এক লাইন। */
+/* একটা প্রশ্নের রিভিউ সারি: সঠিক = সবুজ, ভুল = লাল, ফাঁকা = হলুদ।
+   A B C D বাবলে তার উত্তর ভরা রঙে, সঠিক উত্তর সবুজ ঘেরে। */
 function reviewRowHtml(qi, mine, key, extraNote, sections){
   var status = statusOf(mine, key);
   var bubbles = ["A","B","C","D"].map(function(letter){
-    var cls = "r-bubble", badge = "";
+    var cls = "r-bubble";
     if(mine === letter)
       cls += status==="ok" ? " pick-ok" : status==="bad" ? " pick-bad" : " pick-neutral";
-    else if(status!=="ok" && !isNoKey(key) && key.indexOf(letter) >= 0){
+    else if(status!=="ok" && !isNoKey(key) && key.indexOf(letter) >= 0)
       cls += " is-key";
-      badge = '<i class="key-check" aria-hidden="true">✓</i>';
-    }
-    return '<span class="' + cls + '">' + letter + badge + '</span>';
+    return '<span class="' + cls + '">' + letter + '</span>';
   }).join("");
-  var note = "";
-  if(status==="nokey")
-    note = (mine ? L('Your answer <b>' + mine + '</b> · not counted',
-                     'তোমার উত্তর <b>' + mine + '</b> · হিসাবে ধরা হয়নি')
-                 : L('Left blank · not counted',
-                     'ফাঁকা রেখেছ · হিসাবে ধরা হয়নি'));
-  if(extraNote) note += (note ? ' · ' : '') + extraNote;
-  var icon = status==="ok" ? "✓" : status==="bad" ? "✗" : "—";
-  var word = status==="ok" ? L("Correct", "সঠিক")
-    : status==="bad" ? L("Wrong", "ভুল")
-    : status==="blank" ? L("Blank", "ফাঁকা")
-    : L("No answer", "উত্তর নেই");
+  var note;
+  if(status==="ok")
+    note = L('Your answer <span class="mine-ok-txt">' + mine + '</span> — correct',
+             'তোমার উত্তর <span class="mine-ok-txt">' + mine + '</span> — সঠিক হয়েছে');
+  else if(status==="bad")
+    note = L('Your answer <span class="mine-bad-txt">' + mine +
+               '</span> · Correct answer ',
+             'তোমার উত্তর <span class="mine-bad-txt">' + mine + '</span> · সঠিক উত্তর ') +
+      '<span class="key-txt">' + esc(keyLabel(key)) + '</span>';
+  else if(status==="blank")
+    note = L('Left blank · Correct answer ',
+             'ফাঁকা রেখেছ · সঠিক উত্তর ') +
+      '<span class="key-txt">' + esc(keyLabel(key)) + '</span>';
+  else
+    note = (mine ? L('Your answer <b>' + mine + '</b> · ',
+                     'তোমার উত্তর <b>' + mine + '</b> · ')
+                 : L('Left blank · ', 'ফাঁকা রেখেছ · ')) +
+      L('No answer in the book — not counted',
+        'বইয়ে উত্তর দেওয়া নেই — হিসাবে ধরা হয়নি');
+  if(extraNote) note += ' · ' + extraNote;
+  var mark = status==="ok" ? "✓<span>" + L("Correct", "সঠিক") + "</span>"
+    : status==="bad" ? "✗<span>" + L("Wrong", "ভুল") + "</span>"
+    : status==="blank" ? "—<span>" + L("Blank", "ফাঁকা") + "</span>"
+    : "—<span>" + L("No answer", "উত্তর নেই") + "</span>";
   return '<div class="review-row is-' + status + '">' +
     '<div class="qnum">' + bn(displayQNum(sections, qi)) + '</div>' +
-    '<div class="review-main"><div class="review-bubbles">' + bubbles + '</div></div>' +
-    '<div class="mark-pill ' + status + '"><span class="mark-ico" aria-hidden="true">' +
-      icon + '</span>' + word + '</div>' +
-    (note ? '<div class="review-note">' + note + '</div>' : '') + '</div>';
+    '<div class="review-main"><div class="review-bubbles">' + bubbles + '</div>' +
+    '<div class="review-note">' + note + '</div></div>' +
+    '<div class="mark ' + status + '">' + mark + '</div></div>';
 }
 function reviewListHtml(attempt){
   var rows = "", shownSec = {};
@@ -4927,8 +4129,7 @@ function sanitizeImport(data){
              : [],
            settings:{
              target: (target>=1 && target<=100) ? target : 80,
-             theme: THEME_IDS.indexOf(ds.theme)>=0 ? ds.theme : "aurora",
-             auroraDefaultApplied: ds.auroraDefaultApplied === true,
+             theme: THEME_IDS.indexOf(ds.theme)>=0 ? ds.theme : "auto",
              fontSize: ["s","m","l"].indexOf(ds.fontSize)>=0 ? ds.fontSize : "m",
              vibrate: ds.vibrate !== false,
              defaultNegative: !!ds.defaultNegative,
@@ -4968,7 +4169,6 @@ $("#import-file").addEventListener("change", function(){
         state.tests = pendingImport.tests;
         state.attempts = pendingImport.attempts;
         state.settings = pendingImport.settings;
-        state.settings.auroraDefaultApplied = true;
         state.deletedIds = pendingImport.deletedIds || [];
         state.filter = "all";
         pendingImport = null;
@@ -5115,8 +4315,7 @@ document.addEventListener("click", function(e){
         state.tests = catalogueTests();
         state.attempts = [];
         state.deletedIds = [];
-        state.settings = { target:80, theme:"aurora", auroraDefaultApplied:true,
-          fontSize:"m", vibrate:true,
+        state.settings = { target:80, theme:"auto", fontSize:"m", vibrate:true,
           defaultNegative:false, defaultTimeMin:null, dailyGoal:2,
           lastExamMinutes: undefined,
           language: state.settings.language || "en" };
