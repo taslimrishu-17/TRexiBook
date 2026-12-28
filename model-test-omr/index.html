@@ -1298,6 +1298,43 @@
     color:var(--ink);line-height:1.25}
   .theme-opt.active .theme-name{color:var(--teal-dark)}
   @media (prefers-reduced-motion: reduce){.theme-opt{transition:none}}
+
+  /* ================= v16 — compact one-line answer sheet =================
+     প্রতি প্রশ্ন এক লাইনে: ছোট নম্বর-বৃত্ত + A B C D বাবল + ডানে ✓/✗/—।
+     "Your answer …" লেখা আর Correct/Wrong/Blank শব্দ বাদ — রঙ আর বাবলেই
+     সব বোঝা যায়। শুধু বহু-উত্তর / বইয়ে উত্তর-নেই সারিতে ছোট নোট থাকে।
+     আগের চেয়ে প্রায় দ্বিগুণ প্রশ্ন এক স্ক্রিনে। */
+  .review-row{gap:.55rem;padding:.34rem .6rem .34rem .42rem;
+    margin-bottom:.34rem;border-radius:.85rem;border-left-width:.3rem}
+  .review-row .qnum{width:2.05rem;height:2.05rem;font-size:.95rem;font-weight:800}
+  .review-main{display:flex;flex-direction:column;justify-content:center}
+  .review-bubbles{gap:.34rem;align-items:center}
+  .r-bubble{width:1.98rem;height:1.98rem;font-size:.94rem;border-width:.13rem}
+  .r-bubble.is-key{border-width:.17rem}
+  .review-row.is-blank .r-bubble:not(.is-key){border-color:var(--blank-line)}
+  .review-note{font-size:.82rem;margin-top:.22rem;line-height:1.35;color:var(--muted)}
+  .review-note b{color:var(--ink)}
+  .review-count{flex:none;font-size:.8rem;font-weight:800;white-space:nowrap;
+    color:var(--bad-ink);background:var(--bad-soft);
+    border:1px solid var(--bad-line);border-radius:999px;padding:.08rem .5rem}
+  .review-row.is-blank .review-count{color:var(--blank-ink);
+    background:var(--blank-soft);border-color:var(--blank-line)}
+  .review-row .mark{margin-left:auto;width:1.55rem;flex:none;
+    font-size:1.28rem;line-height:1}
+  .review-count + .mark{margin-left:.1rem}
+  @media (max-width:380px){
+    .review-row{gap:.42rem;padding:.3rem .45rem .3rem .34rem}
+    .review-row .qnum{width:1.9rem;height:1.9rem;font-size:.9rem}
+    .r-bubble{width:1.84rem;height:1.84rem;font-size:.9rem}
+    .review-bubbles{gap:.28rem}
+    .review-row .mark{width:1.35rem;font-size:1.18rem}
+  }
+  /* চওড়া স্ক্রিন / ফোন ঘোরালে দুই কলামে — বিষয়ের হেডিং পুরো প্রস্থে */
+  @media (min-width:680px){
+    .review-list{display:grid;grid-template-columns:1fr 1fr;
+      gap:0 .6rem;align-items:start}
+    .review-list .section-head,.review-list .empty{grid-column:1/-1}
+  }
 </style>
 </head>
 <body>
@@ -3672,7 +3709,7 @@ function renderResult(attempt, celebrateNow){
       '<button type="button" class="f-blank' + (reviewFilter==="blank"?" active":"") +
         '" data-action="review-filter" data-f="blank">' + L("Blank", "ফাঁকা") +
         ' (' + bn(attempt.blank) + ')</button>' +
-    '</div><div id="review-list">' + reviewListHtml(attempt) + '</div></div>';
+    '</div><div id="review-list" class="review-list">' + reviewListHtml(attempt) + '</div></div>';
 
   html += '<div class="row" style="margin-bottom:0.75rem">' +
     '<button type="button" class="btn" style="flex:1" data-action="retake" data-id="' + attempt.testId +
@@ -3699,47 +3736,53 @@ function statusOf(mine, key){
   return isNoKey(key) ? "nokey"
     : !mine ? "blank" : (keyAccepts(key, mine) ? "ok" : "bad");
 }
-/* একটা প্রশ্নের রিভিউ সারি: সঠিক = সবুজ, ভুল = লাল, ফাঁকা = হলুদ।
-   A B C D বাবলে তার উত্তর ভরা রঙে, সঠিক উত্তর সবুজ ঘেরে। */
-function reviewRowHtml(qi, mine, key, extraNote, sections){
+/* একটা প্রশ্নের রিভিউ সারি — এক লাইনে: ছোট নম্বর-বৃত্ত, A B C D বাবল,
+   ডানে ✓/✗/—। সঠিক = সবুজ ভরা, ভুল উত্তর = লাল ভরা, সঠিক উত্তর
+   সবুজ ঘেরে, ফাঁকা = অ্যাম্বার আভা। লেখা নোট শুধু বিরল সারিতে:
+   বইয়ে একাধিক উত্তর সঠিক হলে, বা বইয়ে উত্তরই না থাকলে।
+   extra = ভুলের খাতার "কতবার ভুল/ফাঁকা" পিল {pill, label}। */
+function reviewRowHtml(qi, mine, key, extra, sections){
   var status = statusOf(mine, key);
   var bubbles = ["A","B","C","D"].map(function(letter){
     var cls = "r-bubble";
     if(mine === letter)
       cls += status==="ok" ? " pick-ok" : status==="bad" ? " pick-bad" : " pick-neutral";
-    else if(status!=="ok" && !isNoKey(key) && key.indexOf(letter) >= 0)
+    else if(!isNoKey(key) && key.indexOf(letter) >= 0)
       cls += " is-key";
     return '<span class="' + cls + '">' + letter + '</span>';
   }).join("");
-  var note;
-  if(status==="ok")
-    note = L('Your answer <span class="mine-ok-txt">' + mine + '</span> — correct',
-             'তোমার উত্তর <span class="mine-ok-txt">' + mine + '</span> — সঠিক হয়েছে');
-  else if(status==="bad")
-    note = L('Your answer <span class="mine-bad-txt">' + mine +
-               '</span> · Correct answer ',
-             'তোমার উত্তর <span class="mine-bad-txt">' + mine + '</span> · সঠিক উত্তর ') +
-      '<span class="key-txt">' + esc(keyLabel(key)) + '</span>';
-  else if(status==="blank")
-    note = L('Left blank · Correct answer ',
-             'ফাঁকা রেখেছ · সঠিক উত্তর ') +
-      '<span class="key-txt">' + esc(keyLabel(key)) + '</span>';
-  else
-    note = (mine ? L('Your answer <b>' + mine + '</b> · ',
-                     'তোমার উত্তর <b>' + mine + '</b> · ')
-                 : L('Left blank · ', 'ফাঁকা রেখেছ · ')) +
-      L('No answer in the book — not counted',
-        'বইয়ে উত্তর দেওয়া নেই — হিসাবে ধরা হয়নি');
-  if(extraNote) note += ' · ' + extraNote;
-  var mark = status==="ok" ? "✓<span>" + L("Correct", "সঠিক") + "</span>"
-    : status==="bad" ? "✗<span>" + L("Wrong", "ভুল") + "</span>"
-    : status==="blank" ? "—<span>" + L("Blank", "ফাঁকা") + "</span>"
-    : "—<span>" + L("No answer", "উত্তর নেই") + "</span>";
-  return '<div class="review-row is-' + status + '">' +
-    '<div class="qnum">' + bn(displayQNum(sections, qi)) + '</div>' +
-    '<div class="review-main"><div class="review-bubbles">' + bubbles + '</div>' +
-    '<div class="review-note">' + note + '</div></div>' +
-    '<div class="mark ' + status + '">' + mark + '</div></div>';
+  var note = "";
+  if(status==="nokey")
+    note = L("No answer in the book — not counted",
+             "বইয়ে উত্তর নেই — হিসাবে ধরা হয়নি");
+  else if(key.length > 1)
+    note = L("Book answer <b>" + esc(keyLabel(key)) + "</b> — any one is correct",
+             "বইয়ের উত্তর <b>" + esc(keyLabel(key)) + "</b> — যেকোনো একটাই সঠিক");
+  var qn = bn(displayQNum(sections, qi));
+  var aria = L("Question " + qn, "প্রশ্ন " + qn) + " — " + (
+    status==="ok" ? L("correct. Your answer " + mine + ".",
+                      "সঠিক। তোমার উত্তর " + mine + "।")
+    : status==="bad" ? L("wrong. Your answer " + mine +
+                         ". Correct answer " + keyLabel(key) + ".",
+                         "ভুল। তোমার উত্তর " + mine +
+                         "। সঠিক উত্তর " + keyLabel(key) + "।")
+    : status==="blank" ? L("blank. Correct answer " + keyLabel(key) + ".",
+                           "ফাঁকা। সঠিক উত্তর " + keyLabel(key) + "।")
+    : L("no answer in the book, not counted" +
+        (mine ? ". Your answer " + mine + "." : ". Left blank."),
+        "বইয়ে উত্তর নেই, হিসাবে ধরা হয়নি" +
+        (mine ? "। তোমার উত্তর " + mine + "।" : "। ফাঁকা রেখেছ।")));
+  if(extra && extra.label) aria += " " + extra.label;
+  var mark = status==="ok" ? "✓" : status==="bad" ? "✗" : "—";
+  return '<div class="review-row is-' + status + '" role="group" aria-label="' +
+    esc(aria) + '">' +
+    '<div class="qnum" aria-hidden="true">' + qn + '</div>' +
+    '<div class="review-main" aria-hidden="true">' +
+    '<div class="review-bubbles">' + bubbles + '</div>' +
+    (note ? '<div class="review-note">' + note + '</div>' : '') + '</div>' +
+    (extra && extra.pill
+      ? '<span class="review-count" aria-hidden="true">' + extra.pill + '</span>' : '') +
+    '<div class="mark ' + status + '" aria-hidden="true">' + mark + '</div></div>';
 }
 function reviewListHtml(attempt){
   var rows = "", shownSec = {};
@@ -4006,16 +4049,17 @@ function renderNotebook(){
         : "");
     if(d.missIndices.length){
       var shownSec = {};
-      html += '<div style="margin-top:0.75rem">' + d.missIndices.map(function(qi){
+      html += '<div class="review-list" style="margin-top:0.75rem">' + d.missIndices.map(function(qi){
         var head = "";
         var sec = sectionOf(d.latest.sections, qi);
         if(sec && !shownSec[sec.name + "|" + sec.start]){
           shownSec[sec.name + "|" + sec.start] = true; head = sectionHeadHtml(sec); }
         var det = d.latestDetail[qi] || {};
         return head + reviewRowHtml(qi, det.mine, det.key,
-          L('Wrong/blank <b>' + bn(d.missCount[qi]) +
-            (d.missCount[qi]===1 ? ' time</b> in total' : ' times</b> in total'),
-            'মোট <b>' + bn(d.missCount[qi]) + ' বার</b> ভুল/ফাঁকা হয়েছে'),
+          { pill: "×" + bn(d.missCount[qi]),
+            label: L("Wrong/blank " + bn(d.missCount[qi]) +
+                     (d.missCount[qi]===1 ? " time" : " times") + " in total.",
+                     "মোট " + bn(d.missCount[qi]) + " বার ভুল/ফাঁকা হয়েছে।") },
           d.latest.sections);
       }).join("") + '</div>' +
       '<button type="button" class="btn" data-action="start-revision" data-id="' + t.id +
