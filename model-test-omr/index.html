@@ -4589,6 +4589,11 @@ function parseNumToken(tok){
 }
 function speakBn(text){
   voiceSpeaking++;
+  /* watchdog: if the native TTS callback never arrives, do not let
+     voiceSpeaking block listening forever */
+  setTimeout(function(){
+    if(voiceSpeaking>0){ voiceSpeaking=0; scheduleVoiceRestart(350); }
+  },20000);
   pauseRecognitionForSpeech();
   try{
     if(window.AndroidBridge && AndroidBridge.speak){ AndroidBridge.speak(text); return true; }
@@ -4607,7 +4612,8 @@ function speakBn(text){
 }
 var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
     voiceSpeaking=0, voiceRestartTimer=null, voiceDenied=false,
-    voiceErrorStreak=0, voiceRec=null, voiceToastShown=false;
+    voiceErrorStreak=0, voiceRec=null, voiceToastShown=false,
+    voiceWatchdog=null, voiceOldApkToastShown=false;
 function updateVoiceButtons(){
   Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
     b.classList.toggle("voice-on", !!(voiceAuto && !voiceUserPaused && !voiceDenied));
@@ -4669,7 +4675,19 @@ function onVoiceSpeakingDone(){
 window.onVoiceSpeakingDone=onVoiceSpeakingDone;
 window.onVoiceEnded=function(err){
   voiceListening=false;
+  if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   if(err===9 || err==="denied"){ handleVoiceDenied(); return; }
+  if(err===-1 || err===-2){
+    /* recognizer service not visible/available (old APK without the
+       manifest <queries> fix, or no speech service on the phone):
+       stop the silent restart loop and say so plainly */
+    voiceDenied=true; voiceAuto=false;
+    if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
+    updateVoiceButtons();
+    toast(L("Voice service not found — install app v1.7 and keep the Google app updated, then tap the mic",
+            "ভয়েস সার্ভিস পাওয়া যাচ্ছে না — অ্যাপ v1.7 ইনস্টল করো আর Google অ্যাপ আপডেট রাখো, তারপর মাইকে চাপো"));
+    return;
+  }
   if(err) voiceErrorStreak++; else voiceErrorStreak=0;
   /* no-speech/timeout are normal in continuous mode: restart quietly,
      with a growing delay so a broken recognizer cannot spin. */
@@ -4689,7 +4707,26 @@ function startVoice(manual){
   voiceAuto=true;
   try{
     if(window.AndroidBridge && AndroidBridge.startVoice){
+      var vv=0;
+      try{ vv=AndroidBridge.voiceVersion?AndroidBridge.voiceVersion():0; }catch(e){}
+      if(vv<17){
+        /* v1.6 and older cannot see the speech service (missing manifest
+           <queries>): voice can never work there, say so instead of
+           pretending to listen */
+        voiceDenied=true; voiceAuto=false; updateVoiceButtons();
+        if(manual || !voiceOldApkToastShown){
+          voiceOldApkToastShown=true;
+          toast(L("Voice needs app v1.7 — please install the new APK",
+                  "ভয়েসের জন্য অ্যাপ v1.7 লাগবে — নতুন APK-টা ইনস্টল করো"));
+        }
+        return;
+      }
       voiceListening=true; updateVoiceButtons();
+      if(voiceWatchdog) clearTimeout(voiceWatchdog);
+      voiceWatchdog=setTimeout(function(){
+        voiceWatchdog=null;
+        if(voiceListening){ voiceListening=false; scheduleVoiceRestart(600); }
+      },25000);
       if(!voiceToastShown){ toast(L("Listening… just say it","শুনছি… বললেই হবে")); voiceToastShown=true; }
       AndroidBridge.startVoice(); return;
     }
@@ -4697,8 +4734,8 @@ function startVoice(manual){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){
     voiceAuto=false; updateVoiceButtons();
-    toast(L("Voice needs the updated app (v1.6) — this browser/WebView has no speech recognition.",
-            "ভয়েসের জন্য আপডেটেড অ্যাপ (v1.6) লাগবে — এই ব্রাউজার/WebView-তে ভয়েস চেনার ব্যবস্থা নেই।"));
+    toast(L("Voice needs the updated app (v1.7) — this browser/WebView has no speech recognition.",
+            "ভয়েসের জন্য আপডেটেড অ্যাপ (v1.7) লাগবে — এই ব্রাউজার/WebView-তে ভয়েস চেনার ব্যবস্থা নেই।"));
     return;
   }
   var rec=new SR(); voiceRec=rec;
@@ -4730,6 +4767,7 @@ function startVoice(manual){
 }
 function handleVoiceAlternatives(alts){
   voiceListening=false;
+  if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   /* try each alternative; first that parses to a clear action wins */
   for(var i=0;i<alts.length;i++){
     var r=handleVoiceCommand(alts[i], true);
