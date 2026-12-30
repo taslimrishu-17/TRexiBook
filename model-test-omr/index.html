@@ -1290,6 +1290,21 @@
   .theme-opt.active .theme-name{color:var(--teal-dark)}
   @media (prefers-reduced-motion: reduce){.theme-opt{transition:none}}
 </style>
+<style>
+.sec-card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:1rem;padding:1rem;margin:.6rem 0;box-shadow:var(--shadow-sm);color:var(--ink)}
+.sec-card .sec-top{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:1.1rem}
+.sec-card .sec-meta{color:var(--muted);font-weight:700;margin-top:.25rem}
+.sec-bar{height:.55rem;background:var(--teal-soft);border-radius:999px;overflow:hidden;margin-top:.6rem}
+.sec-bar i{display:block;height:100%;background:var(--grad);border-radius:999px}
+.omr-row:not(.answered){background:var(--blank-soft);box-shadow:inset .3rem 0 0 var(--blank-fill)}
+.menu-btn-top{flex:none;width:2.9rem;height:2.9rem;border-radius:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.35rem;font-weight:800}
+.menu-sec{margin-top:1rem}.menu-sec h3{margin:.2rem 0 .5rem}
+.menu-item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:.6rem;background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.75rem .9rem;margin:.4rem 0;color:var(--ink);font-weight:700;text-align:left}
+.menu-item.active{border-color:var(--teal);background:var(--teal-soft)}
+.q-chips{display:flex;flex-wrap:wrap;gap:.4rem}
+.q-chip{min-width:2.7rem;min-height:2.7rem;border-radius:.75rem;border:1.5px solid var(--blank-fill);background:var(--blank-soft);color:var(--blank-ink);font-weight:800}
+.q-chip.flagged{border-color:var(--amber);background:var(--amber-soft);color:var(--amber)}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -1483,6 +1498,20 @@
   <p class="muted" style="margin:0" data-bn-html="সময় থেমে আছে, উত্তরগুলো লুকানো।<br>প্রস্তুত হলে আবার শুরু করো।">The clock is stopped and your answers are hidden.<br>Resume when you're ready.</p>
   <button type="button" class="btn big" data-action="exam-resume" style="max-width:21.25rem" data-bn="আবার শুরু করো">Resume</button>
 </div>
+  <section id="screen-sections" hidden>
+    <div class="exam-bar"><div class="exam-bar-top">
+      <div style="flex:1;min-width:0"><div class="bar-caption" id="sections-caption"></div>
+      <div class="bar-sub" id="sections-uni"></div><div class="bar-count" id="sections-count"></div></div>
+      <div class="timer-wrap"><div class="bar-sub" id="sections-timer-label">Time remaining</div>
+      <div class="timer" id="sections-timer">00:00</div></div>
+    </div>
+    <div class="exam-bar-btns">
+      <button type="button" class="btn ghost" data-action="exam-pause" data-bn="বিরতি">Pause</button>
+      <button type="button" class="btn" data-action="exam-submit" data-bn="Final Submit">Final Submit</button>
+    </div></div>
+    <div id="section-cards"></div>
+    <button type="button" class="btn ghost big" data-action="exam-quit" data-bn="সেভ করে হোমে যাও">Save &amp; go Home</button>
+  </section>
   <!-- ============ EXAM ============ -->
   <section id="screen-exam" hidden>
     <div class="exam-bar">
@@ -1496,12 +1525,13 @@
           <div class="bar-sub" id="exam-uni"></div>
           <div class="bar-count" id="bar-count"></div>
         </div>
+        <button type="button" class="menu-btn-top" data-action="toggle-navigator" id="nav-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="Menu">☰</button>
       </div>
       <div class="progress-track bar-progress"><div class="progress-fill" id="progress-fill"></div></div>
       <div class="exam-bar-btns">
-        <button type="button" class="btn ghost" data-action="toggle-navigator" id="nav-toggle" aria-haspopup="dialog" aria-expanded="false">Navigator</button>
+        <button type="button" class="btn ghost" data-action="back-sections" id="back-sections-btn" data-bn="সেকশনগুলো">Sections</button>
         <button type="button" class="btn ghost" data-action="exam-pause" data-bn="বিরতি">Pause</button>
-        <button type="button" class="btn" data-action="exam-submit" data-bn="জমা দাও">Submit</button>
+        <button type="button" class="btn" data-action="exam-submit" data-bn="Final Submit">Final Submit</button>
       </div>
     </div>
 <div class="sheet-overlay nav-overlay" id="navigator" hidden>
@@ -1509,20 +1539,19 @@
     <div class="grab" aria-hidden="true"></div>
     <div class="nav-head">
       <div class="grow">
-        <h2 id="nav-title" data-bn="প্রশ্ন নেভিগেটর">Question navigator</h2>
+        <h2 id="nav-title" data-bn="মেনু">Menu</h2>
         <div class="muted small" id="nav-legend"></div>
       </div>
       <button type="button" class="nav-close" data-action="close-navigator"
         aria-label="Close navigator" data-bn-aria="নেভিগেটর বন্ধ করো"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-    <p class="muted small" style="margin:.45rem 0 0" data-bn="নম্বরে ট্যাপ করলেই সেই প্রশ্নে চলে যাবে। ভরা = উত্তর দেওয়া, হলুদ বিন্দু = পতাকা, ঘের = এখন যেখানে আছো।">Tap a number to jump to that question. Filled = answered, yellow dot = flagged, ring = where you are now.</p>
-    <div class="nav-grid" id="nav-grid"></div>
+    <div id="menu-body"></div><div class="nav-grid" id="nav-grid" hidden></div>
   </div>
 </div>
     <div class="time-warn" id="time-warn" hidden></div>
     <div class="omr" id="omr-sheet"></div>
-    <button type="button" class="btn big" data-action="exam-submit" style="margin-bottom:.75rem" data-bn="জমা দাও">Submit</button>
-    <button type="button" class="btn ghost big" data-action="exam-quit" data-bn="পরীক্ষা ছেড়ে বেরিয়ে যাও">Leave the exam</button>
+    <button type="button" class="btn big" data-action="exam-submit" style="margin-bottom:.75rem" data-bn="Final Submit">Final Submit</button>
+    <button type="button" class="btn ghost big" data-action="exam-quit" data-bn="সেভ করে হোমে যাও">Save &amp; go Home</button>
   </section>
 
   <!-- ============ RESULT ============ -->
@@ -1531,6 +1560,15 @@
   </section>
 </div>
 
+<div class="sheet-overlay" id="submit-overlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <div class="grab" aria-hidden="true"></div>
+    <div id="submit-body"></div>
+    <button type="button" class="btn big" data-action="submit-scope" data-scope="full" data-bn="ফুল টেস্টের রেজাল্ট">Full test result</button>
+    <button type="button" class="btn ghost big" data-action="submit-scope" data-scope="marked" style="margin-top:.6rem" data-bn="শুধু দাগানো সেকশনের রেজাল্ট">Only marked sections</button>
+    <button type="button" class="btn ghost big" data-action="submit-cancel" style="margin-top:.6rem" data-bn="আরো দাগাবো">Keep marking</button>
+  </div>
+</div>
 <div class="sheet-overlay" id="preexam-overlay" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="preexam-title">
     <div class="grab" aria-hidden="true"></div>
@@ -1896,7 +1934,7 @@ var BOOK_KEYS = {
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||2": "BDBACBBDABDABCDCDDDDABBAB" + "ABDCCAAACAAADCCCBACDDAADABCBABCACDBBADCBBACCBBABCB" + "BADCBADBDABBAAAAADADACABA",
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||3": "BAACCCCCBDCBCDDACBDBDABBB" + "AABBCDCDDBDCAAACBCADCBBCCBCBCBCCAABCBBBABBBCABCBBA" + "DABACADACADBCADADACADBABA",
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||4": "BDCADBCDCBCDDCADDBDBDBDBC" + "ACBBBCBBBBCCCBCADDDCBCDBBCCDBDBCBDCCDBBABBCBBBBBBB" + "ACACAABADABAACDAAABABACDA",
-  "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||5": "BBDABCBCBCCBCACBBDDCDADCA" + "BCBABCDBCCBCDBDCBACBBABBDAADBBADCBAAACDDCBAACDABBB" + "ACDADCCAADADCABABADBADACA"
+  "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||5": "BBDABCBCBCCBCACBBDDCDADCA" + "BCBABCDBCCBCDBDCBACBBABBDAADBBADCBAAACDDCBAACDABBB" + "ACDADCCAADADCABABADBADCBA"
 };
 var BOOK_SECTIONS = {
   "ঢাকা বিশ্ববিদ্যালয়": [
@@ -1999,7 +2037,7 @@ var state = {
               defaultNegative: false, defaultTimeMin: null, dailyGoal: 2,
               lastExamMinutes: undefined, /* শেষবার বেছে নেওয়া সময়; undefined = এখনো বাছা হয়নি */
               language: "en" },
-  filter: "all", search: "", deletedIds: []
+  filter: "all", search: "", deletedIds: [], drafts: {}
 };
 var exam = null;          /* active exam */
 var lastAttemptId = null; /* attempt shown on result screen */
@@ -2016,7 +2054,7 @@ function persist(){
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       app:"model-test-omr", version:2,
       tests:state.tests, attempts:state.attempts,
-      settings:state.settings, deletedIds:state.deletedIds
+      settings:state.settings, deletedIds:state.deletedIds, drafts:state.drafts||{}
     }));
   }catch(e){ /* সংরক্ষণ না হলে অ্যাপ চলতেই থাকবে */ }
 }
@@ -2079,6 +2117,7 @@ function loadPersisted(){
   state.attempts = parsed.attempts;
   state.settings = parsed.settings;
   state.deletedIds = parsed.deletedIds || [];
+  state.drafts = parsed.drafts || {};
 }
 loadPersisted();
 
@@ -2248,6 +2287,7 @@ function applyTitles(name){
               L("Exam · Appearance · Goals · Data","পরীক্ষা · দেখা · লক্ষ্য · তথ্য")],
     form:[L("Edit test","টেস্ট সম্পাদনা"),
           L("Answer key and rules","উত্তরমালা ও নিয়ম")],
+    sections:[L("Sections","সেকশন"),L("Choose a section","সেকশন বেছে নাও")],
     result:[L("Result","রেজাল্ট"),
             L("Green correct · Red wrong · Yellow blank","সবুজ সঠিক · লাল ভুল · হলুদ ফাঁকা")]};
   var tt = TITLES[name] || TITLES.home;
@@ -2257,11 +2297,11 @@ function applyTitles(name){
 }
 function showScreen(name){
   currentScreen = name;
-  ["home","overall","notebook","settings","form","exam","result"].forEach(function(s){
+  ["home","overall","notebook","settings","form","exam","result","sections"].forEach(function(s){
     $("#screen-"+s).hidden = (s !== name);
   });
-  $("#tabs").hidden = (name === "exam");
-  $("#app-head").hidden = (name === "exam");
+  $("#tabs").hidden = (name === "exam" || name === "sections");
+  $("#app-head").hidden = (name === "exam" || name === "sections");
   var tabName = (name==="overall"||name==="notebook"||name==="settings") ? name : "home";
   applyTitles(name);
   Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function(b){
@@ -3078,6 +3118,92 @@ function closePreExam(){
   $("#preexam-overlay").hidden = true;
   pendingPreExam = null;
 }
+
+function examSections(t){
+  if(t.sections && t.sections.length) return t.sections;
+  return [{name:L("All questions","সব প্রশ্ন"), start:1, end:t.answers.length}];
+}
+function secIndices(t, sec){
+  var out=[]; for(var qi=sec.start-1; qi<sec.end && qi<t.answers.length; qi++) out.push(qi);
+  return out;
+}
+function secAnswered(t, sec){
+  return secIndices(t,sec).filter(function(qi){ return exam && exam.answers[qi]; }).length;
+}
+function saveDraft(){
+  if(!exam || exam.type!=="main") return;
+  if(!state.drafts) state.drafts={};
+  state.drafts[exam.testId]={answers:exam.answers, flags:exam.flags,
+    limitSec:exam.limitSec, negative:exam.negative,
+    elapsedSec:Math.round(examElapsedSec()), viewSection:exam.viewSection};
+  persist();
+}
+function clearDraft(testId){ if(state.drafts) delete state.drafts[testId]; }
+function renderSectionPage(){
+  if(!exam) return;
+  var t=getTest(exam.testId); if(!t) return;
+  exam.viewSection=null;
+  $("#sections-caption").textContent=captionOf(t);
+  $("#sections-uni").textContent=uniDisplay(t.university)+(t.unit?" · "+unitDisplay(t.unit):"");
+  $("#sections-timer-label").textContent=exam.limitSec?L("Time remaining","বাকি সময়"):L("Time elapsed","কত সময় হলো");
+  var total=exam.indices.length, done=answeredCount();
+  $("#sections-count").textContent=L("Answered ","উত্তর ")+bn(done)+"/"+bn(total)+
+    (done<total?L(" · "+bn(total-done)+" left"," · বাকি "+bn(total-done)+"টি"):L(" · All answered"," · সব দেওয়া হয়েছে"));
+  $("#section-cards").innerHTML=examSections(t).map(function(sec,i){
+    var idx=secIndices(t,sec), a=secAnswered(t,sec), rem=idx.length-a;
+    var pct=idx.length?Math.round(a/idx.length*100):0;
+    return '<button type="button" class="sec-card" data-action="open-section" data-sec="'+i+'">'+
+      '<span class="sec-top"><span>'+esc(subjDisplay(sec.name))+'</span><span>'+bn(a)+'/'+bn(idx.length)+'</span></span>'+
+      '<span class="sec-meta">'+bn(idx.length)+L(" questions","টি প্রশ্ন")+' · '+
+      (rem?L(bn(rem)+" remaining","বাকি "+bn(rem)+"টি"):L("Done ✓","শেষ ✓"))+'</span>'+
+      '<span class="sec-bar"><i style="width:'+pct+'%"></i></span></button>';
+  }).join("");
+  showScreen("sections"); tickTimer();
+}
+function renderExamRows(indices){
+  var t=getTest(exam.testId);
+  var html="", shownSec={};
+  indices.forEach(function(qi,pos){
+    var sec=sectionOf(t.sections,qi);
+    if(sec && !shownSec[sec.name+"|"+sec.start]){ shownSec[sec.name+"|"+sec.start]=true; html+=sectionHeadHtml(sec); }
+    var label=esc(qLabel(t.sections,qi));
+    var groupEnd=((pos+1)%5===0 && pos!==indices.length-1)?" group-end":"";
+    html+='<div class="omr-row'+groupEnd+(exam.answers[qi]?" answered":"")+'" data-row="'+qi+'">'+
+      '<div class="qnum">'+bn(displayQNum(t.sections,qi))+'</div>';
+    ["A","B","C","D"].forEach(function(letter){
+      var sel=exam.answers[qi]===letter;
+      html+='<button type="button" class="bubble'+(sel?" selected":"")+'" data-q="'+qi+'" data-letter="'+letter+
+        '" aria-pressed="'+(sel?"true":"false")+'" aria-label="'+L(label+", option "+letter,label+", অপশন "+letter)+'">'+letter+'</button>';
+    });
+    html+='<button type="button" class="flag-btn'+(exam.flags[qi]?" on":"")+'" data-flag="'+qi+
+      '" aria-pressed="'+(exam.flags[qi]?"true":"false")+'" aria-label="'+
+      L("Flag "+label+" (review later)",label+" পতাকা দাও (পরে দেখবে)")+'">'+ICON.flag+'</button></div>';
+  });
+  $("#omr-sheet").innerHTML=html;
+}
+function enterSection(i, jumpQi){
+  if(!exam) return;
+  var t=getTest(exam.testId); if(!t) return;
+  var secs=examSections(t); if(i<0||i>=secs.length) i=0;
+  exam.viewSection=i;
+  $("#exam-caption").textContent=captionOf(t)+" — "+subjDisplay(secs[i].name);
+  renderExamRows(secIndices(t,secs[i]));
+  closeNavigator(); renderNavigator(); updateExamProgress();
+  showScreen("exam"); saveDraft();
+  if(jumpQi!==undefined && jumpQi!==null) setTimeout(function(){ jumpToQuestion(jumpQi); },60);
+}
+function sectionIndexOfQi(t,qi){
+  var secs=examSections(t);
+  for(var i=0;i<secs.length;i++) if(qi+1>=secs[i].start && qi+1<=secs[i].end) return i;
+  return 0;
+}
+function markedSectionIndices(t){
+  var out=[], names=[];
+  examSections(t).forEach(function(sec){
+    if(secAnswered(t,sec)>0){ names.push(sec.name); out=out.concat(secIndices(t,sec)); }
+  });
+  return {indices:out, names:names};
+}
 function startExam(testId, type, questionIndices, opts){
   var t = getTest(testId); if(!t) return;
   if(!t.answers.length){ openForm(t); toast(L("Add this test's answer key first.", "আগে এই টেস্টের উত্তরমালা যোগ করো।")); return; }
@@ -3094,9 +3220,11 @@ function startExam(testId, type, questionIndices, opts){
       ? Math.max(60, Math.round(effMin*60 * indices.length / t.answers.length))
       : effMin*60;
   }
+  var draft = (opts && opts.draft) ? opts.draft : null;
   exam = {
     testId: testId, type: type || "main", indices: indices,
-    answers: {}, flags: {}, startAt: Date.now(),
+    answers: draft ? (draft.answers||{}) : {}, flags: draft ? (draft.flags||{}) : {},
+    viewSection: null, startAt: Date.now() - ((draft&&draft.elapsedSec)||0)*1000,
     paused: false, pausedAt: 0, pausedMs: 0,
     limitSec: limitSec,
     negative: (opts && typeof opts.negative === "boolean")
@@ -3110,41 +3238,22 @@ function startExam(testId, type, questionIndices, opts){
   $("#exam-caption").textContent = captionOf(t) +
     (exam.type==="revision"
       ? L(" — only the wrong/blank questions", " — শুধু ভুল/ফাঁকা প্রশ্নগুলো") : "");
+  var bsBtn=$("#back-sections-btn"); if(bsBtn) bsBtn.hidden = !(exam.type==="main" && t.sections && t.sections.length);
   $("#timer-label").textContent = limitSec ? L("Time remaining", "বাকি সময়")
                                            : L("Time elapsed", "কত সময় হলো");
   $("#time-warn").hidden = true;
 
-  var html = "", shownSec = {};
-  indices.forEach(function(qi, pos){
-    var sec = sectionOf(t.sections, qi);
-    if(sec && !shownSec[sec.name + "|" + sec.start]){
-      shownSec[sec.name + "|" + sec.start] = true;
-      html += sectionHeadHtml(sec);
-    }
-    var label = esc(qLabel(t.sections, qi));
-    var groupEnd = ((pos+1)%5===0 && pos!==indices.length-1) ? " group-end" : "";
-    html += '<div class="omr-row' + groupEnd + '" data-row="' + qi + '">' +
-      '<div class="qnum">' + bn(displayQNum(t.sections, qi)) + '</div>';
-    ["A","B","C","D"].forEach(function(letter){
-      html += '<button type="button" class="bubble" data-q="' + qi + '" data-letter="' + letter +
-        '" aria-pressed="false" aria-label="' +
-        L(label + ", option " + letter,
-          label + ", অপশন " + letter) + '">' +
-        letter + '</button>';
-    });
-    html += '<button type="button" class="flag-btn" data-flag="' + qi +
-      '" aria-pressed="false" aria-label="' +
-      L("Flag " + label + " (review later)",
-        label + " পতাকা দাও (পরে দেখবে)") +
-      '">' + ICON.flag + '</button></div>';
-  });
-  $("#omr-sheet").innerHTML = html;
+  if(exam.type==="main" && t.sections && t.sections.length){
+    renderSectionPage();
+  } else {
+    exam.viewSection="all"; renderExamRows(indices);
+  }
   closeNavigator();
   $("#pause-overlay").hidden = true;
   renderNavigator();
   updateExamProgress();
-  showScreen("exam");
-  tickTimer();
+  if(!(exam.type==="main" && t.sections && t.sections.length)) showScreen("exam");
+  tickTimer(); pushBackState();
   exam.timerId = setInterval(tickTimer, 250);
 }
 function answeredCount(){
@@ -3164,38 +3273,38 @@ function flaggedCount(){
 }
 function renderNavigator(){
   if(!exam) return;
-  var t = getTest(exam.testId);
-  var sections = t ? t.sections : [];
-  /* বিষয় অনুযায়ী দল — প্রতি দলে নম্বর বইয়ের মতো ১ থেকে শুরু,
-     তাই একই নম্বর একাধিক বিষয়ে থাকলেও বিভ্রান্তি নেই।
-     data-nav-এ ভেতরের qi-ই থাকে, লাফ আগের সারিতেই যায়। */
-  var groups = [], byKey = {};
-  exam.indices.forEach(function(qi){
-    var sec = sectionOf(sections, qi);
-    var key = sec ? sec.name + "|" + sec.start : "__none";
-    if(!byKey[key]){ byKey[key] = { sec:sec, qis:[] }; groups.push(byKey[key]); }
-    byKey[key].qis.push(qi);
+  var t=getTest(exam.testId); if(!t) return;
+  var secs=examSections(t);
+  var remaining=exam.indices.filter(function(qi){ return !exam.answers[qi] && !isNoKey(t.answers[qi]); });
+  var flagged=exam.indices.filter(function(qi){ return exam.flags[qi]; });
+  function chips(list, cls){
+    if(!list.length) return '<p class="muted small">'+L("None","নেই")+'</p>';
+    return '<div class="q-chips">'+list.map(function(qi){
+      return '<button type="button" class="q-chip '+cls+'" data-action="menu-jump" data-qi="'+qi+'">'+
+        bn(displayQNum(t.sections,qi))+'</button>';
+    }).join("")+'</div>';
+  }
+  var html='<div class="menu-sec"><h3>'+L("Subjects","সাবজেক্টগুলো")+'</h3>'+
+    secs.map(function(sec,i){
+      var idx=secIndices(t,sec), a=secAnswered(t,sec);
+      return '<button type="button" class="menu-item'+(exam.viewSection===i?" active":"")+
+        '" data-action="menu-subject" data-sec="'+i+'"><span>'+esc(subjDisplay(sec.name))+
+        '</span><span>'+bn(a)+'/'+bn(idx.length)+' · '+L(bn(idx.length-a)+" left","বাকি "+bn(idx.length-a))+'</span></button>';
+    }).join("")+'</div>';
+  html+='<div class="menu-sec"><h3>'+L("Remaining MCQ","বাকি MCQ")+' ('+bn(remaining.length)+')</h3>';
+  secs.forEach(function(sec){
+    var list=remaining.filter(function(qi){ return qi+1>=sec.start && qi+1<=sec.end; });
+    if(list.length) html+='<p class="muted small" style="margin:.5rem 0 .3rem"><b>'+esc(subjDisplay(sec.name))+'</b></p>'+chips(list,"");
   });
-  var hasSections = groups.some(function(g){ return !!g.sec; });
-  $("#nav-grid").innerHTML = groups.map(function(g){
-    var head = "";
-    if(g.sec){
-      head = '<div class="nav-group-head"><span>' + esc(subjDisplay(g.sec.name)) +
-        '</span><span class="sec-range">' + L("Questions ", "প্রশ্ন ") +
-        bn(sectionDisplayStart(g.sec)) + '–' + bn(sectionDisplayEnd(g.sec)) +
-        '</span></div>';
-    } else if(hasSections){
-      head = '<div class="nav-group-head"><span>' +
-        L("Other questions", "অন্যান্য প্রশ্ন") + '</span></div>';
-    }
-    return '<div class="nav-group">' + head + '<div class="nav-cells">' +
-      g.qis.map(function(qi){
-        return '<button type="button" class="nav-cell" data-nav="' + qi +
-          '" aria-label="' + L("Go to " + esc(qLabel(sections, qi)),
-                               esc(qLabel(sections, qi)) + "-এ যাও") +
-          '">' + bn(displayQNum(sections, qi)) + '</button>';
-      }).join("") + '</div></div>';
-  }).join("");
+  if(!remaining.length) html+='<p class="muted small">'+L("All answered ✓","সব দেওয়া হয়েছে ✓")+'</p>';
+  html+='</div><div class="menu-sec"><h3>⚑ '+L("Flagged","পতাকা দেওয়া")+' ('+bn(flagged.length)+')</h3>';
+  secs.forEach(function(sec){
+    var list=flagged.filter(function(qi){ return qi+1>=sec.start && qi+1<=sec.end; });
+    if(list.length) html+='<p class="muted small" style="margin:.5rem 0 .3rem"><b>'+esc(subjDisplay(sec.name))+'</b></p>'+chips(list,"flagged");
+  });
+  if(!flagged.length) html+='<p class="muted small">'+L("No flagged questions","পতাকা দেওয়া প্রশ্ন নেই")+'</p>';
+  html+='</div>';
+  $("#menu-body").innerHTML=html;
   updateNavigator();
 }
 function updateNavigator(){
@@ -3205,13 +3314,11 @@ function updateNavigator(){
     cell.classList.toggle("answered", !!exam.answers[qi]);
     cell.classList.toggle("flagged", !!exam.flags[qi]);
   });
-  $("#nav-legend").textContent = L("Answered ", "উত্তর ") + bn(answeredCount()) + "/" +
-    bn(exam.indices.length) + L(" · Flagged ", " · পতাকা ") + bn(flaggedCount()) +
-    L("", "টি");
+  var lg=$("#nav-legend"); if(lg) lg.textContent = L("Answered ", "উত্তর ") + bn(answeredCount()) + "/" +
+    bn(exam.indices.length) + L(" · Flagged ", " · পতাকা ") + bn(flaggedCount()) + L("", "টি");
   /* বোতামের লেখা সবসময় এক লাইনে — পতাকার সংখ্যা শিটের ভেতরেই দেখা যায়,
      নইলে বার লম্বা হয়ে পুরো পেজ লাফ দেয়। */
-  $("#nav-toggle").textContent = L("Navigator", "নেভিগেটর") +
-    (flaggedCount() ? " ⚑" + bn(flaggedCount()) : "");
+  $("#nav-toggle").textContent = "☰";
 }
 /* নেভিগেটর নিচের শিট হিসেবে খোলে — যত নিচেই স্ক্রল থাকো, সবসময়
    চোখের সামনে; পেজের লেআউটও নড়ে না। */
@@ -3296,6 +3403,7 @@ function tickTimer(){
     var remain = (exam.endAt - Date.now())/1000;
     var warnAt = exam.limitSec >= 240 ? 60 : Math.max(10, exam.limitSec*0.25);
     timerEl.textContent = fmtClock(remain);
+    var st=$("#sections-timer"); if(st) st.textContent=fmtClock(remain);
     timerEl.classList.toggle("low", remain <= 60);
     timerEl.classList.toggle("warn5", remain > 60 && remain <= 300);
     void 0;
@@ -3311,6 +3419,7 @@ function tickTimer(){
     if(remain <= 0){ finishExam(true); }
   } else {
     timerEl.textContent = fmtClock(elapsed);
+    var st2=$("#sections-timer"); if(st2) st2.textContent=fmtClock(elapsed);
     timerEl.classList.remove("low"); timerEl.classList.remove("warn5");
     void 0;
   }
@@ -3323,7 +3432,7 @@ $("#omr-sheet").addEventListener("click", function(e){
     if(exam.flags[fq]) delete exam.flags[fq]; else exam.flags[fq] = true;
     flagBtn.classList.toggle("on", !!exam.flags[fq]);
     flagBtn.setAttribute("aria-pressed", exam.flags[fq] ? "true" : "false");
-    updateNavigator();
+    saveDraft(); renderNavigator();
     return;
   }
   var btn = e.target.closest ? e.target.closest(".bubble") : null;
@@ -3339,47 +3448,50 @@ $("#omr-sheet").addEventListener("click", function(e){
   });
   row.classList.toggle("answered", !!exam.answers[q]);
   updateExamProgress();
-  updateNavigator();
+  saveDraft(); renderNavigator();
 });
 function stopExamTimer(){
   if(exam && exam.timerId){ clearInterval(exam.timerId); exam.timerId = null; }
 }
 function submitExam(){
   if(!exam) return;
-  var t = getTest(exam.testId);
-  var blank = exam.indices.filter(function(qi){
-    return !exam.answers[qi] && !(t && isNoKey(t.answers[qi]));
-  }).length;
-  var flagged = flaggedCount();
-  if(blank > 0 || flagged > 0){
-    var parts = [];
-    if(blank > 0) parts.push(L(bn(blank) + (blank===1
-        ? " question is unanswered — it will count as blank."
-        : " questions are unanswered — they will count as blank."),
-      bn(blank) + "টি প্রশ্নের উত্তর দেওয়া হয়নি — সেগুলো ফাঁকা হিসেবে গোনা হবে।"));
-    if(flagged > 0) parts.push(L(bn(flagged) + (flagged===1
-        ? " question is flagged for review."
-        : " questions are flagged for review."),
-      bn(flagged) + "টি প্রশ্নে পতাকা দেওয়া আছে (পরে দেখবে বলে রেখেছিলে)।"));
-    showModal(L("Submit your paper?", "খাতা জমা দেবে?"), parts.join(" "),
-      L("Yes, submit", "হ্যাঁ, জমা দাও"), false, function(){ finishExam(false); });
-  } else finishExam(false);
+  var t=getTest(exam.testId);
+  if(exam.type!=="main" || !t || !t.sections || !t.sections.length){
+    var blank=exam.indices.filter(function(qi){ return !exam.answers[qi] && !(t&&isNoKey(t.answers[qi])); }).length;
+    if(blank>0||flaggedCount()>0){
+      showModal(L("Submit your paper?","খাতা জমা দেবে?"),
+        L(bn(blank)+" unanswered, "+bn(flaggedCount())+" flagged.",bn(blank)+"টি বাকি, "+bn(flaggedCount())+"টি পতাকা দেওয়া।"),
+        L("Yes, submit","হ্যাঁ, জমা দাও"),false,function(){ finishExam(false); });
+    } else finishExam(false);
+    return;
+  }
+  var rows=examSections(t).map(function(sec){
+    var idx=secIndices(t,sec), a=secAnswered(t,sec);
+    return '<div class="sheet-row"><span class="k">'+esc(subjDisplay(sec.name))+'</span>'+
+      '<span class="v">'+bn(a)+'/'+bn(idx.length)+
+      '<small>'+(idx.length-a?L(bn(idx.length-a)+" remaining","বাকি "+bn(idx.length-a)+"টি"):L("Done ✓","শেষ ✓"))+'</small></span></div>';
+  }).join("");
+  var marked=markedSectionIndices(t);
+  $("#submit-body").innerHTML='<h2 style="margin:.2rem 0 .6rem">'+L("Final Submit","Final Submit")+'</h2>'+
+    '<div class="sheet-rows">'+rows+'</div>'+
+    (flaggedCount()?'<p class="muted small">⚑ '+L(bn(flaggedCount())+" flagged for review",bn(flaggedCount())+"টি পতাকা দেওয়া আছে")+'</p>':"")+
+    '<p class="muted small">'+L("Full result counts every section. Marked-sections result counts only: ","ফুল রেজাল্টে সব সেকশন ধরা হবে। শুধু দাগানো সেকশনের রেজাল্টে ধরা হবে: ")+
+    esc(marked.names.map(subjDisplay).join(", ")||L("none yet","এখনো কোনোটাই নয়"))+'</p>';
+  $("#submit-overlay").hidden=false;
 }
 function quitExam(){
   if(!exam) return;
-  var done = answeredCount();
-  showModal(L("Leave the exam?", "পরীক্ষা ছেড়ে বেরিয়ে যাবে?"),
-    done ? L("The " + bn(done) + (done===1 ? " answer" : " answers") +
-             " you have given so far will not be saved.",
-             "এ পর্যন্ত দেওয়া " + bn(done) + "টি উত্তর সংরক্ষণ হবে না।")
-         : L("You have not answered anything yet.", "কোনো উত্তর দেওয়া হয়নি।"),
-    L("Yes, leave", "হ্যাঁ, বেরিয়ে যাই"), true, function(){
-      stopExamTimer(); exam = null;
-      $("#pause-overlay").hidden = true;
-      renderAll(); showScreen("home");
-    });
+  if(exam.type==="main"){
+    saveDraft(); stopExamTimer(); exam=null;
+    $("#pause-overlay").hidden=true; closeNavigator();
+    renderAll(); showScreen("home");
+    toast(L("Saved — reopen the test to continue.","সেভ হয়েছে — টেস্টটা আবার খুললেই আগের জায়গা থেকে শুরু হবে।"));
+    return;
+  }
+  stopExamTimer(); exam=null;
+  $("#pause-overlay").hidden=true; renderAll(); showScreen("home");
 }
-function finishExam(auto){
+function finishExam(auto, scope){
   if(!exam) return;
   stopExamTimer();
   var t = getTest(exam.testId);
@@ -3387,8 +3499,13 @@ function finishExam(auto){
   var timeTaken = Math.max(1, Math.min(
     Math.round(examElapsedSec()),
     exam.limitSec || Infinity));
-  var userAnswers = exam.indices.map(function(qi){ return exam.answers[qi] || null; });
-  var keyAnswers  = exam.indices.map(function(qi){ return t.answers[qi]; });
+  var scopeIndices = exam.indices, scopeNames = null;
+  if(scope==="marked" && exam.type==="main"){
+    var mk = markedSectionIndices(t);
+    if(mk.indices.length){ scopeIndices = mk.indices; scopeNames = mk.names; }
+  }
+  var userAnswers = scopeIndices.map(function(qi){ return exam.answers[qi] || null; });
+  var keyAnswers  = scopeIndices.map(function(qi){ return t.answers[qi]; });
   var correct=0, wrong=0, blank=0, total=0;
   userAnswers.forEach(function(u,i){
     if(isNoKey(keyAnswers[i])) return; /* বইয়ে উত্তর নেই — হিসাবে ধরা হবে না */
@@ -3397,18 +3514,20 @@ function finishExam(auto){
   });
   var score = correct - (exam.negative ? wrong*0.25 : 0);
   var attempt = {
-    id: uid(), testId: t.id, type: exam.type, date: new Date().toISOString(),
+    id: uid(), testId: t.id, type: scopeNames ? "sections" : exam.type,
+    scopeLabel: scopeNames ? scopeNames.join(", ") : "", date: new Date().toISOString(),
     number: t.number, name: t.name, university: t.university, unit: t.unit || "",
     negative: !!exam.negative, sections: JSON.parse(JSON.stringify(t.sections||[])),
-    indices: exam.indices.slice(), userAnswers: userAnswers, keyAnswers: keyAnswers,
-    total: total, questionCount: exam.indices.length,
-    excluded: exam.indices.length - total,
+    indices: scopeIndices.slice(), userAnswers: userAnswers, keyAnswers: keyAnswers,
+    total: total, questionCount: scopeIndices.length,
+    excluded: scopeIndices.length - total,
     correct: correct, wrong: wrong, blank: blank,
     score: score, percent: total ? score/total*100 : 0,
     timeTakenSec: timeTaken, timeLimitSec: exam.limitSec,
     autoSubmitted: !!auto
   };
   state.attempts.push(attempt);
+  clearDraft(t.id); $("#submit-overlay").hidden=true;
   lastAttemptId = attempt.id;
   reviewFilter = "all";
   var wasRevision = exam.type === "revision";
@@ -3583,6 +3702,8 @@ function renderResult(attempt, celebrateNow){
       (attempt.unit ? " · " + esc(unitDisplay(attempt.unit)) : "") + '</span>' +
     (attempt.type==="revision"
       ? ' <span class="badge warn">' + L("Mistake retake", "ভুলের পুনঃপরীক্ষা") + '</span>' : "") +
+    (attempt.type==="sections"
+      ? ' <span class="badge warn">' + L("Only: ","শুধু: ") + esc((attempt.scopeLabel||"").split(", ").map(subjDisplay).join(", ")) + '</span>' : "") +
     '<div class="caption" style="font-size:1.25rem;font-weight:800;margin-top:0.375rem">' +
       esc(captionOf(attempt)) + '</div>' +
     (attempt.autoSubmitted
@@ -4100,7 +4221,8 @@ function sanitizeImport(data){
     return {
       id: (/^[A-Za-z0-9_-]+$/.test(String(a.id||"")) ? String(a.id) : uid()),
       testId: (/^[A-Za-z0-9_-]+$/.test(String(a.testId||"")) ? String(a.testId) : ""),
-      type: a.type==="revision" ? "revision" : "main",
+      type: a.type==="revision" ? "revision" : (a.type==="sections" ? "sections" : "main"),
+      scopeLabel: String(a.scopeLabel||""),
       date: String(a.date||""), number: String(a.number||""), name: String(a.name||""),
       university: fixUni(String(a.university||"")),
       unit: canonUnit(String(a.unit||"")),
@@ -4134,6 +4256,7 @@ function sanitizeImport(data){
              ? data.deletedIds.filter(function(x){
                  return typeof x === "string" && /^[A-Za-z0-9_-]+$/.test(x); })
              : [],
+           drafts: (data.drafts && typeof data.drafts==="object" && !Array.isArray(data.drafts)) ? data.drafts : {},
            settings:{
              target: (target>=1 && target<=100) ? target : 80,
              theme: THEME_IDS.indexOf(ds.theme)>=0 ? ds.theme : "auto",
@@ -4177,6 +4300,7 @@ $("#import-file").addEventListener("change", function(){
         state.attempts = pendingImport.attempts;
         state.settings = pendingImport.settings;
         state.deletedIds = pendingImport.deletedIds || [];
+        state.drafts = pendingImport.drafts || {};
         state.filter = "all";
         pendingImport = null;
         applySettings(); applyLanguage();
@@ -4225,7 +4349,22 @@ document.addEventListener("click", function(e){
       function(m){ m.hidden = true; });
     if(menu) menu.hidden = !wasHidden;
   }
-  else if(action==="start-test"){ openPreExam(id, "main", null); }
+  else if(action==="start-test"){
+    var dr = state.drafts && state.drafts[id];
+    if(dr && getTest(id) && getTest(id).answers.length){
+      startExam(id, "main", null, {minutes: dr.limitSec ? Math.round(dr.limitSec/60) : null,
+        negative: !!dr.negative, draft: dr});
+    } else openPreExam(id, "main", null);
+  }
+  else if(action==="open-section"){ enterSection(+el.getAttribute("data-sec")); pushBackState(); }
+  else if(action==="back-sections"){ if(exam){ saveDraft(); renderSectionPage(); } }
+  else if(action==="menu-subject"){ enterSection(+el.getAttribute("data-sec")); }
+  else if(action==="menu-jump"){
+    var qi=+el.getAttribute("data-qi"), tt=getTest(exam.testId);
+    closeNavigator(); enterSection(sectionIndexOfQi(tt,qi), qi);
+  }
+  else if(action==="submit-cancel"){ $("#submit-overlay").hidden=true; }
+  else if(action==="submit-scope"){ finishExam(false, el.getAttribute("data-scope")); }
   else if(action==="preexam-cancel"){ closePreExam(); }
   else if(action==="preexam-time"){
     if(pendingPreExam){
@@ -4321,7 +4460,7 @@ document.addEventListener("click", function(e){
         try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
         state.tests = catalogueTests();
         state.attempts = [];
-        state.deletedIds = [];
+        state.deletedIds = []; state.drafts = {};
         state.settings = { target:80, theme:"auto", fontSize:"m", vibrate:true,
           defaultNegative:false, defaultTimeMin:null, dailyGoal:2,
           lastExamMinutes: undefined,
@@ -4351,6 +4490,16 @@ document.addEventListener("keydown", function(e){
   if(e.key !== "Escape") return;
   if(!$("#preexam-overlay").hidden) closePreExam();
   else if(!$("#navigator").hidden) closeNavigator();
+});
+
+function pushBackState(){ try{ history.pushState({omr:1},""); }catch(e){} }
+window.addEventListener("popstate", function(){
+  if(!$("#submit-overlay").hidden){ $("#submit-overlay").hidden=true; pushBackState(); return; }
+  if(!$("#navigator").hidden){ closeNavigator(); pushBackState(); return; }
+  if(exam && currentScreen==="exam" && exam.type==="main" && exam.viewSection!=="all"){
+    saveDraft(); renderSectionPage(); pushBackState(); return;
+  }
+  if(exam && currentScreen==="sections"){ quitExam(); return; }
 });
 bindSettings();
 applySettings();
