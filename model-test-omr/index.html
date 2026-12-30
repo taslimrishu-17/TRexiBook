@@ -1099,9 +1099,6 @@
     box-shadow:0 0 0 .16rem var(--card),0 0 0 .34rem var(--blank-fill)}
   .nav-cell.flagged::after{background:var(--blank-fill)}
   .omr-row.flash{background:var(--blank-soft);outline-color:var(--blank-fill)}
-  /* বিষয় বেছে পরীক্ষা: শুরুর স্ক্রিনে বিষয়ের চিপ */
-  .subj-chips{flex-wrap:wrap;overflow:visible}
-  .subj-chip .cnt{opacity:.75;font-weight:600;font-size:.88em}
   /* v14 — navigator grouped by subject; numbers restart per subject */
   .nav-grid{display:block}
   .nav-group{margin-top:.85rem}
@@ -1899,7 +1896,7 @@ var BOOK_KEYS = {
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||2": "BDBACBBDABDABCDCDDDDABBAB" + "ABDCCAAACAAADCCCBACDDAADABCBABCACDBBADCBBACCBBABCB" + "BADCBADBDABBAAAAADADACABA",
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||3": "BAACCCCCBDCBCDDACBDBDABBB" + "AABBCDCDDBDCAAACBCADCBBCCBCBCBCCAABCBBBABBBCABCBBA" + "DABACADACADBCADADACADBABA",
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||4": "BDCADBCDCBCDDCADDBDBDBDBC" + "ACBBBCBBBBCCCBCADDDCBCDBBCCDBDBCBDCCDBBABBCBBBBBBB" + "ACACAABADABAACDAAABABACDA",
-  "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||5": "BBDABCBCBCCBCACBBDDCDADCA" + "BCBABCDBCCBCDBDCBACBBABBDAADBBADCBAAACDDCBAACDABBB" + "ACDADCCAADADCABABADBADACA"
+  "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||5": "BBDABCBCBCCBCACBBDDCDADCA" + "BCBABCDBCCBCDBDCBACBBABBDAADBBADCBAAACDDCBAACDABBB" + "ACDADCCAADADCABABADBADCBA"
 };
 var BOOK_SECTIONS = {
   "ঢাকা বিশ্ববিদ্যালয়": [
@@ -2132,20 +2129,6 @@ function mainAttempts(testId){
   return state.attempts.filter(function(a){
     return a.type==="main" && (!testId || a.testId===testId);
   });
-}
-/* বিষয় বেছে পরীক্ষা: attempt-এ কোন কোন বিষয় নেওয়া হয়েছিল থাকে।
-   selectedSections না থাকা পুরনো attempt = পুরো টেস্ট। */
-function attemptIsPartial(a){
-  return !!(a && a.type==="main" && a.isPartial);
-}
-function attemptSelectionKey(a){
-  return (a && Array.isArray(a.selectedSections) && a.selectedSections.length)
-    ? a.selectedSections.join("|") : "__full";
-}
-function attemptSubjectLabel(a){
-  if(!a || !Array.isArray(a.selectedSections) || !a.selectedSections.length)
-    return "";
-  return a.selectedSections.map(function(n){ return subjDisplay(n); }).join(" + ");
 }
 
 /* ================= parsing ================= */
@@ -2569,11 +2552,8 @@ function testCardHtml(t){
     if(noKeyCount) metaParts.push(L("No book answer for ", "বইয়ে উত্তর নেই ") +
       bn(noKeyCount) + L(noKeyCount===1 ? " question" : " questions", "টিতে"));
     if(atts.length){
-      var fullAtts = atts.filter(function(a){ return !attemptIsPartial(a); });
-      if(fullAtts.length){
-        var best = fullAtts.reduce(function(m,a){ return a.percent>m.percent?a:m; }, fullAtts[0]);
-        metaParts.push(L("Best ", "সেরা ") + fmtPct(best.percent));
-      }
+      var best = atts.reduce(function(m,a){ return a.percent>m.percent?a:m; }, atts[0]);
+      metaParts.push(L("Best ", "সেরা ") + fmtPct(best.percent));
       metaParts.push(L("Taken ", "দিয়েছ ") + bn(atts.length) +
         L(atts.length===1 ? " time" : " times", " বার"));
     }
@@ -2873,34 +2853,10 @@ function qLabel(sections, qi){
   return sec ? subjDisplay(sec.name) + " " + n
              : L("Question " + n, "প্রশ্ন " + n);
 }
-function sectionKeyOf(sec){ return sec.name + "|" + sec.start; }
 function sectionHeadHtml(sec){
   return '<div class="section-head"><span>' + esc(subjDisplay(sec.name)) + '</span>' +
     '<span class="sec-range">' + L("Questions ", "প্রশ্ন ") +
     bn(sectionDisplayStart(sec)) + '–' + bn(sectionDisplayEnd(sec)) + '</span></div>';
-}
-/* পরীক্ষায় শুধু বেছে নেওয়া বিষয়ের প্রশ্নই থাকে (শুরুর স্ক্রিনে বাছাই),
-   তাই সক্রিয় প্রশ্ন = exam.indices-ই। */
-function examActiveIndices(){
-  return exam ? exam.indices.slice() : [];
-}
-function examSelectedSections(){
-  if(!exam) return [];
-  if(Array.isArray(exam.selectedSections)) return exam.selectedSections.slice();
-  var t = getTest(exam.testId);
-  var out = [], seen = {};
-  exam.indices.forEach(function(qi){
-    var sec = sectionOf(t ? t.sections : [], qi);
-    if(sec && !seen[sectionKeyOf(sec)]){
-      seen[sectionKeyOf(sec)] = true; out.push(sec.name);
-    }
-  });
-  return out;
-}
-function examSectionKeys(){
-  if(!exam) return [];
-  var t = getTest(exam.testId);
-  return (t && t.sections ? t.sections : []).map(sectionKeyOf);
 }
 /* বিশ্ববিদ্যালয়/ইউনিট অনুযায়ী স্ট্যান্ডার্ড পরীক্ষার সময় (মিনিট)।
    রিশুর নিশ্চিত করা মান এখানে বসবে — "বিশ্ববিদ্যালয়|ইউনিট": মিনিট,
@@ -2961,7 +2917,7 @@ function timeOptions(cap, preselected){
 /* শিটে আগে থেকে বেছে রাখা সময়: স্ট্যান্ডার্ড সময় থাকলে সেটাই,
    না থাকলে কার্যকর/সেটিংসের সময় (শেষ পছন্দ তার মধ্যে হলে সেটা)।
    ভুলের পুনঃপরীক্ষায় প্রশ্ন অনুযায়ী আনুপাতিক। */
-function defaultExamMinutes(t, type, indices, scaleSel){
+function defaultExamMinutes(t, type, indices){
   var standard = standardTimeMin(t);
   var cap, minutes, source;
   if(standard){
@@ -2985,19 +2941,11 @@ function defaultExamMinutes(t, type, indices, scaleSel){
         : L("No limit set in Settings", "সেটিংসে সীমা দেওয়া নেই");
     }
   }
-  if((type === "revision" || scaleSel) && indices && indices.length &&
-     indices.length < t.answers.length){
+  if(type === "revision" && indices && indices.length && t.answers.length){
     var ratio = indices.length / t.answers.length;
-    if(scaleSel){
-      /* বিষয় বেছে দিলে সর্বোচ্চ সময় আনুপাতিক, কাছের ৫ মিনিটে, কমপক্ষে ৫ */
-      if(cap) cap = Math.max(5, Math.round(cap * ratio / 5) * 5);
-      if(typeof minutes === "number")
-        minutes = cap || Math.max(5, Math.round(minutes * ratio / 5) * 5);
-    } else {
-      if(cap) cap = Math.max(1, Math.round(cap * ratio));
-      if(typeof minutes === "number")
-        minutes = cap || Math.max(1, Math.round(minutes * ratio));
-    }
+    if(cap) cap = Math.max(1, Math.round(cap * ratio));
+    if(typeof minutes === "number")
+      minutes = cap || Math.max(1, Math.round(minutes * ratio));
     if(cap) minutes = Math.min(minutes, cap);
     if(source) source += " · ";
     source += L("scaled for " + bn(indices.length) + " questions",
@@ -3023,18 +2971,7 @@ function preExamSummaryText(){
     : (typeof m === "number"
         ? bn(m) + L(m===1 ? " minute" : " minutes", " মিনিট")
         : L("Choose a time", "সময় বেছে নাও"));
-  var subjPart = "";
-  if(pendingPreExam.type !== "revision" && pendingPreExam.sectionsList &&
-     pendingPreExam.sectionsList.length){
-    var selNames = pendingPreExam.sectionsList.filter(function(x){
-      return pendingPreExam.selected[x.key];
-    }).map(function(x){ return subjDisplay(x.name); });
-    subjPart = (selNames.length === pendingPreExam.sectionsList.length
-        ? L("Full Test", "পুরো টেস্ট") : selNames.join(" + ")) +
-      " · " + bn(preExamSelectedCount()) +
-      L(" questions", "টি প্রশ্ন") + " · ";
-  }
-  return L("This exam: ", "এই পরীক্ষা: ") + subjPart + timePart + " · " +
+  return L("This exam: ", "এই পরীক্ষা: ") + timePart + " · " +
     (pendingPreExam.negative
       ? L("negative marking on (−0.25)", "ভুলে নম্বর কাটা আছে (−০.২৫)")
       : L("no negative marking", "ভুলে নম্বর কাটা নেই"));
@@ -3052,74 +2989,19 @@ function syncPreExamUI(){
   var sum = $("#preexam-summary");
   if(sum) sum.textContent = preExamSummaryText();
 }
-function preExamSelectedIndices(){
-  if(!pendingPreExam) return [];
-  var t = getTest(pendingPreExam.testId);
-  if(!t) return [];
-  if(pendingPreExam.type === "revision")
-    return (pendingPreExam.indices || []).slice();
-  var out = [];
-  t.answers.forEach(function(_, qi){
-    var sec = sectionOf(t.sections, qi);
-    if(!sec || pendingPreExam.selected[sectionKeyOf(sec)]) out.push(qi);
-  });
-  return out;
-}
-function preExamSelectedCount(){ return preExamSelectedIndices().length; }
-function preExamIsFull(){
-  return !pendingPreExam || !pendingPreExam.sectionsList ||
-    pendingPreExam.sectionsList.every(function(x){
-      return pendingPreExam.selected[x.key]; });
-}
-function refreshPreExamTime(){
-  var t = getTest(pendingPreExam.testId);
-  var selIdx = preExamSelectedIndices();
-  var def = defaultExamMinutes(t, pendingPreExam.type,
-    pendingPreExam.type === "revision" ? pendingPreExam.indices : selIdx,
-    pendingPreExam.type !== "revision");
-  pendingPreExam.def = def;
-  if(pendingPreExam.timeTouched && typeof pendingPreExam.minutes === "number" &&
-     def.cap){
-    pendingPreExam.minutes = Math.max(5,
-      Math.min(pendingPreExam.minutes, def.cap));
-    if(def.options.indexOf(pendingPreExam.minutes) < 0)
-      pendingPreExam.minutes = def.minutes;
-  } else if(!pendingPreExam.timeTouched ||
-            pendingPreExam.minutes !== null){
-    pendingPreExam.minutes = def.minutes;
-  }
-}
-function openPreExam(testId, type, questionIndices, preselectNames){
+function openPreExam(testId, type, questionIndices){
   var t = getTest(testId); if(!t) return;
   if(!t.answers.length){ openForm(t); toast(L("Add this test's answer key first.", "আগে এই টেস্টের উত্তরমালা যোগ করো।")); return; }
   type = type || "main";
   var indices = (questionIndices && questionIndices.length) ? questionIndices : null;
+  var def = defaultExamMinutes(t, type, indices);
   var en = effNegative(t);
-  var sectionsList = (type !== "revision" && t.sections && t.sections.length)
-    ? t.sections.map(function(sec){
-        return { key: sectionKeyOf(sec), name: sec.name,
-                 start: sec.start, end: sec.end,
-                 count: sec.end - sec.start + 1 };
-      }) : [];
-  var selected = {};
-  sectionsList.forEach(function(x){
-    selected[x.key] = !preselectNames || !preselectNames.length ||
-      preselectNames.indexOf(x.name) >= 0;
-  });
-  if(sectionsList.length &&
-     !sectionsList.some(function(x){ return selected[x.key]; }))
-    sectionsList.forEach(function(x){ selected[x.key] = true; });
   pendingPreExam = { testId:testId, type:type, indices:indices,
-                     minutes:undefined, negative:en,
-                     sectionsList:sectionsList, selected:selected,
-                     timeTouched:false, def:null };
-  refreshPreExamTime();
-  var def = pendingPreExam.def;
-  var qCount = preExamSelectedCount();
+                     minutes:def.minutes, negative:en };
+  var qCount = indices ? indices.length : t.answers.length;
   var atts = mainAttempts(t.id);
-  var fullAtts = atts.filter(function(a){ return !attemptIsPartial(a); });
-  var best = fullAtts.length
-    ? fullAtts.reduce(function(m,a){ return a.percent>m.percent?a:m; }, fullAtts[0]) : null;
+  var best = atts.length
+    ? atts.reduce(function(m,a){ return a.percent>m.percent?a:m; }, atts[0]) : null;
   var secText = (t.sections && t.sections.length)
     ? t.sections.map(function(x){
         return esc(subjDisplay(x.name)) + " " + bn(sectionDisplayStart(x)) +
@@ -3131,36 +3013,6 @@ function openPreExam(testId, type, questionIndices, preselectNames){
   }
   var chipsHtml = def.options.map(function(m){
     var on = def.minutes === m;
-    var isCap = def.capped && def.cap && m === def.cap;
-    return '<button type="button" class="time-chip' + (on ? " active" : "") +
-      '" data-action="preexam-time" data-min="' + (m === null ? "none" : m) +
-      '" aria-pressed="' + (on ? "true" : "false") + '">' +
-      (m === null ? L("No limit", "সীমা নেই")
-                  : bn(m) + L(" min", " মিনিট") +
-                    (isCap ? L(" · Max", " · সর্বোচ্চ") : "")) +
-      '</button>';
-  }).join("");
-  renderPreExamBody();
-  $("#preexam-overlay").hidden = false;
-}
-function renderPreExamBody(){
-  if(!pendingPreExam) return;
-  var t = getTest(pendingPreExam.testId); if(!t) return;
-  var type = pendingPreExam.type;
-  var indices = pendingPreExam.indices;
-  var def = pendingPreExam.def;
-  var sectionsList = pendingPreExam.sectionsList || [];
-  var qCount = preExamSelectedCount();
-  var atts = mainAttempts(t.id);
-  var fullAtts = atts.filter(function(a){ return !attemptIsPartial(a); });
-  var best = fullAtts.length
-    ? fullAtts.reduce(function(m,a){ return a.percent>m.percent?a:m; }, fullAtts[0]) : null;
-  function row(k, v, sub){
-    return '<div class="sheet-row"><span class="k">' + k + '</span>' +
-      '<span class="v">' + v + (sub ? '<small>' + sub + '</small>' : "") + '</span></div>';
-  }
-  var chipsHtml = def.options.map(function(m){
-    var on = pendingPreExam.minutes === m;
     var isCap = def.capped && def.cap && m === def.cap;
     return '<button type="button" class="time-chip' + (on ? " active" : "") +
       '" data-action="preexam-time" data-min="' + (m === null ? "none" : m) +
@@ -3182,15 +3034,8 @@ function renderPreExamBody(){
     '<div class="sheet-rows">' +
       row(L("Questions", "প্রশ্ন"), bn(qCount) + L("", "টি"),
           type === "revision"
-            ? L("Only the wrong/blank ones", "শুধু ভুল/ফাঁকা প্রশ্নগুলো")
-            : (sectionsList.length
-                ? (preExamIsFull() ? L("Full Test — every subject",
-                                       "পুরো টেস্ট — সব বিষয়")
-                    : esc(pendingPreExam.sectionsList.filter(function(x){
-                        return pendingPreExam.selected[x.key];
-                      }).map(function(x){
-                        return subjDisplay(x.name); }).join(" + ")))
-                : "")) +
+            ? L("Only the wrong/blank ones", "শুধু ভুল/ফাঁকা প্রশ্নগুলো") : "") +
+      (type === "revision" ? "" : row(L("Sections", "বিষয়ভাগ"), secText)) +
       row(L("Best score", "সেরা স্কোর"),
           best ? fmtPct(best.percent) : L("Not taken yet", "আগে দাওনি"),
           L("Target ", "লক্ষ্য ") + fmtPct(state.settings.target) +
@@ -3198,35 +3043,6 @@ function renderPreExamBody(){
                    (atts.length===1 ? " time" : " times"),
                    bn(atts.length) + " বার দিয়েছ") : "")) +
     '</div>' +
-    (sectionsList.length
-      ? '<div class="choice-block">' +
-        '<div class="choice-head"><span class="choice-title">' +
-          L("Which subjects will you take?", "কোন কোন বিষয় পরীক্ষা দেবে?") +
-          '</span></div>' +
-        '<div class="choice-hint">' +
-          L("Full Test means every subject. Or tap subjects to take only " +
-            "those — the result will count only the subjects you pick.",
-            "পুরো টেস্ট মানে সব বিষয়। অথবা বিষয়ে ট্যাপ করে শুধু সেগুলোই " +
-            "দাও — রেজাল্ট শুধু বেছে নেওয়া বিষয়ের উপরেই হবে।") + '</div>' +
-        '<div class="time-chips subj-chips" role="group" aria-label="' +
-          L("Choose subjects", "বিষয় বেছে নাও") + '">' +
-          '<button type="button" class="time-chip subj-chip' +
-            (preExamIsFull() ? " active" : "") +
-            '" data-action="preexam-full" aria-pressed="' +
-            (preExamIsFull() ? "true" : "false") + '">' +
-            L("Full Test", "পুরো টেস্ট") +
-            ' <span class="cnt">' + bn(t.answers.length) + '</span></button>' +
-          sectionsList.map(function(x){
-            var on = !!pendingPreExam.selected[x.key];
-            return '<button type="button" class="time-chip subj-chip' +
-              (on ? " active" : "") + '" data-action="preexam-subject" ' +
-              'data-sec="' + esc(x.key) + '" aria-pressed="' +
-              (on ? "true" : "false") + '">' +
-              (on ? "✓ " : "") + esc(subjDisplay(x.name)) +
-              ' <span class="cnt">' + bn(x.count) + '</span></button>';
-          }).join("") +
-        '</div></div>'
-      : "") +
     '<div class="choice-block">' +
       '<div class="choice-head"><span class="choice-title">' +
         L("How long will you take?", "কতক্ষণ সময় নিয়ে দিবে?") + '</span>' +
@@ -3251,11 +3067,12 @@ function renderPreExamBody(){
         L("Wrong answer −0.25. Only for this exam. (", "ভুল উত্তরে −০.২৫। শুধু এই পরীক্ষার জন্য। (") +
         esc(negSource(t)) + ')</div></div>' +
       '<label class="switch"><input type="checkbox" id="preexam-negative"' +
-        (pendingPreExam.negative ? " checked" : "") + ' aria-label="' +
+        (en ? " checked" : "") + ' aria-label="' +
         L("Negative marking for this exam", "এই পরীক্ষায় ভুলে নম্বর কাটা") +
         '" /><span class="track"></span></label></div>' +
     '<div class="preexam-summary" id="preexam-summary">' +
       esc(preExamSummaryText()) + '</div>';
+  $("#preexam-overlay").hidden = false;
 }
 function closePreExam(){
   $("#preexam-overlay").hidden = true;
@@ -3285,10 +3102,7 @@ function startExam(testId, type, questionIndices, opts){
     negative: (opts && typeof opts.negative === "boolean")
       ? opts.negative : effNegative(t),
     endAt: limitSec ? Date.now() + limitSec*1000 : null,
-    timerId: null, warned: false,
-    selectedSections: (opts && Array.isArray(opts.selectedSections))
-      ? opts.selectedSections.slice() : null,
-    isPartial: !!(opts && opts.isPartial)
+    timerId: null, warned: false
   };
   $("#exam-uni").textContent = uniDisplay(t.university) +
     (t.unit ? " · " + unitDisplay(t.unit) : "") +
@@ -3334,14 +3148,11 @@ function startExam(testId, type, questionIndices, opts){
   exam.timerId = setInterval(tickTimer, 250);
 }
 function answeredCount(){
-  if(!exam) return 0;
-  return examActiveIndices().filter(function(qi){
-    return !!exam.answers[qi];
-  }).length;
+  return exam ? Object.keys(exam.answers).length : 0;
 }
 function updateExamProgress(){
   if(!exam) return;
-  var total = examActiveIndices().length, done = answeredCount();
+  var total = exam.indices.length, done = answeredCount();
   $("#bar-count").textContent = L("Answered ", "উত্তর ") + bn(done) + "/" + bn(total) +
     (done<total ? L(" · " + bn(total-done) + " left", " · বাকি " + bn(total-done) + "টি")
                 : L(" · All answered", " · সব দেওয়া হয়েছে"));
@@ -3349,10 +3160,7 @@ function updateExamProgress(){
 }
 
 function flaggedCount(){
-  if(!exam) return 0;
-  return examActiveIndices().filter(function(qi){
-    return !!exam.flags[qi];
-  }).length;
+  return exam ? Object.keys(exam.flags).length : 0;
 }
 function renderNavigator(){
   if(!exam) return;
@@ -3362,7 +3170,7 @@ function renderNavigator(){
      তাই একই নম্বর একাধিক বিষয়ে থাকলেও বিভ্রান্তি নেই।
      data-nav-এ ভেতরের qi-ই থাকে, লাফ আগের সারিতেই যায়। */
   var groups = [], byKey = {};
-  examActiveIndices().forEach(function(qi){
+  exam.indices.forEach(function(qi){
     var sec = sectionOf(sections, qi);
     var key = sec ? sec.name + "|" + sec.start : "__none";
     if(!byKey[key]){ byKey[key] = { sec:sec, qis:[] }; groups.push(byKey[key]); }
@@ -3398,7 +3206,7 @@ function updateNavigator(){
     cell.classList.toggle("flagged", !!exam.flags[qi]);
   });
   $("#nav-legend").textContent = L("Answered ", "উত্তর ") + bn(answeredCount()) + "/" +
-    bn(examActiveIndices().length) + L(" · Flagged ", " · পতাকা ") + bn(flaggedCount()) +
+    bn(exam.indices.length) + L(" · Flagged ", " · পতাকা ") + bn(flaggedCount()) +
     L("", "টি");
   /* বোতামের লেখা সবসময় এক লাইনে — পতাকার সংখ্যা শিটের ভেতরেই দেখা যায়,
      নইলে বার লম্বা হয়ে পুরো পেজ লাফ দেয়। */
@@ -3539,7 +3347,7 @@ function stopExamTimer(){
 function submitExam(){
   if(!exam) return;
   var t = getTest(exam.testId);
-  var blank = examActiveIndices().filter(function(qi){
+  var blank = exam.indices.filter(function(qi){
     return !exam.answers[qi] && !(t && isNoKey(t.answers[qi]));
   }).length;
   var flagged = flaggedCount();
@@ -3579,11 +3387,8 @@ function finishExam(auto){
   var timeTaken = Math.max(1, Math.min(
     Math.round(examElapsedSec()),
     exam.limitSec || Infinity));
-  var activeIndices = examActiveIndices();
-  var selectedSections = examSelectedSections();
-  var allSectionKeys = examSectionKeys();
-  var userAnswers = activeIndices.map(function(qi){ return exam.answers[qi] || null; });
-  var keyAnswers  = activeIndices.map(function(qi){ return t.answers[qi]; });
+  var userAnswers = exam.indices.map(function(qi){ return exam.answers[qi] || null; });
+  var keyAnswers  = exam.indices.map(function(qi){ return t.answers[qi]; });
   var correct=0, wrong=0, blank=0, total=0;
   userAnswers.forEach(function(u,i){
     if(isNoKey(keyAnswers[i])) return; /* বইয়ে উত্তর নেই — হিসাবে ধরা হবে না */
@@ -3595,12 +3400,9 @@ function finishExam(auto){
     id: uid(), testId: t.id, type: exam.type, date: new Date().toISOString(),
     number: t.number, name: t.name, university: t.university, unit: t.unit || "",
     negative: !!exam.negative, sections: JSON.parse(JSON.stringify(t.sections||[])),
-    indices: activeIndices.slice(), userAnswers: userAnswers, keyAnswers: keyAnswers,
-    selectedSections: selectedSections,
-    isPartial: exam.type === "main" &&
-      (exam.isPartial || selectedSections.length < allSectionKeys.length),
-    total: total, questionCount: activeIndices.length,
-    excluded: activeIndices.length - total,
+    indices: exam.indices.slice(), userAnswers: userAnswers, keyAnswers: keyAnswers,
+    total: total, questionCount: exam.indices.length,
+    excluded: exam.indices.length - total,
     correct: correct, wrong: wrong, blank: blank,
     score: score, percent: total ? score/total*100 : 0,
     timeTakenSec: timeTaken, timeLimitSec: exam.limitSec,
@@ -3649,8 +3451,7 @@ function barsHtml(rows){
 
 function compareHtml(attempt){
   var same = state.attempts.filter(function(a){
-    return a.testId===attempt.testId && a.type===attempt.type &&
-      attemptSelectionKey(a) === attemptSelectionKey(attempt);
+    return a.testId===attempt.testId && a.type===attempt.type;
   });
   var idx = same.map(function(a){return a.id;}).indexOf(attempt.id);
   var prev = idx > 0 ? same[idx-1] : null;
@@ -3666,9 +3467,7 @@ function compareHtml(attempt){
                                      " নম্বর " + (dScore>0?"বেশি":"কম")) +
         " (" + (dPct>0?"+":"") + fmtPct(dPct) + ")"));
   }
-  parts.push((attemptIsPartial(attempt)
-      ? L("Best with these subjects: ", "এই বিষয়গুলোতে সেরা: ")
-      : L("Best on this test: ", "এই টেস্টে সেরা: ")) + fmtPct(best.percent) +
+  parts.push(L("Best on this test: ", "এই টেস্টে সেরা: ") + fmtPct(best.percent) +
     (best.id===attempt.id && same.length>1 ? L(" (this time!)", " (এবারই!)") : ""));
   return '<p class="compare-line">' + parts.join(" · ") + '</p>';
 }
@@ -3739,9 +3538,7 @@ function groupedQText(attempt, wantedStatus){
 function shareResult(){
   var attempt = state.attempts.filter(function(a){return a.id===lastAttemptId;})[0];
   if(!attempt) return;
-  var text = L("Model Test OMR — ", "মডেল টেস্ট ওএমআর — ") + fullLabel(attempt) +
-    (attemptIsPartial(attempt)
-      ? "\n" + L("Only: ", "শুধু: ") + attemptSubjectLabel(attempt) : "") + "\n" +
+  var text = L("Model Test OMR — ", "মডেল টেস্ট ওএমআর — ") + fullLabel(attempt) + "\n" +
     L("Score: ", "স্কোর: ") + fmtNum(attempt.score) + "/" + bn(attempt.total) +
     " (" + fmtPct(attempt.percent) + ")\n" +
     L("Correct ", "সঠিক ") + bn(attempt.correct) +
@@ -3786,9 +3583,6 @@ function renderResult(attempt, celebrateNow){
       (attempt.unit ? " · " + esc(unitDisplay(attempt.unit)) : "") + '</span>' +
     (attempt.type==="revision"
       ? ' <span class="badge warn">' + L("Mistake retake", "ভুলের পুনঃপরীক্ষা") + '</span>' : "") +
-    (attemptIsPartial(attempt)
-      ? ' <span class="badge warn">' + L("Only: ", "শুধু: ") +
-        esc(attemptSubjectLabel(attempt)) + '</span>' : "") +
     '<div class="caption" style="font-size:1.25rem;font-weight:800;margin-top:0.375rem">' +
       esc(captionOf(attempt)) + '</div>' +
     (attempt.autoSubmitted
@@ -3976,12 +3770,10 @@ function reviewListHtml(attempt){
 
 /* ================= overall ================= */
 function renderOverall(){
-  var allMains = mainAttempts();
-  var mains = allMains.filter(function(a){ return !attemptIsPartial(a); });
-  var partials = allMains.filter(function(a){ return attemptIsPartial(a); });
+  var mains = mainAttempts();
   var revisions = state.attempts.filter(function(a){return a.type==="revision";});
   var body = $("#overall-body");
-  if(!mains.length && !partials.length){
+  if(!mains.length){
     body.innerHTML = '<div class="card empty"><span class="big-ico">' + ICON.chart + '</span>' +
       L("No exam taken yet.<br>Take a test and submit it, and your overall result will appear here.",
         "এখনো কোনো পরীক্ষা দেওয়া হয়নি।<br>একটা টেস্ট দিয়ে জমা দিলেই এখানে সার্বিক রেজাল্ট দেখা যাবে।") +
@@ -3994,12 +3786,9 @@ function renderOverall(){
     return;
   }
   var distinctTests = {};
-  allMains.forEach(function(a){ distinctTests[a.testId] = true; });
-  var avg = mains.length
-    ? mains.reduce(function(s,a){return s+a.percent;},0) / mains.length : 0;
-  var best = mains.length
-    ? mains.reduce(function(m,a){ return a.percent>m.percent?a:m; }, mains[0])
-    : partials[0];
+  mains.forEach(function(a){ distinctTests[a.testId] = true; });
+  var avg = mains.reduce(function(s,a){return s+a.percent;},0) / mains.length;
+  var best = mains.reduce(function(m,a){ return a.percent>m.percent?a:m; }, mains[0]);
   var target = state.settings.target;
 
   var html = '<div class="card">' +
@@ -4008,7 +3797,7 @@ function renderOverall(){
         '<div class="l">' + L("Tests taken (of " + bn(state.tests.length) + ")",
                               "টেস্ট দেওয়া হয়েছে (মোট " + bn(state.tests.length) + "টির মধ্যে)") +
         '</div></div>' +
-      '<div class="stat"><div class="n">' + bn(allMains.length) + '</div><div class="l">' +
+      '<div class="stat"><div class="n">' + bn(mains.length) + '</div><div class="l">' +
         L("Total exams", "মোট পরীক্ষা") + '</div></div>' +
       '<div class="stat"><div class="n">' + fmtPct(avg) + '</div><div class="l">' +
         L("Average score", "গড় স্কোর") + '</div></div>' +
@@ -4048,9 +3837,9 @@ function renderOverall(){
   /* achievements */
   var achList = [
     [ICON.target, L("First exam","প্রথম পরীক্ষা"),
-      L("Take 1 exam","১টি পরীক্ষা দাও"), allMains.length>=1],
+      L("Take 1 exam","১টি পরীক্ষা দাও"), mains.length>=1],
     [ICON.book, L("10 exams","১০ পরীক্ষা"),
-      L("Take 10 exams","১০টি পরীক্ষা দাও"), allMains.length>=10],
+      L("Take 10 exams","১০টি পরীক্ষা দাও"), mains.length>=10],
     [ICON.check, L("Full marks","পূর্ণ নম্বর"),
       L("Score 100%","১০০% স্কোর করো"),
       state.attempts.some(function(a){return a.percent>=100;})],
@@ -4112,7 +3901,7 @@ function renderOverall(){
 
   /* subject-wise aggregate */
   var bySub = {};
-  allMains.forEach(function(a){
+  mains.forEach(function(a){
     subjectResults(a).forEach(function(s){
       if(!bySub[s.name]) bySub[s.name] = {correct:0,total:0};
       bySub[s.name].correct += s.correct; bySub[s.name].total += s.total;
@@ -4146,9 +3935,6 @@ function renderOverall(){
         (a.unit ? " · " + esc(unitDisplay(a.unit)) : "") + '</span>' +
       (a.type==="revision"
         ? ' <span class="badge warn">' + L("Mistake retake", "ভুলের পুনঃপরীক্ষা") + '</span>' : "") +
-      (attemptIsPartial(a)
-        ? ' <span class="badge warn">' + L("Only: ", "শুধু: ") +
-          esc(attemptSubjectLabel(a)) + '</span>' : "") +
       '<div class="muted small">' + fmtDate(a.date) + L(" · Correct ", " · সঠিক ") + bn(a.correct) +
         L(", Wrong ", ", ভুল ") + bn(a.wrong) + L(", Blank ", ", ফাঁকা ") + bn(a.blank) +
         L(" · Time ", " · সময় ") + fmtDuration(a.timeTakenSec) + '</div></div>' +
@@ -4161,9 +3947,7 @@ function renderOverall(){
 
 /* ================= notebook (ভুলের খাতা) ================= */
 function notebookData(test){
-  var allAtts = mainAttempts(test.id);
-  var fullAtts = allAtts.filter(function(a){ return !attemptIsPartial(a); });
-  var atts = fullAtts.length ? fullAtts : allAtts;
+  var atts = mainAttempts(test.id);
   if(!atts.length) return null;
   var missCount = {}, latestMiss = {}, latestDetail = {};
   atts.forEach(function(a, ai){
@@ -4339,12 +4123,7 @@ function sanitizeImport(data){
       blank: num(a.blank), score: num(a.score), percent: num(a.percent),
       timeTakenSec: num(a.timeTakenSec),
       timeLimitSec: a.timeLimitSec ? num(a.timeLimitSec) : null,
-      autoSubmitted: !!a.autoSubmitted,
-      selectedSections: Array.isArray(a.selectedSections)
-        ? a.selectedSections.filter(function(x){ return typeof x === "string"; })
-            .map(function(x){ return canonSubject(x); })
-        : [],
-      isPartial: !!a.isPartial
+      autoSubmitted: !!a.autoSubmitted
     };
   });
   var ds = data.settings || {};
@@ -4448,37 +4227,10 @@ document.addEventListener("click", function(e){
   }
   else if(action==="start-test"){ openPreExam(id, "main", null); }
   else if(action==="preexam-cancel"){ closePreExam(); }
-  else if(action==="preexam-full"){
-    if(pendingPreExam){
-      pendingPreExam.sectionsList.forEach(function(x){
-        pendingPreExam.selected[x.key] = true; });
-      refreshPreExamTime(); renderPreExamBody();
-    }
-  }
-  else if(action==="preexam-subject"){
-    if(pendingPreExam){
-      var skey = el.getAttribute("data-sec");
-      if(pendingPreExam.selected[skey]){
-        var stillOn = pendingPreExam.sectionsList.filter(function(x){
-          return x.key !== skey && pendingPreExam.selected[x.key];
-        });
-        if(!stillOn.length){
-          toast(L("Keep at least one subject selected.",
-                  "অন্তত একটা বিষয় বেছে রাখতেই হবে।"));
-          return;
-        }
-        pendingPreExam.selected[skey] = false;
-      } else {
-        pendingPreExam.selected[skey] = true;
-      }
-      refreshPreExamTime(); renderPreExamBody();
-    }
-  }
   else if(action==="preexam-time"){
     if(pendingPreExam){
       var mv = el.getAttribute("data-min");
       pendingPreExam.minutes = mv === "none" ? null : +mv;
-      pendingPreExam.timeTouched = true;
       syncPreExamUI();
     }
   }
@@ -4494,17 +4246,9 @@ document.addEventListener("click", function(e){
         state.settings.lastExamMinutes = pp.minutes;
         persist();
       }
-      var selIdx = pp.type === "revision" ? pp.indices
-                                          : preExamSelectedIndices();
-      var selNames = (pp.sectionsList || []).filter(function(x){
-        return pp.selected[x.key];
-      }).map(function(x){ return x.name; });
-      var isPartial = pp.type !== "revision" &&
-        selNames.length < (pp.sectionsList || []).length;
       closePreExam();
-      startExam(pp.testId, pp.type, selIdx,
-                { minutes: pp.minutes, negative: pp.negative,
-                  selectedSections: selNames, isPartial: isPartial });
+      startExam(pp.testId, pp.type, pp.indices,
+                { minutes: pp.minutes, negative: pp.negative });
     }
   }
   else if(action==="start-revision"){
@@ -4518,14 +4262,7 @@ document.addEventListener("click", function(e){
       .filter(function(x){return x!=="";}).map(Number);
     if(getTest(id)){
       if(type === "revision") openPreExam(id, type, rIdx);
-      else {
-        var rAtt = state.attempts.filter(function(a){
-          return a.testId===id && a.type==="main" &&
-            a.indices.join(",")===rIdx.join(",");
-        })[0];
-        openPreExam(id, "main", null,
-          rAtt && attemptIsPartial(rAtt) ? rAtt.selectedSections : null);
-      }
+      else openPreExam(id, "main", null);
     }
     else { toast(L("This test no longer exists.", "এই টেস্টটা আর নেই।"));
            renderAll(); showScreen("home"); }
@@ -4623,7 +4360,6 @@ showScreen("home");
 
 /* Android back button/gesture (APK only) */
 window.handleSystemBack = function(){
-  if(!$("#preexam-overlay").hidden){ closePreExam(); return true; }
   if(!$("#overlay").hidden){ hideModal(); return true; }
   if(!$("#navigator").hidden){ closeNavigator(); return true; }
   if(exam && !$("#screen-exam").hidden){
