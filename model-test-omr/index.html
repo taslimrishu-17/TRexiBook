@@ -1296,8 +1296,13 @@
 .sec-card .sec-meta{color:var(--muted);font-weight:700;margin-top:.25rem}
 .sec-bar{height:.55rem;background:var(--teal-soft);border-radius:999px;overflow:hidden;margin-top:.6rem}
 .sec-bar i{display:block;height:100%;background:var(--grad);border-radius:999px}
-[data-action="voice-mic"].voice-on{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark);box-shadow:0 0 0 .18rem var(--teal-soft)}
-[data-action="voice-mic"].voice-denied{opacity:.75}
+[data-action="voice-mic"] .mic-ico{width:1.4rem;height:1.4rem;vertical-align:-.38rem}
+[data-action="voice-mic"] .mic-slash{display:none}
+[data-action="voice-mic"].voice-on{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark);animation:micPulse 1.6s ease-out infinite}
+[data-action="voice-mic"].voice-denied{opacity:.65;color:var(--muted)}
+[data-action="voice-mic"].voice-denied .mic-slash{display:block}
+@keyframes micPulse{0%{box-shadow:0 0 0 0 var(--teal-soft)}70%{box-shadow:0 0 0 .45rem transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion: reduce){[data-action="voice-mic"].voice-on{animation:none}}
 .menu-btn-top{flex:none;width:2.9rem;height:2.9rem;border-radius:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.35rem;font-weight:800}
 .menu-sec{margin-top:1rem}.menu-sec h3{margin:.2rem 0 .5rem}
 .menu-item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:.6rem;background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.75rem .9rem;margin:.4rem 0;color:var(--ink);font-weight:700;text-align:left}
@@ -1507,7 +1512,7 @@
       <div class="timer" id="sections-timer">00:00</div></div>
     </div>
     <div class="exam-bar-btns">
-      <button type="button" class="btn ghost" data-action="voice-mic">🎙️ <span data-bn="ভয়েস">Voice</span></button>
+      <button type="button" class="btn ghost" data-action="voice-mic"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> <span data-bn="ভয়েস">Voice</span></button>
       <button type="button" class="btn ghost" data-action="exam-pause" data-bn="বিরতি">Pause</button>
       <button type="button" class="btn" data-action="exam-submit" data-bn="Final Submit">Final Submit</button>
     </div></div>
@@ -1527,7 +1532,7 @@
           <div class="bar-sub" id="exam-uni"></div>
           <div class="bar-count" id="bar-count"></div>
         </div>
-        <button type="button" class="menu-btn-top" data-action="voice-mic" aria-label="Voice">🎙️</button>
+        <button type="button" class="menu-btn-top" data-action="voice-mic" aria-label="Voice"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg></button>
         <button type="button" class="menu-btn-top" data-action="toggle-navigator" id="nav-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="Menu">☰</button>
       </div>
       <div class="progress-track bar-progress"><div class="progress-fill" id="progress-fill"></div></div>
@@ -1567,7 +1572,7 @@
   <div class="sheet" role="dialog" aria-modal="true">
     <div class="grab" aria-hidden="true"></div>
     <div id="submit-body"></div>
-    <button type="button" class="btn ghost big" data-action="voice-mic" style="margin-bottom:.6rem">🎙️ <span data-bn="ভয়েস">Voice</span></button>
+    <button type="button" class="btn ghost big" data-action="voice-mic" style="margin-bottom:.6rem"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> <span data-bn="ভয়েস">Voice</span></button>
     <button type="button" class="btn big" data-action="submit-scope" data-scope="full" data-bn="ফুল টেস্টের রেজাল্ট">Full test result</button>
     <button type="button" class="btn ghost big" data-action="submit-scope" data-scope="marked" style="margin-top:.6rem" data-bn="শুধু দাগানো সেকশনের রেজাল্ট">Only marked sections</button>
     <button type="button" class="btn ghost big" data-action="submit-cancel" style="margin-top:.6rem" data-bn="আরো দাগাবো">Keep marking</button>
@@ -3747,7 +3752,7 @@ function renderResult(attempt, celebrateNow){
   var weakest = null;
   subs.forEach(function(s){ if(!weakest || s.percent<weakest.percent) weakest = s; });
 
-  var html = '<button type="button" class="btn big" data-action="voice-mic" style="margin-bottom:.6rem">🎙️ ' + L("Ask by voice — how many wrong?","ভয়েসে জিজ্ঞেস করো — কয়টা ভুল হইছে") + '</button>' + '<div class="card result-score">' +
+  var html = '<button type="button" class="btn big" data-action="voice-mic" style="margin-bottom:.6rem"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> ' + L("Ask by voice — how many wrong?","ভয়েসে জিজ্ঞেস করো — কয়টা ভুল হইছে") + '</button>' + '<div class="card result-score">' +
     '<span class="badge">' + esc(uniDisplay(attempt.university)) +
       (attempt.unit ? " · " + esc(unitDisplay(attempt.unit)) : "") + '</span>' +
     (attempt.type==="revision"
@@ -4675,8 +4680,8 @@ function handleVoiceDenied(){
   voiceListening=false; voiceDenied=true; voiceAuto=false;
   if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
   updateVoiceButtons();
-  toast(L("Mic permission needed — tap 🎙️ to enable voice",
-          "মাইকের অনুমতি লাগবে — ভয়েস চালু করতে 🎙️ চাপো"));
+  toast(L("Mic permission needed — tap the mic to enable voice",
+          "মাইকের অনুমতি লাগবে — ভয়েস চালু করতে মাইকে চাপো"));
 }
 function startVoice(manual){
   if(voiceListening || voiceSpeaking>0) return;
@@ -4685,7 +4690,7 @@ function startVoice(manual){
   try{
     if(window.AndroidBridge && AndroidBridge.startVoice){
       voiceListening=true; updateVoiceButtons();
-      if(!voiceToastShown){ toast(L("🎙️ Listening… just say it","🎙️ শুনছি… বললেই হবে")); voiceToastShown=true; }
+      if(!voiceToastShown){ toast(L("Listening… just say it","শুনছি… বললেই হবে")); voiceToastShown=true; }
       AndroidBridge.startVoice(); return;
     }
   }catch(e){ voiceListening=false; }
@@ -4699,7 +4704,7 @@ function startVoice(manual){
   var rec=new SR(); voiceRec=rec;
   rec.lang="bn-BD"; rec.interimResults=false; rec.maxAlternatives=5; rec.continuous=false;
   voiceListening=true; updateVoiceButtons();
-  if(!voiceToastShown){ toast(L("🎙️ Listening… just say it","🎙️ শুনছি… বললেই হবে")); voiceToastShown=true; }
+  if(!voiceToastShown){ toast(L("Listening… just say it","শুনছি… বললেই হবে")); voiceToastShown=true; }
   rec.onresult=function(ev){
     voiceErrorStreak=0;
     var alts=[]; var res=ev.results[ev.results.length-1];
