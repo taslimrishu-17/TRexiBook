@@ -1316,6 +1316,7 @@
 .voice-transcript{min-height:3.2rem;display:flex;align-items:center;justify-content:center;font-size:1.25rem;font-weight:600;line-height:1.45;padding:.6rem .8rem;border-radius:1rem;background:var(--teal-soft);word-break:break-word}
 .voice-result{min-height:2.6rem;display:flex;align-items:center;justify-content:center;font-size:1.05rem;font-weight:600;color:var(--teal-dark);padding:.45rem .6rem;line-height:1.45}
 .voice-state{color:var(--muted);font-size:.9rem;margin:.2rem 0 .9rem}
+.voice-countdown{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.95rem;font-weight:600;margin:.2rem 0 .7rem;min-height:1.2em}
 .voice-big-mic{width:6.5rem;height:6.5rem;border-radius:50%;border:none;background:var(--teal);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 10px 28px rgba(0,0,0,.28);-webkit-tap-highlight-color:transparent}
 .voice-big-mic .mic-ico{width:3rem;height:3rem}
 .voice-big-mic.voice-on{animation:micPulse 1.4s ease-out infinite;background:var(--teal-dark)}
@@ -1440,7 +1441,7 @@
 
     <div class="card set-group">
       <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4z"/><path d="M18.5 15l.8 2.2L21.5 18l-2.2.8-.8 2.2-.8-2.2L15.5 18l2.2-.8z"/></svg></span><div><h2 data-bn="AI অ্যাসিস্ট্যান্ট">AI Assistant</h2>
-        <p data-bn="মাইকে চাপ দিয়ে বলো, যেভাবেই বলো AI বুঝে কাজ করবে — নির্দিষ্ট কমান্ড মুখস্থ লাগবে না। কাজ শেষে ভয়েস নিজে বন্ধ হয়ে যাবে।">Tap the mic and say it however you like — the AI understands and does the task, no fixed commands to memorise. Voice stops by itself after each command.</p></div></div>
+        <p data-bn="মাইকে একবার চাপ দিলে ভয়েস ৫ মিনিট অন থাকবে — এই সময়ে যতবার খুশি বলো, যেভাবেই বলো AI বুঝে কাজ করবে, নির্দিষ্ট কমান্ড মুখস্থ লাগবে না। ৫ মিনিট শেষে নিজে বন্ধ হয়ে যাবে; বড় মাইকে আবার চাপ দিলে আরও ৫ মিনিট।">Tap the mic once and voice stays on for 5 minutes — say as many commands as you like in that time, however you phrase them, the AI understands. After 5 minutes it stops by itself; tap the big mic again for 5 more minutes.</p></div></div>
       <div class="set-row">
         <div class="grow"><div class="t" data-bn="AI চালু">AI on</div>
           <div class="d" data-bn="চালু থাকলে ভয়েসে যেকোনোভাবে বললেই বুঝবে। বন্ধ থাকলে শুধু নির্দিষ্ট কমান্ড চলবে।">When on, free-form voice works. When off, only fixed voice commands work.</div></div>
@@ -1461,7 +1462,7 @@
                aria-label="Gemini model name" data-bn-aria="Gemini মডেলের নাম" />
       </div>
       <p class="muted small ai-help" style="margin:.4rem 0 .6rem"
-         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে মাইকে চাপ দিয়ে যা বলবে, শুধু সেই কথার লেখাটুকু Gemini-তে যাবে বোঝার জন্য; key না থাকলে কিছুই কোথাও যায় না। ভয়েস সবসময় অন থাকে না — মাইকে চাপ দিলেই শুধু শুনবে।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the text of what you say after tapping the mic is sent to Gemini to understand it; without a key nothing leaves the phone. Voice is never always on — it listens only after you tap the mic.</p>
+         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে মাইকে চাপ দিয়ে যা বলবে, শুধু সেই কথার লেখাটুকু Gemini-তে যাবে বোঝার জন্য; key না থাকলে কিছুই কোথাও যায় না। ভয়েস সবসময় অন থাকে না — মাইকে একবার চাপ দিলে ৫ মিনিট শুনবে, তারপর নিজে বন্ধ হয়ে যাবে।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the text of what you say after tapping the mic is sent to Gemini to understand it; without a key nothing leaves the phone. Voice is never always on — one tap listens for 5 minutes, then it stops by itself.</p>
       <div class="data-btns">
         <button type="button" class="btn ghost" id="ai-clear-key" data-bn="key মুছে ফেলো">Remove key</button>
       </div>
@@ -1626,6 +1627,7 @@
     <div class="voice-transcript" id="voice-transcript"></div>
     <div class="voice-result" id="voice-result"></div>
     <div class="voice-state" id="voice-state"></div>
+    <div class="voice-countdown" id="voice-countdown"></div>
     <button type="button" class="voice-big-mic" data-action="voice-mic" aria-label="Voice"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg></button>
   </div>
 </div>
@@ -5123,6 +5125,7 @@ function speakBn(text){
   setTimeout(function(){
     if(seq===voiceSpeakSeq && voiceSpeaking>0){
       voiceSpeaking=0;
+      rearmVoiceSoon(150);
     }
   },Math.min(40000,5000+String(text||"").length*220));
   pauseRecognitionForSpeech();
@@ -5147,6 +5150,54 @@ var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
     voiceWatchdog=null, voiceOldApkToastShown=false;
 var voiceStatusTimer=null;
 var voicePopupOpen=false;
+/* One tap = 5-minute listening window (his order 30 Dec 2026):
+   inside the window commands keep working without re-tapping —
+   silent re-arm after every command/error; big-mic tap extends
+   back to 5:00; expiry or closing the popup stops listening. */
+var VOICE_WINDOW_MS=5*60*1000;
+var voiceWindowUntil=0, voiceWindowTimer=null, voiceRearmTimer=null;
+function voiceWindowActive(){ return voicePopupOpen && Date.now()<voiceWindowUntil; }
+function voiceCountdownText(){
+  var left=Math.max(0,voiceWindowUntil-Date.now());
+  var sec=Math.ceil(left/1000);
+  return Math.floor(sec/60)+":"+("0"+(sec%60)).slice(-2);
+}
+function renderVoiceCountdown(){
+  var el=document.getElementById("voice-countdown");
+  if(el) el.textContent=voiceWindowActive()?voiceCountdownText():"";
+}
+function startVoiceWindow(){
+  voiceWindowUntil=Date.now()+VOICE_WINDOW_MS;
+  if(voiceWindowTimer) clearInterval(voiceWindowTimer);
+  voiceWindowTimer=setInterval(function(){
+    if(!voiceWindowActive()){ expireVoiceWindow(); return; }
+    renderVoiceCountdown();
+  },250);
+  renderVoiceCountdown();
+}
+function clearVoiceWindow(){
+  voiceWindowUntil=0;
+  if(voiceWindowTimer){ clearInterval(voiceWindowTimer); voiceWindowTimer=null; }
+  if(voiceRearmTimer){ clearTimeout(voiceRearmTimer); voiceRearmTimer=null; }
+  renderVoiceCountdown();
+}
+function expireVoiceWindow(){
+  clearVoiceWindow();
+  stopRecognition(); updateVoiceButtons();
+  if(voicePopupOpen){
+    voicePopupResult(L("5 minutes over — voice stopped. Tap the big mic to start again.",
+                       "৫ মিনিট শেষ — ভয়েস বন্ধ হয়েছে। আবার চালু করতে বড় মাইকে চাপ দাও।"));
+  }
+}
+function rearmVoiceSoon(delay){
+  if(!voiceWindowActive()) return;
+  if(voiceRearmTimer) clearTimeout(voiceRearmTimer);
+  voiceRearmTimer=setTimeout(function(){
+    voiceRearmTimer=null;
+    if(voiceWindowActive() && !voiceListening && voiceSpeaking===0 && !voiceDenied)
+      startVoice(true);
+  }, delay||150);
+}
 function voicePopupTranscript(text){
   var el=document.getElementById("voice-transcript");
   if(el) el.textContent=text||"";
@@ -5164,6 +5215,7 @@ function openVoicePopup(){
   updateVoiceButtons();
 }
 function closeVoicePopup(){
+  clearVoiceWindow();
   voicePopupOpen=false;
   var p=document.getElementById("voice-popup");
   if(p) p.hidden=true;
@@ -5229,7 +5281,7 @@ window.onVoicePartial=function(t){
   if(pr && pr!=="unknown" && pr!=="ambiguous"){
     voicePartialKey=key; voicePartialActed=t; voicePartialActedAt=now;
     voiceErrorStreak=0;
-    stopRecognition(); updateVoiceButtons(); /* tap-to-talk: done, stop */
+    stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(120); /* window: keep listening */
   }
 };
 window.onVoicePartialAlts=function(alts){
@@ -5251,7 +5303,10 @@ function updateVoiceButtons(){
   var st=document.getElementById("voice-state");
   if(st) st.textContent=voiceListening
     ? L("Listening… speak now","শুনছি… এখন বলো")
-    : L("Tap the big mic and speak","বড় মাইকে চাপ দিয়ে বলো");
+    : (voiceWindowActive()
+        ? L("Listening… speak now","শুনছি… এখন বলো")
+        : L("Tap the big mic and speak","বড় মাইকে চাপ দিয়ে বলো"));
+  renderVoiceCountdown();
 }
 function voiceContextActive(){
   return currentScreen==="sections"||currentScreen==="exam"||currentScreen==="result"||
@@ -5259,13 +5314,14 @@ function voiceContextActive(){
 }
 var voiceWatchdogTimer=null;
 function ensureVoiceAuto(){
-  /* Tap-to-talk: entering a test/section/result never starts the mic.
-     He taps the mic, speaks one command, listening stops. */
+  /* Entering a test/section/result never starts the mic. One tap
+     opens a 5-minute listening window; nothing beyond it. */
   voiceAuto=false; voiceUserPaused=false;
   if(voiceWatchdogTimer){ clearInterval(voiceWatchdogTimer); voiceWatchdogTimer=null; }
   updateVoiceButtons();
 }
 function stopVoiceAuto(){
+  clearVoiceWindow();
   if(voicePopupOpen) closeVoicePopup();
   voiceAuto=false; voiceUserPaused=false;
   if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
@@ -5277,21 +5333,20 @@ function toggleVoice(){
     openVoicePopup();
     voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
     voicePartialKey=""; voicePartialActed="";
+    startVoiceWindow();
     startVoice(true);
     return;
   }
-  if(voiceListening){
-    /* Tap while listening = stop/cancel this command. */
-    stopRecognition(); updateVoiceButtons();
-    voicePopupResult(L("Stopped. Tap the mic to speak again.","থামানো হয়েছে। আবার বলতে মাইকে চাপ দাও।"));
-    return;
-  }
-  /* Next command: clear, listen again. */
+  /* Big mic inside the popup: extend the window back to 5:00 and
+     (re)start listening if it had stopped. Closing is the ✕. */
   voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
   voicePartialKey=""; voicePartialActed="";
-  voicePopupTranscript(L("Say it…","বলো…"));
-  voicePopupResult("");
-  startVoice(true);
+  startVoiceWindow();
+  if(!voiceListening){
+    voicePopupTranscript(L("Say it…","বলো…"));
+    startVoice(true);
+  }
+  updateVoiceButtons();
 }
 function stopRecognition(){
   voiceListening=false;
@@ -5304,11 +5359,12 @@ function pauseRecognitionForSpeech(){
   stopRecognition();
 }
 function scheduleVoiceRestart(delay){
-  /* Tap-to-talk: NEVER auto-restart listening. Next command = next tap. */
+  /* Re-arm only inside the 5-minute window, never beyond it. */
+  rearmVoiceSoon(delay||150);
 }
 function onVoiceSpeakingDone(){
   voiceSpeaking=Math.max(0,voiceSpeaking-1);
-  /* Tap-to-talk: after speaking, stay off until he taps again. */
+  rearmVoiceSoon(150); /* window still open: listen again */
 }
 window.onVoiceSpeakingDone=onVoiceSpeakingDone;
 window.onVoiceEnded=function(err){
@@ -5317,13 +5373,17 @@ window.onVoiceEnded=function(err){
   stopRecognition(); /* also kills any old-APK native re-arm loop */
   updateVoiceButtons();
   if(err===9 || err==="denied"){ handleVoiceDenied(); return; }
+  if(voiceWindowActive()){
+    /* Silence/no-match/error inside the window: silently listen
+       again. No message, no notification — just keep working. */
+    rearmVoiceSoon(err===2?1200:150);
+    return;
+  }
   if(err===2) voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
-  else if(voicePopupOpen && err && err!==9)
-    voicePopupResult(L("Could not hear — tap the mic and say it again","শুনতে পারিনি — মাইকে চাপ দিয়ে আবার বলো"));
-  /* Tap-to-talk: session over. No restart, no notification. */
 };
 window.onVoicePermissionDenied=function(){ handleVoiceDenied(); };
 function handleVoiceDenied(){
+  clearVoiceWindow();
   voiceListening=false; voiceDenied=true; voiceAuto=false;
   if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
   updateVoiceButtons();
@@ -5331,7 +5391,7 @@ function handleVoiceDenied(){
           "মাইকের অনুমতি লাগবে — ভয়েস চালু করতে মাইকে চাপো"));
 }
 function startVoice(manual){
-  if(!manual) return; /* tap-to-talk: only his tap starts listening */
+  if(!manual) return; /* only his tap / the 5-minute window starts listening */
   if(voiceSpeaking>0) return;
   if(voiceListening) return;
   voiceAuto=false;
@@ -5356,7 +5416,7 @@ function startVoice(manual){
       if(voiceWatchdog) clearTimeout(voiceWatchdog);
       voiceWatchdog=setTimeout(function(){
         voiceWatchdog=null;
-        if(voiceListening){ stopRecognition(); updateVoiceButtons(); }
+        if(voiceListening){ stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(150); }
       },30000);
       AndroidBridge.startVoice(); return;
     }
@@ -5386,18 +5446,20 @@ function startVoice(manual){
     }
     voiceErrorStreak++;
     voiceListening=false; voiceRec=null; updateVoiceButtons();
+    rearmVoiceSoon(400);
   };
   rec.onend=function(){
     voiceListening=false; voiceRec=null; updateVoiceButtons();
+    rearmVoiceSoon(150);
   };
   try{ rec.start(); }catch(e){
     voiceListening=false; voiceRec=null; updateVoiceButtons();
   }
 }
-function handleVoiceAlternatives(alts){
+function handleVoiceAlternativesInner(alts){
   voiceListening=false;
   voiceErrorStreak=0;
-  stopRecognition(); updateVoiceButtons(); /* one tap, one command, stop */
+  stopRecognition(); updateVoiceButtons(); /* command heard; window re-arms below */
   /* Already acted instantly on the partial of this same utterance:
      identical final = dedupe (no double action). A different final
      mark falls through and overwrites = correction. */
@@ -5585,6 +5647,11 @@ window.handleVoiceCommand=handleVoiceCommand;
 window.executeAiAction=executeAiAction;
 window.aiInterpret=aiInterpret;
 window.aiSettings=aiSettings;
+function handleVoiceAlternatives(alts){
+  var r=handleVoiceAlternativesInner(alts);
+  rearmVoiceSoon(150); /* 5-minute window: next command needs no tap */
+  return r;
+}
 window.handleVoiceAlternatives=handleVoiceAlternatives;
 
 /* ---- In-app auto-update (APK v2.0+): on open, check hosted manifest;
