@@ -1299,31 +1299,6 @@
 .sec-card .sec-meta{color:var(--muted);font-weight:700;margin-top:.25rem}
 .sec-bar{height:.55rem;background:var(--teal-soft);border-radius:999px;overflow:hidden;margin-top:.6rem}
 .sec-bar i{display:block;height:100%;background:var(--grad);border-radius:999px}
-[data-action="voice-mic"] .mic-ico{width:1.4rem;height:1.4rem;vertical-align:-.38rem}
-[data-action="voice-mic"] .mic-slash{display:none}
-[data-action="voice-mic"].voice-on{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark);animation:micPulse 1.6s ease-out infinite}
-[data-action="voice-mic"].voice-denied{opacity:.65;color:var(--muted)}
-[data-action="voice-mic"].voice-hearing{background:var(--teal);color:#fff;transform:scale(1.12)}
-[data-action="voice-mic"].voice-denied .mic-slash{display:block}
-@keyframes micPulse{0%{box-shadow:0 0 0 0 var(--teal-soft)}70%{box-shadow:0 0 0 .45rem transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media (prefers-reduced-motion: reduce){[data-action="voice-mic"].voice-on{animation:none}}
-/* Voice popup (tap-to-talk): separate interface, big mic target */
-.voice-popup{position:fixed;inset:0;z-index:90;background:rgba(10,18,16,.55);display:flex;align-items:flex-end;justify-content:center}
-.voice-popup[hidden]{display:none}
-.voice-popup-card{background:var(--card);color:var(--text);width:100%;max-width:30rem;border-radius:1.4rem 1.4rem 0 0;padding:1.1rem 1.2rem 1.6rem;box-shadow:0 -8px 40px rgba(0,0,0,.35);text-align:center;position:relative}
-.voice-popup-close{position:absolute;top:.7rem;right:.7rem;width:2.6rem;height:2.6rem;border-radius:50%;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:1.15rem;cursor:pointer}
-.voice-popup-title{font-weight:700;font-size:1.05rem;margin:.1rem 0 .8rem}
-.voice-transcript{min-height:3.2rem;display:flex;align-items:center;justify-content:center;font-size:1.25rem;font-weight:600;line-height:1.45;padding:.6rem .8rem;border-radius:1rem;background:var(--teal-soft);word-break:break-word}
-.voice-result{min-height:2.6rem;display:flex;align-items:center;justify-content:center;font-size:1.05rem;font-weight:600;color:var(--teal-dark);padding:.45rem .6rem;line-height:1.45;white-space:pre-line;max-height:38vh;overflow-y:auto}
-.voice-state{color:var(--muted);font-size:.9rem;margin:.2rem 0 .9rem}
-.voice-countdown{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.95rem;font-weight:600;margin:.2rem 0 .7rem;min-height:1.2em}
-.voice-big-mic{width:6.5rem;height:6.5rem;border-radius:50%;border:none;background:var(--teal);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 10px 28px rgba(0,0,0,.28);-webkit-tap-highlight-color:transparent}
-.voice-big-mic .mic-ico{width:3rem;height:3rem}
-.voice-big-mic.voice-on{animation:micPulse 1.4s ease-out infinite;background:var(--teal-dark)}
-.voice-big-mic.voice-hearing{transform:scale(1.08)}
-.voice-big-mic .mic-slash{display:none}
-.voice-big-mic.voice-denied{opacity:.6}
-.voice-big-mic.voice-denied .mic-slash{display:block}
 .menu-btn-top{flex:none;width:2.9rem;height:2.9rem;border-radius:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.35rem;font-weight:800}
 .menu-sec{margin-top:1rem}.menu-sec h3{margin:.2rem 0 .5rem}
 .menu-item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:.6rem;background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.75rem .9rem;margin:.4rem 0;color:var(--ink);font-weight:700;text-align:left}
@@ -1440,36 +1415,6 @@
     </div>
 
     <div class="card set-group">
-      <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4z"/><path d="M18.5 15l.8 2.2L21.5 18l-2.2.8-.8 2.2-.8-2.2L15.5 18l2.2-.8z"/></svg></span><div><h2 data-bn="AI অ্যাসিস্ট্যান্ট">AI Assistant</h2>
-        <p data-bn="মাইকে একবার চাপ দিলে ভয়েস ৫ মিনিট টানা অন থাকবে, কলের মতো — মাঝখানে বন্ধ-চালু হবে না। তুমি বলতে থাকো, AI চুপচাপ শুনে দাগিয়ে/কাজ করে যাবে, মুখে কিছু বলবে না; যা শুনল আর যা করল পপআপে দেখাবে। ৫ মিনিট শেষে নিজে বন্ধ হয়ে যাবে; বড় মাইকে আবার চাপ দিলে আরও ৫ মিনিট।">Tap the mic once and voice stays continuously on for 5 minutes, like a call — no off/on cycling. Keep speaking; the AI silently listens and marks/acts, never speaks back; what it heard and did shows in the popup. After 5 minutes it stops by itself; tap the big mic again for 5 more minutes.</p></div></div>
-      <div class="set-row">
-        <div class="grow"><div class="t" data-bn="AI চালু">AI on</div>
-          <div class="d" data-bn="চালু থাকলে ভয়েসে যেকোনোভাবে বললেই বুঝবে। বন্ধ থাকলে শুধু নির্দিষ্ট কমান্ড চলবে।">When on, free-form voice works. When off, only fixed voice commands work.</div></div>
-        <label class="switch"><input type="checkbox" id="set-ai-enabled"
-          aria-label="Turn on AI assistant" data-bn-aria="AI অ্যাসিস্ট্যান্ট চালু" /><span class="track"></span></label>
-      </div>
-      <div class="set-row ai-key-row">
-        <div class="grow"><div class="t" data-bn="Gemini API key">Gemini API key</div>
-          <div class="d" data-bn="চাবিটা শুধু এই ফোনেই থাকবে — ব্যাকআপ ফাইলেও যাবে না, কারো কাছে পাঠানো হবে না।">The key stays only on this phone — it never goes into backup files or to anyone else.</div></div>
-        <input class="set-input wide" type="password" id="set-ai-key" autocomplete="off"
-               placeholder="Paste your Gemini API key" aria-label="Gemini API key"
-               data-bn-placeholder="তোমার Gemini API key বসাও" data-bn-aria="Gemini API key" />
-      </div>
-      <div class="set-row ai-key-row">
-        <div class="grow"><div class="t" data-bn="মডেল">Model</div>
-          <div class="d" data-bn="সাধারণত বদলানোর দরকার নেই।">You normally never need to change this.</div></div>
-        <input class="set-input wide" type="text" id="set-ai-model" autocomplete="off"
-               aria-label="Gemini model name" data-bn-aria="Gemini মডেলের নাম" />
-      </div>
-      <p class="muted small ai-help" style="margin:.4rem 0 .6rem"
-         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে ৫ মিনিটের মধ্যে তুমি যা যা বলবে, শুধু সেই কথাগুলোর অডিও Gemini-তে যাবে বোঝার জন্য; key না থাকলে কিছুই কোথাও যায় না, তবে তখন কলের মতো টানা শোনা যাবে না। ভয়েস সবসময় অন থাকে না — মাইকে একবার চাপ দিলে ৫ মিনিট টানা শুনবে, তারপর নিজে বন্ধ হয়ে যাবে।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the audio of what you say inside the 5 minutes is sent to Gemini to understand it; without a key nothing leaves the phone, but call-like continuous listening is not possible then. Voice is never always on — one tap listens continuously for 5 minutes, then it stops by itself.</p>
-      <div class="data-btns">
-        <button type="button" class="btn ghost" id="ai-clear-key" data-bn="key মুছে ফেলো">Remove key</button>
-      </div>
-      <p class="muted small" id="ai-status" style="margin:.5rem 0 0"></p>
-    </div>
-
-    <div class="card set-group">
       <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></span><div><h2 data-bn="কল সিঙ্ক">Call Sync</h2>
         <p data-bn="কলে LoLL!PoP-কে বলো, ও এখানে দাগিয়ে দেবে। নিচের কোডটা একবার চ্যাটে LoLL!PoP-কে বলে দাও, তারপর টেস্ট খুলে কল করলেই হবে।">Tell LoLL!PoP on a call and it marks here for you. Tell LoLL!PoP the code below once in chat, then open a test and call.</p></div></div>
       <div class="set-row">
@@ -1574,7 +1519,6 @@
   <span class="big-ico pause-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7M14 8.5v7"/></svg></span>
   <h2 style="margin:0" data-bn="পরীক্ষা বিরতিতে আছে">Exam paused</h2>
   <p class="muted" style="margin:0" data-bn-html="সময় থেমে আছে, উত্তরগুলো লুকানো।<br>প্রস্তুত হলে আবার শুরু করো।">The clock is stopped and your answers are hidden.<br>Resume when you're ready.</p>
-  <button type="button" class="btn ghost" data-action="voice-mic" style="max-width:21.25rem"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> <span data-bn="ভয়েসে বলো — আবার শুরু করো">Say by voice — resume</span></button>
   <button type="button" class="btn big" data-action="exam-resume" style="max-width:21.25rem" data-bn="আবার শুরু করো">Resume</button>
 </div>
   <section id="screen-sections" hidden>
@@ -1585,7 +1529,6 @@
       <div class="timer" id="sections-timer">00:00</div></div>
     </div>
     <div class="exam-bar-btns">
-      <button type="button" class="btn ghost" data-action="voice-mic"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> <span data-bn="ভয়েস">Voice</span></button>
       <button type="button" class="btn ghost" data-action="exam-pause" data-bn="বিরতি">Pause</button>
       <button type="button" class="btn" data-action="exam-submit" data-bn="Final Submit">Final Submit</button>
     </div></div>
@@ -1605,7 +1548,6 @@
           <div class="bar-sub" id="exam-uni"></div>
           <div class="bar-count" id="bar-count"></div>
         </div>
-        <button type="button" class="menu-btn-top" data-action="voice-mic" aria-label="Voice"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg></button>
         <button type="button" class="menu-btn-top" data-action="toggle-navigator" id="nav-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="Menu">☰</button>
       </div>
       <div class="progress-track bar-progress"><div class="progress-fill" id="progress-fill"></div></div>
@@ -1641,22 +1583,12 @@
   </section>
 </div>
 
-<div class="voice-popup" id="voice-popup" hidden>
-  <div class="voice-popup-card" role="dialog" aria-modal="true" aria-label="Voice">
-    <button type="button" class="voice-popup-close" data-action="voice-popup-close" aria-label="Close">✕</button>
-    <div class="voice-popup-title" data-bn="ভয়েস">Voice</div>
-    <div class="voice-transcript" id="voice-transcript"></div>
-    <div class="voice-result" id="voice-result"></div>
-    <div class="voice-state" id="voice-state"></div>
-    <div class="voice-countdown" id="voice-countdown"></div>
-    <button type="button" class="voice-big-mic" data-action="voice-mic" aria-label="Voice"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg></button>
   </div>
 </div>
 <div class="sheet-overlay" id="submit-overlay" hidden>
   <div class="sheet" role="dialog" aria-modal="true">
     <div class="grab" aria-hidden="true"></div>
     <div id="submit-body"></div>
-    <button type="button" class="btn ghost big" data-action="voice-mic" style="margin-bottom:.6rem"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> <span data-bn="ভয়েস">Voice</span></button>
     <button type="button" class="btn big" data-action="submit-scope" data-scope="full" data-bn="ফুল টেস্টের রেজাল্ট">Full test result</button>
     <button type="button" class="btn ghost big" data-action="submit-scope" data-scope="marked" style="margin-top:.6rem" data-bn="শুধু দাগানো সেকশনের রেজাল্ট">Only marked sections</button>
     <button type="button" class="btn ghost big" data-action="submit-cancel" style="margin-top:.6rem" data-bn="আরো দাগাবো">Keep marking</button>
@@ -2492,7 +2424,6 @@ function renderSettings(){
   $("#set-def-time").value = st.defaultTimeMin ? bn(st.defaultTimeMin) : "";
   $("#set-daily-goal").value = bn(st.dailyGoal || 2);
   $("#set-target").value = bn(st.target);
-  renderAiSettings();
 }
 function settingsSaved(){
   var el = $("#settings-saved");
@@ -2561,7 +2492,6 @@ function bindSettings(){
     this.value = bn(state.settings.target);
     persist(); renderOverall(); settingsSaved();
   });
-  bindAiSettings();
 }
 function buzz(pattern){
   if(state.settings.vibrate && navigator.vibrate) navigator.vibrate(pattern);
@@ -3256,7 +3186,7 @@ function renderSectionPage(){
       (rem?L(bn(rem)+" remaining","বাকি "+bn(rem)+"টি"):L("Done ✓","শেষ ✓"))+'</span>'+
       '<span class="sec-bar"><i style="width:'+pct+'%"></i></span></button>';
   }).join("");
-  showScreen("sections"); tickTimer(); ensureVoiceAuto();
+  showScreen("sections"); tickTimer(); syncFlushQueue();
 }
 function renderExamRows(indices){
   var t=getTest(exam.testId);
@@ -3287,7 +3217,7 @@ function enterSection(i, jumpQi){
   $("#exam-caption").textContent=captionOf(t)+" — "+subjDisplay(secs[i].name);
   renderExamRows(secIndices(t,secs[i]).filter(function(qi){return exam.indices.indexOf(qi)>=0;}));
   closeNavigator(); renderNavigator(); updateExamProgress();
-  showScreen("exam"); saveDraft(); ensureVoiceAuto();
+  showScreen("exam"); saveDraft(); syncFlushQueue();
   if(jumpQi!==undefined && jumpQi!==null) setTimeout(function(){ jumpToQuestion(jumpQi); },60);
 }
 function sectionIndexOfQi(t,qi){
@@ -3351,7 +3281,7 @@ function startExam(testId, type, questionIndices, opts){
   $("#pause-overlay").hidden = true;
   renderNavigator();
   updateExamProgress();
-  if(!(exam.type==="main" && t.sections && t.sections.length)){ showScreen("exam"); ensureVoiceAuto(); }
+  if(!(exam.type==="main" && t.sections && t.sections.length)){ showScreen("exam"); }
   tickTimer(); pushBackState();
   exam.timerId = setInterval(tickTimer, 250);
 }
@@ -3525,8 +3455,6 @@ $("#navigator").addEventListener("click", function(e){
 function pauseExam(){
   if(!exam || exam.paused) return;
   exam.paused = true; exam.pausedAt = Date.now();
-  /* Voice stays ON while paused so "আবার শুরু করো" is heard;
-     handleVoiceCommand ignores everything except resume. */
   $("#pause-overlay").hidden = false;
 }
 function resumeExam(){
@@ -3536,7 +3464,7 @@ function resumeExam(){
   if(exam.endAt) exam.endAt += pausedFor;
   exam.paused = false;
   $("#pause-overlay").hidden = true;
-  tickTimer(); ensureVoiceAuto();
+  tickTimer();
 }
 function examElapsedSec(){
   if(!exam) return 0;
@@ -3626,10 +3554,9 @@ function submitExam(){
     (flaggedCount()?'<p class="muted small">⚑ '+L(bn(flaggedCount())+" flagged for review",bn(flaggedCount())+"টি পতাকা দেওয়া আছে")+'</p>':"")+
     '<p class="muted small">'+L("Full result counts every section. Marked-sections result counts only: ","ফুল রেজাল্টে সব সেকশন ধরা হবে। শুধু দাগানো সেকশনের রেজাল্টে ধরা হবে: ")+
     esc(marked.names.map(subjDisplay).join(", ")||L("none yet","এখনো কোনোটাই নয়"))+'</p>';
-  $("#submit-overlay").hidden=false; ensureVoiceAuto();
+  $("#submit-overlay").hidden=false;
 }
 function quitExam(){
-  stopVoiceAuto();
   $("#submit-overlay").hidden=true;
   if(!exam) return;
   if(exam.type==="main"){
@@ -3693,7 +3620,7 @@ function finishExam(auto, scope){
   buzz(auto ? [200,100,200] : 120);
   renderAll();
   renderResult(attempt, true);
-  showScreen("result"); ensureVoiceAuto();
+  showScreen("result");
   if(auto) toast(L("Time's up — your paper was submitted automatically.",
                    "সময় শেষ — খাতা নিজে নিজে জমা হয়ে গেছে।"));
   else if(wasRevision) toast(L("Mistake retake submitted.",
@@ -3849,14 +3776,13 @@ function shareResult(){
   } else fallbackCopy();
 }
 function renderResult(attempt, celebrateNow){
-  setTimeout(updateVoiceButtons,0);
   var target = state.settings.target;
   var hit = attempt.percent >= target;
   var subs = subjectResults(attempt);
   var weakest = null;
   subs.forEach(function(s){ if(!weakest || s.percent<weakest.percent) weakest = s; });
 
-  var html = '<button type="button" class="btn big" data-action="voice-mic" style="margin-bottom:.6rem"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> ' + L("Ask by voice — how many wrong?","ভয়েসে জিজ্ঞেস করো — কয়টা ভুল হইছে") + '</button>' + '<div class="card result-score">' +
+  var html = '<div class="card result-score">' +
     '<span class="badge">' + esc(uniDisplay(attempt.university)) +
       (attempt.unit ? " · " + esc(unitDisplay(attempt.unit)) : "") + '</span>' +
     (attempt.type==="revision"
@@ -4322,7 +4248,7 @@ function exportBackup(){
     app: "model-test-omr", version: 2, exportedAt: new Date().toISOString(),
     tests: state.tests, attempts: state.attempts,
     settings: (function(){ var c=JSON.parse(JSON.stringify(state.settings));
-      delete c.aiKey; delete c.geminiKey; delete c.apiKey; return c; })(),
+      return c; })(),
     drafts: state.drafts || {}, deletedIds: state.deletedIds
   };
   var json = JSON.stringify(data, null, 2);
@@ -4490,7 +4416,6 @@ document.addEventListener("click", function(e){
   }
   if(action==="tab"){
     var tab = el.getAttribute("data-tab");
-    if(tab!=="result") stopVoiceAuto();
     renderAll(); showScreen(tab);
   }
   else if(action==="filter"){ state.filter = el.getAttribute("data-uni"); renderHome(); }
@@ -4525,8 +4450,6 @@ document.addEventListener("click", function(e){
     var qi=+el.getAttribute("data-qi"), tt=getTest(exam.testId);
     closeNavigator(); enterSection(sectionIndexOfQi(tt,qi), qi);
   }
-  else if(action==="voice-mic"){ toggleVoice(); }
-    else if(action==="voice-popup-close"){ closeVoicePopup(); }
   else if(action==="submit-cancel"){ $("#submit-overlay").hidden=true; }
   else if(action==="submit-scope"){ finishExam(false, el.getAttribute("data-scope")); }
   else if(action==="preexam-cancel"){ closePreExam(); }
@@ -4598,7 +4521,7 @@ document.addEventListener("click", function(e){
   else if(action==="view-result"){
     var att = state.attempts.filter(function(a){return a.id===id;})[0];
     if(att){ lastAttemptId = att.id; reviewFilter = "all";
-      renderResult(att); showScreen("result"); ensureVoiceAuto(); }
+      renderResult(att); showScreen("result"); }
   }
   else if(action==="share-result"){ shareResult(); }
   else if(action==="exam-quit"){ quitExam(); }
@@ -4666,75 +4589,10 @@ window.addEventListener("popstate", function(){
   if(exam && currentScreen==="sections"){ quitExam(); return; }
 });
 
-/* ================= AI assistant (Gemini, his own key) =================
-   Free-form understanding: however he says it, the AI reads the
-   transcript alternatives + app context and returns one JSON action.
-   The API key lives ONLY in this phone's localStorage under its own
-   key — never in code, never in backup exports. Exact simple commands
-   still run instantly through the rule parser below; anything it does
-   not confidently match comes here. */
-var AI_STORAGE_KEY = "model-test-omr-ai-v1";
-var AI_DEFAULT_MODEL = "gemini-flash-latest";
-var aiBusy = false, aiHintShown = false, aiReqSeq = 0;
-var aiPending = {};
-function aiSettings(){
-  var d = {enabled:true, key:"", model:AI_DEFAULT_MODEL};
-  try{
-    var raw = localStorage.getItem(AI_STORAGE_KEY);
-    if(raw){
-      var p = JSON.parse(raw) || {};
-      if(typeof p.enabled === "boolean") d.enabled = p.enabled;
-      if(typeof p.key === "string") d.key = p.key;
-      if(typeof p.model === "string" && p.model.trim()) d.model = p.model.trim();
-    }
-  }catch(e){}
-  return d;
-}
-function saveAiSettings(patch){
-  var cur = aiSettings();
-  Object.keys(patch).forEach(function(k){ cur[k] = patch[k]; });
-  try{ localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(cur)); }catch(e){}
-  return cur;
-}
-function aiReady(){
-  var a = aiSettings();
-  return !!(a.enabled && a.key);
-}
-function renderAiSettings(){
-  var a = aiSettings();
-  var t = $("#set-ai-enabled"), k = $("#set-ai-key"),
-      m = $("#set-ai-model"), st = $("#ai-status");
-  if(!t || !k || !m) return;
-  t.checked = !!a.enabled;
-  if(document.activeElement !== k) k.value = a.key || "";
-  if(document.activeElement !== m) m.value = a.model || AI_DEFAULT_MODEL;
-  if(st) st.textContent = a.key
-    ? L("Key saved on this phone ✓ — free-form voice is on.",
-        "key এই ফোনে সেভ আছে ✓ — যেভাবে বললেও বুঝবে।")
-    : L("No key yet — voice understands fixed commands only. Paste a free Gemini key above for free-form understanding.",
-        "এখনো key নেই — ভয়েস শুধু নির্দিষ্ট কমান্ড বুঝবে। যেভাবে বললেও বুঝতে উপরে ফ্রি Gemini key বসাও।");
-}
-function bindAiSettings(){
-  var t = $("#set-ai-enabled"), k = $("#set-ai-key"),
-      m = $("#set-ai-model"), c = $("#ai-clear-key");
-  if(t) t.addEventListener("change", function(){
-    saveAiSettings({enabled:this.checked}); renderAiSettings(); settingsSaved();
-    if(window.syncVoiceMode) syncVoiceMode(true);
-  });
-  if(k) k.addEventListener("change", function(){
-    saveAiSettings({key:this.value.trim()}); renderAiSettings(); settingsSaved();
-    if(window.syncVoiceMode) syncVoiceMode(true);
-  });
-  if(m) m.addEventListener("change", function(){
-    saveAiSettings({model:this.value.trim() || AI_DEFAULT_MODEL});
-    renderAiSettings(); settingsSaved();
-  });
-  if(c) c.addEventListener("click", function(){
-    saveAiSettings({key:""}); renderAiSettings(); settingsSaved();
-    if(window.syncVoiceMode) syncVoiceMode(true);
-    toast(L("AI key removed from this phone","এই ফোন থেকে AI key মুছে ফেলা হয়েছে"));
-  });
-}
+/* ================= Call Sync action engine =================
+   In-app voice was removed at Rishú's order (30 Dec 2026): Call
+   Sync is the voice route now — he calls LoLL!PoP, LoLL!PoP sends
+   commands, executeAiAction below applies them instantly. */
 function aiContext(){
   var ctx = {screen:currentScreen,
              submitSheetOpen:!$("#submit-overlay").hidden,
@@ -4782,204 +4640,19 @@ function aiContext(){
   }
   return ctx;
 }
-function aiPrompt(alts, audio){
-  return "You are the voice assistant inside a Bangladeshi admission-test OMR app. " +
-  "The user speaks Bangla, Banglish or English, in any phrasing, sometimes misheard by speech recognition. " +
-  "Understand his INTENT from the transcript alternatives and the app context, and reply with ONLY one JSON object, no other text:\n" +
-  '{"action":"mark|switch_section|remaining|flagged|flag|submit|submit_scope|wrong_count|wrong_list|pause|resume|home|clarify|none",' +
-  '"transcript":"<exactly what he said, in Bangla script>","section":<section index number or null>,"question":<display question number or null>,' +
-  '"option":<1-4 or null>,"scope":"full|marked|null","confidence":<0..1>,"reply_bn":"<short Bangla reply or empty>"}\n' +
-  "Rules:\n" +
-  "- Examples: 'এই সাত নাম্বারটায় চার দে' and 'সাতেরটা চার হবে' = mark question 7 option 4 in current section. " +
-  "'জিকেতে চল' = switch_section to the GK/সাধারণ জ্ঞান section. 'আর বাকি কয়টা আছে দেখা' = remaining. " +
-  "'final submit করো' = submit. 'কয়টা ভুল হইছে' = wrong_count. 'কোনগুলা ভুল' = wrong_list.\n" +
-  "- Question numbers are the display numbers inside a section (context gives each section's first/last question). " +
-  "If he names a section, use that section's index; otherwise currentSection. On the section page (currentSection null) " +
-  "with no section named, if the question could belong to several sections, use clarify and ask which section in reply_bn.\n" +
-  "- Option may be said as ১-৪, এক-চার, A-D, এ-ডি. Convert to 1-4.\n" +
-  "- submit_scope only when he clearly chooses full-test result (scope full) or only-marked-sections result (scope marked), " +
-  "especially when submitSheetOpen is true. Plain submit = action submit.\n" +
-  "- flag = flag the question he mentions, or the last marked one. flagged = show flagged list. remaining = show unanswered.\n" +
-  "- For wrong_count/wrong_list/remaining, put a short spoken Bangla answer in reply_bn using context numbers, " +
-  "in his format like 'সাতের চার' for correct answers, slowly listable. For other actions reply_bn empty.\n" +
-  "- NEVER guess a mark: if question/option/section is unclear or confidence below 0.55, action=clarify with a short Bangla question in reply_bn.\n" +
-  "- If he is just talking / no task, action=none.\n" +
-  (audio ? "Listen to the attached audio of him speaking and transcribe it in the transcript field.\n"
-         : "Transcripts: " + JSON.stringify(alts) + "\n") +
-  "Context: " + JSON.stringify(aiContext());
-}
-window.onAiResponse = function(id, status, body){
-  var p = aiPending[id];
-  if(!p) return;
-  delete aiPending[id];
-  clearTimeout(p.timer);
-  p.resolve({status:status, body:body});
-};
-function aiHttp(url, key, bodyJson){
-  return new Promise(function(resolve, reject){
-    if(window.AndroidBridge && AndroidBridge.aiFetch){
-      var id = "ai" + (++aiReqSeq);
-      aiPending[id] = {resolve:resolve, timer:setTimeout(function(){
-        delete aiPending[id]; reject(new Error("timeout"));
-      }, 20000)};
-      try{ AndroidBridge.aiFetch(id, url, key, bodyJson); }
-      catch(e){ delete aiPending[id]; reject(e); }
-      return;
-    }
-    if(!window.fetch){ reject(new Error("no-fetch")); return; }
-    fetch(url, {method:"POST",
-      headers:{"Content-Type":"application/json","x-goog-api-key":key},
-      body:bodyJson}).then(function(r){
-        return r.text().then(function(tx){ resolve({status:r.status, body:tx}); });
-      }).catch(reject);
-  });
-}
-function aiCall(parts){
-  var a = aiSettings();
-  if(!a.enabled || !a.key) return Promise.resolve(null);
-  var model = (a.model || AI_DEFAULT_MODEL).replace(/^models\//,"");
-  var url = "https://generativelanguage.googleapis.com/v1beta/models/" +
-            encodeURIComponent(model) + ":generateContent";
-  var body = JSON.stringify({
-    contents:[{role:"user", parts:parts}],
-    generationConfig:{temperature:0, maxOutputTokens:400,
-                      responseMimeType:"application/json"}
-  });
-  return aiHttp(url, a.key, body).then(function(res){
-    if(res.status < 200 || res.status >= 300)
-      throw new Error("http " + res.status);
-    var data = JSON.parse(res.body);
-    var ps = data && data.candidates && data.candidates[0] &&
-                data.candidates[0].content && data.candidates[0].content.parts;
-    var text = (ps||[]).map(function(p){ return p.text||""; }).join("")
-                 .replace(/```json|```/g,"").trim();
-    var act = JSON.parse(text);
-    if(!act || typeof act.action !== "string") throw new Error("bad-action");
-    return act;
-  });
-}
-function aiInterpret(alts){
-  return aiCall([{text:aiPrompt(alts)}]);
-}
-function aiInterpretAudio(wavB64){
-  return aiCall([{text:aiPrompt(null, true)},
-                 {inlineData:{mimeType:"audio/wav", data:wavB64}}]);
-}
-/* Continuous-capture audio path (v2.2): native mic never closes
-   between utterances; each utterance arrives here once (deduped by
-   id), Gemini transcribes + reads intent in one call, a clear
-   transcript executes instantly via the rule parser, anything else
-   via the AI action. Capture keeps running while this processes, so
-   the next thing he says is never lost. */
-var aiAudioFailed = false, audioBusy = false, audioQueue = [],
-    audioSeenIds = {}, lastAudioActionKey = "", lastAudioActionAt = 0;
-/* Call-like listening inside the 5-minute window (his diagnosis
-   30 Dec 2026): the SpeechRecognizer cycles off/on every 2-3s to
-   check if he spoke, and speech during the off gaps is lost. So
-   with a Gemini key the window uses CONTINUOUS AudioRecord capture
-   (VadEngine pre-roll, mic never cycles) and each utterance goes to
-   Gemini audio+intent. The recognizer is only the no-key fallback. */
-var voiceCaptureMode = false;
-function voiceBridgeVersion(){
-  try{ return (window.AndroidBridge && AndroidBridge.voiceVersion)
-    ? AndroidBridge.voiceVersion() : 0; }catch(e){ return 0; }
-}
-function voiceWantCapture(){
-  return !!(aiReady() && !aiAudioFailed && voiceBridgeVersion() >= 25 &&
-            window.AndroidBridge && AndroidBridge.setAiAudio);
-}
-function syncVoiceMode(resetFailed){
-  if(resetFailed) aiAudioFailed = false;
-  /* Settings changed while the window is open: switch engine live. */
-  if(voiceWindowActive()){
-    var want = voiceWantCapture();
-    if(want !== voiceCaptureMode){
-      stopRecognition();
-      voiceCaptureMode = want;
-      startVoice(true);
-    }
-  }
-}
-window.syncVoiceMode = syncVoiceMode;
-window.onVoiceAudioFallback = function(){
-  /* Continuous capture unavailable on this phone: honest status,
-     recognizer fallback inside the same window. */
-  aiAudioFailed = true;
-  voiceCaptureMode = false;
-  voiceListening = false;
-  voiceStatus(L("Continuous listening unavailable here — using tap listening instead.",
-                "এই ফোনে টানা শোনা যাচ্ছে না — এখন ট্যাপ-শোনা চলছে।"));
-  updateVoiceButtons();
-  rearmVoiceSoon(200);
-};
-window.onVoiceAudioUtterance = function(id, wavB64){
-  if(!voiceWindowActive()) return; /* window closed/expired: ignore */
-  if(audioSeenIds[id]) return;               /* one utterance, one action */
-  audioSeenIds[id] = true;
-  if(!aiReady()) return;
-  audioQueue.push(wavB64);
-  if(audioQueue.length > 4) audioQueue.shift();
-  processAudioQueue();
-};
-function processAudioQueue(){
-  if(audioBusy || !audioQueue.length) return;
-  audioBusy = true;
-  var wavB64 = audioQueue.shift();
-  aiInterpretAudio(wavB64).then(function(act){
-    audioBusy = false;
-    if(act){
-      var done = false;
-      if(act.transcript){
-        if(voicePopupOpen) voicePopupTranscript(act.transcript);
-        var r = handleVoiceCommand(act.transcript, true);
-        if(r && r !== "unknown" && r !== "ambiguous") done = true;
-      }
-      if(!done){
-        var key = [act.action, act.section, act.question, act.option,
-                   act.scope].join(":");
-        var now = Date.now();
-        var guard = ["submit","submit_scope","pause","resume","home",
-                     "flag"].indexOf(act.action) >= 0;
-        if(!(guard && key === lastAudioActionKey &&
-             now - lastAudioActionAt < 3000)){
-          executeAiAction(act);
-          lastAudioActionKey = key; lastAudioActionAt = now;
-        }
-      }
-    }
-    processAudioQueue();
-  }).catch(function(err){
-    audioBusy = false;
-    var msg = String(err && err.message || err);
-    if(/http 400|http 401|http 403/.test(msg))
-      voiceStatus(L("AI key not accepted — check Settings → AI Assistant",
-                    "AI key নিচ্ছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
-    else if(/http 404/.test(msg))
-      voiceStatus(L("AI model name not found — check Settings → AI Assistant",
-                    "AI মডেলের নাম মিলছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
-    else
-      voiceStatus(L("AI could not be reached — check internet",
-                    "AI-তে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখো"));
-    /* Offline / key problem: fall back to the recognizer engine so
-       voice keeps working instead of going silent. */
-    aiAudioFailed = true;
-    audioQueue = [];
-    if(voiceCaptureMode){
-      voiceCaptureMode = false;
-      voiceListening = false;
-      try{ if(window.AndroidBridge && AndroidBridge.startRecognizerFallback)
-        AndroidBridge.startRecognizerFallback(); }catch(e){}
-      updateVoiceButtons();
-      rearmVoiceSoon(200);
-    }
-  });
-}
 function aiResolveSection(t, act){
   var secs = examSections(t);
   if(typeof act.section === "number" && secs[act.section]) return act.section;
   if(typeof act.section === "string"){
-    var si = voiceSectionIndex(t, voiceNorm(act.section));
-    if(si >= 0) return si;
+    var want = act.section.trim().toLowerCase();
+    for(var i=0;i<secs.length;i++){
+      var nm = secs[i].name.toLowerCase(),
+          en = (SUBJ_EN[secs[i].name]||"").toLowerCase();
+      if(nm===want || en===want || nm.indexOf(want)>=0 ||
+         (en && en.indexOf(want)>=0) ||
+         (want==="gk" && (nm.indexOf("জিকে")>=0 || nm.indexOf("সাধারণ")>=0)))
+        return i;
+    }
   }
   if(exam && exam.viewSection!==null && exam.viewSection!=="all")
     return exam.viewSection;
@@ -4998,7 +4671,7 @@ function aiMark(t, act){
     return false;
   if(currentScreen !== "exam" || exam.viewSection !== si) enterSection(si);
   exam.answers[qi] = "ABCD"[opt-1]; exam.lastQi = qi;
-  saveDraft();
+  if(!act.quiet) saveDraft();
   var vrow = document.querySelector('.omr-row[data-row="'+qi+'"]');
   if(vrow){
     vrow.classList.add("answered");
@@ -5007,37 +4680,35 @@ function aiMark(t, act){
       b.classList.toggle("selected",sel);
       b.setAttribute("aria-pressed",sel?"true":"false");
     });
-    updateExamProgress(); renderNavigator();
+    updateExamProgress();
+    if(!act.quiet) renderNavigator();
   } else enterSection(si);
-  autoScrollAfterMark(qi);
-  voiceStatus(L("Marked "+qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]+" ✓", qLabel(t.sections,qi)+" নম্বরে "+bn(opt)+" দাগানো হয়েছে ✓"));
+  if(!act.quiet){
+    autoScrollAfterMark(qi);
+    toast(L("Marked "+qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]+" ✓", qLabel(t.sections,qi)+" নম্বরে "+bn(opt)+" দাগানো হয়েছে ✓"));
+  }
   return true;
 }
 function executeAiAction(act){
   if(!act) return "none";
   if(exam && exam.paused && act.action !== "resume") return "paused-ignore";
   var conf = (typeof act.confidence === "number") ? act.confidence : 1;
-  if(act.action === "clarify" || conf < 0.55){
-    speakBn(act.reply_bn || "আরেকবার বলো তো, ঠিক বুঝতে পারিনি");
-    return "clarify";
-  }
+  if(act.action === "clarify" || conf < 0.55) return "clarify";
   var t = exam ? getTest(exam.testId) : null;
   switch(act.action){
     case "mark":
       if(exam && t && aiMark(t, act)) return "answer";
-      speakBn(act.reply_bn || "কোন সেকশনের কত নম্বর, আরেকবার বলো তো");
       return "clarify";
     case "switch_section": {
       if(!exam || !t) break;
       var si = aiResolveSection(t, act);
       if(si >= 0){ enterSection(si);
-        voiceStatus(L("Switched to "+subjDisplay(examSections(t)[si].name)+" section ✓", subjDisplay(examSections(t)[si].name)+" সেকশনে যাওয়া হয়েছে ✓")); return "section"; }
+        toast(L("Switched to "+subjDisplay(examSections(t)[si].name)+" section ✓", subjDisplay(examSections(t)[si].name)+" সেকশনে যাওয়া হয়েছে ✓")); return "section"; }
       break;
     }
     case "remaining":
       if(exam){ if(currentScreen==="sections") enterSection(0);
         renderNavigator(); openNavigator();
-        if(act.reply_bn) voiceStatus(act.reply_bn);
         return "remaining"; }
       break;
     case "flagged":
@@ -5056,16 +4727,14 @@ function executeAiAction(act){
         }
       }
       if(fq===null) fq = exam.lastQi;
-      if(fq===undefined || fq===null){
-        speakBn("আগে একটা দাগাও, তারপর ফ্ল্যাগ বলো"); return "flag-none";
-      }
+      if(fq===undefined || fq===null) return "flag-none";
       exam.flags[fq] = true; saveDraft(); renderNavigator();
-      voiceStatus(L("Flagged "+qLabel(t.sections,fq)+" ✓", qLabel(t.sections,fq)+" নম্বরে ফ্ল্যাগ দেওয়া হয়েছে ✓"));
+      toast(L("Flagged "+qLabel(t.sections,fq)+" ✓", qLabel(t.sections,fq)+" নম্বরে ফ্ল্যাগ দেওয়া হয়েছে ✓"));
       return "flag";
     }
     case "submit":
       if(exam){ submitExam();
-        voiceStatus(L("Full test result, or only marked sections?",
+        toast(L("Full test result, or only marked sections?",
                       "ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?"));
         return "submit"; }
       break;
@@ -5074,641 +4743,27 @@ function executeAiAction(act){
         finishExam(false, act.scope); return "submit-"+act.scope;
       }
       break;
-    case "wrong_count":
-      if(act.reply_bn){ speakBn(act.reply_bn); return "wrong-count"; }
-      return handleVoiceCommand("কয়টা ভুল হইছে", true);
-    case "wrong_list":
-      if(act.reply_bn && currentScreen==="result"){
-        /* speak the rule-based list slowly, section by section */
-        return handleVoiceCommand("কোনগুলা ভুল হইছে", true);
-      }
-      return handleVoiceCommand("কোনগুলা ভুল হইছে", true);
+    case "wrong_count": {
+      var wc = aiContext();
+      if(wc.result) toast(L(wc.result.wrong+" wrong","ভুল "+bn(wc.result.wrong)+"টা"));
+      return "wrong-count";
+    }
+    case "wrong_list": {
+      var wl = aiContext();
+      if(wl.result) toast(wl.result.wrongList.map(function(w){
+        return (w.section?w.section+" ":"")+bn(w.question)+"→"+bn(w.correctOption);
+      }).join(", ") || L("No wrong answers","কোনো ভুল নেই"));
+      return "wrong-list";
+    }
     case "pause": if(exam){ pauseExam(); return "pause"; } break;
     case "resume": if(exam){ resumeExam(); return "resume"; } break;
     case "home": if(exam){ quitExam(); return "home"; } break;
     case "none":
-      if(act.reply_bn) voiceStatus(act.reply_bn);
       return "none";
   }
-  if(act.reply_bn) speakBn(act.reply_bn);
-  else voiceStatus(L("Did not understand","বুঝতে পারিনি"));
   return "unknown";
 }
-var aiQueue = null;
-function aiHandleAlternatives(alts){
-  if(aiBusy){ aiQueue = alts; return Promise.resolve("queued"); }
-  aiBusy = true;
-  voiceStatus(L("Understanding…","বুঝছি…"));
-  return aiInterpret(alts).then(function(act){
-    aiBusy = false;
-    var r = executeAiAction(act);
-    if(aiQueue){ var q = aiQueue; aiQueue = null; aiHandleAlternatives(q); }
-    return r;
-  }).catch(function(err){
-    aiBusy = false;
-    if(aiQueue){ var q2 = aiQueue; aiQueue = null; aiHandleAlternatives(q2); }
-    var msg = String(err && err.message || err);
-    if(/http 400|http 401|http 403/.test(msg))
-      voiceStatus(L("AI key not accepted — check Settings → AI Assistant",
-                    "AI key নিচ্ছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
-    else if(/http 404/.test(msg))
-      voiceStatus(L("AI model name not found — check Settings → AI Assistant",
-                    "AI মডেলের নাম মিলছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
-    else
-      voiceStatus(L("AI could not be reached — check internet",
-                    "AI-তে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখো"));
-    return "ai-error";
-  });
-}
-
-/* ================= voice assistant (rule-based, tolerant + AI fallback) ================= */
-var BN_NUM_WORDS={"এক":1,"দুই":2,"তিন":3,"চার":4,"পাঁচ":5,"ছয়":6,"সাত":7,"আট":8,"নয়":9,"দশ":10,
-"এগারো":11,"বারো":12,"তেরো":13,"চৌদ্দ":14,"পনেরো":15,"ষোলো":16,"সতেরো":17,"আঠারো":18,"উনিশ":19,"বিশ":20,
-"একুশ":21,"বাইশ":22,"তেইশ":23,"চব্বিশ":24,"পঁচিশ":25,"ছাব্বিশ":26,"সাতাশ":27,"আঠাশ":28,"ঊনত্রিশ":29,"ত্রিশ":30,
-"একত্রিশ":31,"বত্রিশ":32,"তেত্রিশ":33,"চৌত্রিশ":34,"পঁয়ত্রিশ":35,"ছত্রিশ":36,"সাঁইত্রিশ":37,"আটত্রিশ":38,"ঊনচল্লিশ":39,"চল্লিশ":40,
-"একচল্লিশ":41,"বিয়াল্লিশ":42,"তেতাল্লিশ":43,"চুয়াল্লিশ":44,"পঁয়তাল্লিশ":45,"ছেচল্লিশ":46,"সাতচল্লিশ":47,"আটচল্লিশ":48,"ঊনপঞ্চাশ":49,"পঞ্চাশ":50,
-"একান্ন":51,"বাহান্ন":52,"তিপ্পান্ন":53,"চুয়ান্ন":54,"পঞ্চান্ন":55,"ছাপ্পান্ন":56,"সাতান্ন":57,"আটান্ন":58,"ঊনষাট":59,"ষাট":60,
-"একষট্টি":61,"বাষট্টি":62,"তেষট্টি":63,"চৌষট্টি":64,"পঁয়ষট্টি":65,"ছেষট্টি":66,"সাতষট্টি":67,"আটষট্টি":68,"ঊনসত্তর":69,"সত্তর":70,
-"একাত্তর":71,"বাহাত্তর":72,"তিয়াত্তর":73,"চুয়াত্তর":74,"পঁচাত্তর":75,"ছিয়াত্তর":76,"সাতাত্তর":77,"আটাত্তর":78,"ঊনআশি":79,"আশি":80,
-"একাশি":81,"বিরাশি":82,"তিরাশি":83,"চুরাশি":84,"পঁচাশি":85,"ছিয়াশি":86,"সাতাশি":87,"আটাশি":88,"ঊননব্বই":89,"নব্বই":90,
-"একানব্বই":91,"বিরানব্বই":92,"তিরানব্বই":93,"চুরানব্বই":94,"পঁচানব্বই":95,"ছিয়ানব্বই":96,"সাতানব্বই":97,"আটানব্বই":98,"নিরানব্বই":99,"একশো":100};
-var BN_NUM_GEN={}; /* সাতের -> 7 */
-Object.keys(BN_NUM_WORDS).forEach(function(w){ BN_NUM_GEN[w+"ের"]=BN_NUM_WORDS[w]; BN_NUM_GEN[w+"র"]=BN_NUM_WORDS[w]; });
-BN_NUM_GEN["একর"]=1; BN_NUM_GEN["দুইয়ের"]=2; BN_NUM_GEN["তিনের"]=3; BN_NUM_GEN["চারের"]=4;
-function bnWordFor(n){ for(var w in BN_NUM_WORDS) if(BN_NUM_WORDS[w]===n) return w; return String(n); }
-function bnGenFor(n){
-  if(n===2) return "দুইয়ের"; if(n===3) return "তিনের"; if(n===4) return "চারের";
-  var w=bnWordFor(n);
-  return /ো$/.test(w) ? w+"র" : w+"ের";
-}
-var BN_NUM_VARIANTS={"উনত্রিশ":29,"উনচল্লিশ":39,"উনপঞ্চাশ":49,"সাইত্রিশ":37,"পচিশ":25,
-"পয়ত্রিশ":35,"পয়তাল্লিশ":45,"শাত":7,"সাট":7,"পাচ":5,"বাইস":22,"ত্রিস":30,"চাইর":4,"দুইটা":2};
-function voiceNorm(t){
-  return String(t||"").toLowerCase()
-    .replace(/[০-৯]/g,function(d){return BN_DIGITS.indexOf(d);})
-    .replace(/[।,?!\-.]/g," ")
-    .replace(/(\d)এর/g,"$1 এর").replace(/\s+/g," ").trim();
-}
-function parseNumToken(tok){
-  if(/^\d+$/.test(tok)) return +tok;
-  if(["এ","বি","সি","ডি"].indexOf(tok)>=0) return null; /* option letters are not numbers */
-  if(BN_NUM_WORDS[tok]) return BN_NUM_WORDS[tok];
-  if(BN_NUM_GEN[tok]) return BN_NUM_GEN[tok];
-  var base=tok.replace(/(ের|র|টা|টি|নম্বর)$/,"");
-  if(BN_NUM_WORDS[base]) return BN_NUM_WORDS[base];
-  if(BN_NUM_VARIANTS[base]) return BN_NUM_VARIANTS[base];
-  if(BN_NUM_VARIANTS[tok]) return BN_NUM_VARIANTS[tok];
-  /* fuzzy only for genitive question-number forms (সাটের/ত্রিসের):
-     ordinary words (বাংলা, বাকি, তিনি) must never invent a number */
-  if(!/(ের|র)$/.test(tok)) return null;
-  var best=null,bestScore=0;
-  Object.keys(BN_NUM_WORDS).forEach(function(w){
-    var score=0; for(var i=0;i<Math.min(w.length,base.length);i++){ if(w[i]===base[i]) score++; else break; }
-    if(score>=2 && score>=base.length-1 && score>bestScore){bestScore=score;best=BN_NUM_WORDS[w];}
-  });
-  return best;
-}
-/* Silent assistant (his order 30 Dec 2026): the AI listens and does
-   the work, it NEVER speaks back. Replies (wrong count/list,
-   clarification) are shown visually in the popup only. No TTS. */
-function speakBn(text){
-  if(voicePopupOpen) voicePopupResult(text);
-  else toast(text);
-  return true;
-}
-var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
-    voiceSpeaking=0, voiceRestartTimer=null, voiceDenied=false,
-    voiceErrorStreak=0, voiceRec=null, voiceToastShown=false,
-    voiceWatchdog=null, voiceOldApkToastShown=false;
-var voiceStatusTimer=null;
-var voicePopupOpen=false;
-/* One tap = 5-minute CALL-LIKE window (his orders 30 Dec 2026):
-   with a Gemini key the mic captures continuously for the whole
-   window — never cycles off, hears and acts, hears and acts.
-   Without a key the recognizer fallback re-arms inside the window.
-   Big-mic tap extends back to 5:00; expiry/close stops capture. */
-var VOICE_WINDOW_MS=5*60*1000;
-var voiceWindowUntil=0, voiceWindowTimer=null, voiceRearmTimer=null;
-function voiceWindowActive(){ return voicePopupOpen && Date.now()<voiceWindowUntil; }
-function voiceCountdownText(){
-  var left=Math.max(0,voiceWindowUntil-Date.now());
-  var sec=Math.ceil(left/1000);
-  return Math.floor(sec/60)+":"+("0"+(sec%60)).slice(-2);
-}
-function renderVoiceCountdown(){
-  var el=document.getElementById("voice-countdown");
-  if(el) el.textContent=voiceWindowActive()?voiceCountdownText():"";
-}
-function startVoiceWindow(){
-  voiceWindowUntil=Date.now()+VOICE_WINDOW_MS;
-  if(voiceWindowTimer) clearInterval(voiceWindowTimer);
-  voiceWindowTimer=setInterval(function(){
-    if(!voiceWindowActive()){ expireVoiceWindow(); return; }
-    renderVoiceCountdown();
-  },250);
-  renderVoiceCountdown();
-}
-function clearVoiceWindow(){
-  voiceWindowUntil=0;
-  if(voiceWindowTimer){ clearInterval(voiceWindowTimer); voiceWindowTimer=null; }
-  if(voiceRearmTimer){ clearTimeout(voiceRearmTimer); voiceRearmTimer=null; }
-  renderVoiceCountdown();
-}
-function expireVoiceWindow(){
-  clearVoiceWindow();
-  voiceCaptureMode=false;
-  stopRecognition(); updateVoiceButtons();
-  if(voicePopupOpen){
-    voicePopupResult(L("5 minutes over — voice stopped. Tap the big mic to start again.",
-                       "৫ মিনিট শেষ — ভয়েস বন্ধ হয়েছে। আবার চালু করতে বড় মাইকে চাপ দাও।"));
-  }
-}
-function rearmVoiceSoon(delay){
-  if(voiceCaptureMode) return; /* capture never stops: nothing to re-arm */
-  if(!voiceWindowActive()) return;
-  if(voiceRearmTimer) clearTimeout(voiceRearmTimer);
-  voiceRearmTimer=setTimeout(function(){
-    voiceRearmTimer=null;
-    if(voiceWindowActive() && !voiceListening && voiceSpeaking===0 && !voiceDenied)
-      startVoice(true);
-  }, delay||150);
-}
-function voicePopupTranscript(text){
-  var el=document.getElementById("voice-transcript");
-  if(el) el.textContent=text||"";
-}
-function voicePopupResult(text){
-  var el=document.getElementById("voice-result");
-  if(el) el.textContent=text||"";
-}
-function openVoicePopup(){
-  voicePopupOpen=true;
-  var p=document.getElementById("voice-popup");
-  if(p) p.hidden=false;
-  voicePopupTranscript(L("Say it…","বলো…"));
-  voicePopupResult("");
-  updateVoiceButtons();
-}
-function closeVoicePopup(){
-  clearVoiceWindow();
-  voiceCaptureMode=false;
-  voicePopupOpen=false;
-  var p=document.getElementById("voice-popup");
-  if(p) p.hidden=true;
-  if(voiceListening){ stopRecognition(); }
-  updateVoiceButtons();
-}
-window.closeVoicePopup=closeVoicePopup;
-function voiceStatus(text){
-  if(voicePopupOpen && text) voicePopupResult(text);
-  /* Unobtrusive only: small line, auto-hides. Never a recurring
-     "listening" notification — he must not be disturbed. */
-  var el=document.getElementById("voice-status");
-  if(!el){
-    el=document.createElement("div"); el.id="voice-status";
-    el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:.6rem;z-index:9999;max-width:92vw;padding:.25rem .7rem;border-radius:999px;background:rgba(20,30,28,.72);color:#fff;font-size:.8rem;text-align:center;pointer-events:none;opacity:.92";
-    document.body.appendChild(el);
-  }
-  if(voiceStatusTimer){ clearTimeout(voiceStatusTimer); voiceStatusTimer=null; }
-  el.textContent=text; el.style.display=text?"block":"none";
-  if(text) voiceStatusTimer=setTimeout(function(){ el.style.display="none"; },2600);
-}
-window.onVoiceReady=function(){ /* silent */ };
-var voicePartialTimer=null, voicePartialText="", voicePartialActed="",
-    voicePartialActedAt=0, voicePartialKey="";
-/* Event-driven, instant: the moment a partial result contains a
-   complete clear mark command ("একের তিন" = Q1 option 3), act on it
-   in the same tick — no stability timer, no waiting for the final
-   result, no periodic checking. If a later partial/final corrects
-   the option, the mark is overwritten; an identical repeat within
-   the same utterance is deduped. Only marking is instant: submit /
-   section / other commands still wait for the final result, so a
-   half-heard phrase can never submit his paper. */
-function voicePartialMarkKey(text){
-  var toks=voiceNorm(text).split(" ").filter(function(x){
-    return x && ["নম্বর","নাম্বার","এর","টা","টি","দে","দাও","হবে","করো"].indexOf(x)<0;
-  });
-  var nums=toks.map(parseNumToken).filter(function(n){return n!==null&&n!==undefined;});
-  if(nums.length===2 && nums[0]>=1 && nums[1]>=1 && nums[1]<=4)
-    return nums[0]+":"+nums[1];
-  return "";
-}
-window.onVoiceSpeechStart=function(){
-  /* Instant feedback the moment he starts speaking: mic lights.
-     Capture mode: stays lit until speech end. Fallback: brief pulse. */
-  Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
-    b.classList.add("voice-hearing");
-    if(!voiceCaptureMode)
-      setTimeout(function(){ b.classList.remove("voice-hearing"); },1200);
-  });
-};
-window.onVoiceSpeechEnd=function(){
-  Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
-    b.classList.remove("voice-hearing");
-  });
-};
-window.onVoicePartial=function(t){
-  if(t && voicePopupOpen) voicePopupTranscript(t);
-  if(!t || (exam && exam.paused)) return;
-  voicePartialText=t;
-  var key=voicePartialMarkKey(t);
-  if(!key) return;
-  var now=Date.now();
-  if(key===voicePartialKey && now-voicePartialActedAt<4000) return;
-  var pr=handleVoiceCommand(t, true);
-  if(pr && pr!=="unknown" && pr!=="ambiguous"){
-    voicePartialKey=key; voicePartialActed=t; voicePartialActedAt=now;
-    voiceErrorStreak=0;
-    if(!voiceCaptureMode){ stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(120); }
-  }
-};
-window.onVoicePartialAlts=function(alts){
-  if(!alts || !alts.length) return;
-  for(var i=0;i<alts.length;i++){
-    if(voicePartialMarkKey(alts[i])){ window.onVoicePartial(alts[i]); return; }
-  }
-  window.onVoicePartial(alts[0]);
-};
-function updateVoiceButtons(){
-  Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
-    b.classList.toggle("voice-on", !!voiceListening);
-    if(!voiceListening) b.classList.remove("voice-hearing");
-    b.classList.toggle("voice-denied", !!voiceDenied);
-    b.setAttribute("aria-pressed", voiceListening?"true":"false");
-    b.title=voiceDenied?L("Tap to enable mic","মাইক চালু করতে চাপো"):
-      (voiceListening?L("Listening — tap to stop","শুনছি — থামাতে চাপো"):L("Tap and speak","চাপ দিয়ে বলো"));
-  });
-  var st=document.getElementById("voice-state");
-  if(st) st.textContent=(voiceListening || voiceWindowActive())
-    ? (voiceCaptureMode
-        ? L("Listening continuously — keep speaking","টানা শুনছি — বলতে থাকো")
-        : L("Listening… speak now","শুনছি… এখন বলো"))
-    : L("Tap the big mic and speak","বড় মাইকে চাপ দিয়ে বলো");
-  renderVoiceCountdown();
-}
-function voiceContextActive(){
-  return currentScreen==="sections"||currentScreen==="exam"||currentScreen==="result"||
-    !$("#submit-overlay").hidden;
-}
-var voiceWatchdogTimer=null;
-function ensureVoiceAuto(){
-  /* Entering a test/section/result never starts the mic. One tap
-     opens a 5-minute listening window; nothing beyond it. */
-  voiceAuto=false; voiceUserPaused=false;
-  if(voiceWatchdogTimer){ clearInterval(voiceWatchdogTimer); voiceWatchdogTimer=null; }
-  updateVoiceButtons();
-}
-function stopVoiceAuto(){
-  clearVoiceWindow();
-  if(voicePopupOpen) closeVoicePopup();
-  voiceCaptureMode=false;
-  voiceAuto=false; voiceUserPaused=false;
-  if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
-  if(voiceWatchdogTimer){ clearInterval(voiceWatchdogTimer); voiceWatchdogTimer=null; }
-  stopRecognition(); updateVoiceButtons();
-}
-function toggleVoice(){
-  if(!voicePopupOpen){
-    openVoicePopup();
-    voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
-    voicePartialKey=""; voicePartialActed="";
-    voiceCaptureMode=voiceWantCapture();
-    startVoiceWindow();
-    startVoice(true);
-    if(!voiceCaptureMode && !aiReady()){
-      voicePopupResult(L("For call-like continuous listening, paste a free Gemini key in Settings → AI Assistant. Tap listening is on for now.",
-                         "কলের মতো টানা শুনতে Settings → AI অ্যাসিস্ট্যান্টে ফ্রি Gemini key বসাও। এখন ট্যাপ-শোনা চলছে।"));
-    }
-    return;
-  }
-  /* Big mic inside the popup: extend the window back to 5:00 and
-     (re)start listening if it had stopped. Closing is the ✕. */
-  voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
-  voicePartialKey=""; voicePartialActed="";
-  voiceCaptureMode=voiceWantCapture();
-  startVoiceWindow();
-  if(!voiceListening){
-    voicePopupTranscript(L("Say it…","বলো…"));
-    startVoice(true);
-  }
-  updateVoiceButtons();
-}
-function stopRecognition(){
-  /* Stops BOTH engines: recognizer session and continuous capture. */
-  voiceListening=false;
-  try{ if(window.AndroidBridge && AndroidBridge.stopVoice) AndroidBridge.stopVoice(); }catch(e){}
-  try{ if(voiceRec) voiceRec.abort(); }catch(e){}
-  voiceRec=null;
-}
-function pauseRecognitionForSpeech(){
-  /* Silent assistant: nothing is ever spoken, capture never pauses. */
-}
-function scheduleVoiceRestart(delay){
-  /* Re-arm only inside the 5-minute window, never beyond it. */
-  rearmVoiceSoon(delay||150);
-}
-function onVoiceSpeakingDone(){
-  voiceSpeaking=0; /* no TTS anymore; kept for old native callbacks */
-}
-window.onVoiceSpeakingDone=onVoiceSpeakingDone;
-window.onVoiceEnded=function(err){
-  voiceListening=false;
-  if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
-  stopRecognition(); /* also kills any old-APK native re-arm loop */
-  updateVoiceButtons();
-  if(err===9 || err==="denied"){ handleVoiceDenied(); return; }
-  if(voiceWindowActive()){
-    /* Silence/no-match/error inside the window: silently listen
-       again. No message, no notification — just keep working. */
-    rearmVoiceSoon(err===2?1200:150);
-    return;
-  }
-  if(err===2) voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
-};
-window.onVoicePermissionDenied=function(){ handleVoiceDenied(); };
-function handleVoiceDenied(){
-  clearVoiceWindow();
-  voiceListening=false; voiceDenied=true; voiceAuto=false;
-  if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
-  updateVoiceButtons();
-  toast(L("Mic permission needed — tap the mic to enable voice",
-          "মাইকের অনুমতি লাগবে — ভয়েস চালু করতে মাইকে চাপো"));
-}
-function startVoice(manual){
-  if(!manual) return; /* only his tap / the 5-minute window starts listening */
-  if(voiceSpeaking>0) return;
-  if(voiceListening) return;
-  voiceAuto=false;
-  try{
-    if(window.AndroidBridge && AndroidBridge.startVoice){
-      var vv=0;
-      try{ vv=AndroidBridge.voiceVersion?AndroidBridge.voiceVersion():0; }catch(e){}
-      if(vv<18){
-        /* v1.6 and older cannot see the speech service (missing manifest
-           <queries>): voice can never work there, say so instead of
-           pretending to listen */
-        voiceDenied=true; voiceAuto=false; updateVoiceButtons();
-        if(manual || !voiceOldApkToastShown){
-          voiceOldApkToastShown=true;
-          toast(L("Voice needs app v1.8 — please install the new APK",
-                  "ভয়েসের জন্য অ্যাপ v1.8 লাগবে — নতুন APK-টা ইনস্টল করো"));
-        }
-        return;
-      }
-      if(voiceCaptureMode){
-        /* Continuous capture for the whole window: mic never cycles.
-           Native watchdog restarts a wedged capture by itself. */
-        voiceListening=true; updateVoiceButtons();
-        AndroidBridge.setAiAudio(true);
-        return;
-      }
-      voiceListening=true; updateVoiceButtons();
-      if(voiceWatchdog) clearTimeout(voiceWatchdog);
-      voiceWatchdog=setTimeout(function(){
-        voiceWatchdog=null;
-        if(voiceListening && !voiceCaptureMode){ stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(150); }
-      },30000);
-      AndroidBridge.startVoice(); return;
-    }
-  }catch(e){ voiceListening=false; }
-  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){
-    voiceAuto=false; updateVoiceButtons();
-    toast(L("Voice needs the updated app (v1.8) — this browser/WebView has no speech recognition.",
-            "ভয়েসের জন্য আপডেটেড অ্যাপ (v1.8) লাগবে — এই ব্রাউজার/WebView-তে ভয়েস চেনার ব্যবস্থা নেই।"));
-    return;
-  }
-  var rec=new SR(); voiceRec=rec;
-  rec.lang="bn-BD"; rec.interimResults=true; rec.maxAlternatives=5; rec.continuous=false;
-  voiceListening=true; updateVoiceButtons();
-  rec.onresult=function(ev){
-    voiceErrorStreak=0;
-    var res=ev.results[ev.results.length-1];
-    if(!res.isFinal){ if(res[0]) window.onVoicePartial(res[0].transcript); return; }
-    var alts=[];
-    for(var i=0;i<res.length;i++) alts.push(res[i].transcript);
-    handleVoiceAlternatives(alts);
-  };
-  rec.onerror=function(ev){
-    voiceListening=false;
-    if(ev && (ev.error==="not-allowed"||ev.error==="service-not-allowed")){
-      handleVoiceDenied(); return;
-    }
-    voiceErrorStreak++;
-    voiceListening=false; voiceRec=null; updateVoiceButtons();
-    rearmVoiceSoon(400);
-  };
-  rec.onend=function(){
-    voiceListening=false; voiceRec=null; updateVoiceButtons();
-    rearmVoiceSoon(150);
-  };
-  try{ rec.start(); }catch(e){
-    voiceListening=false; voiceRec=null; updateVoiceButtons();
-  }
-}
-function handleVoiceAlternativesInner(alts){
-  voiceErrorStreak=0;
-  if(!voiceCaptureMode){
-    voiceListening=false;
-    stopRecognition(); updateVoiceButtons(); /* fallback: window re-arms below */
-  }
-  /* Already acted instantly on the partial of this same utterance:
-     identical final = dedupe (no double action). A different final
-     mark falls through and overwrites = correction. */
-  if(alts && voicePartialKey && Date.now()-voicePartialActedAt<4000){
-    for(var pi=0;pi<alts.length;pi++){
-      if(voicePartialMarkKey(alts[pi])===voicePartialKey){
-        voicePartialKey=""; voicePartialActed="";
-        return "answer";
-      }
-    }
-  }
-  if(alts && alts[0] && voicePopupOpen) voicePopupTranscript(alts[0]);
-  if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
-  /* try each alternative; first that parses to a clear action wins */
-  var sawAmbiguous=false;
-  for(var i=0;i<alts.length;i++){
-    var r=handleVoiceCommand(alts[i], true);
-    if(r==="ambiguous"){ sawAmbiguous=true; continue; }
-    if(r && r!=="unknown"){ return r; }
-  }
-  /* Rule parser did not confidently match: the AI assistant reads the
-     intent however he phrased it. Without a key, say so once, quietly. */
-  if(aiReady()){
-    aiHandleAlternatives(alts);
-    return "ai";
-  }
-  if(sawAmbiguous){ return "ambiguous"; }
-  if(!aiHintShown){
-    aiHintShown = true;
-    voiceStatus(L("Settings → AI Assistant: paste a free Gemini key, then say it however you like",
-                  "Settings → AI অ্যাসিস্ট্যান্টে ফ্রি Gemini key বসালে যেভাবে বললেও বুঝব"));
-  } else {
-    voiceStatus(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
-  }
-  return "unknown";
-}
-function voiceSectionIndex(t, text){
-  var secs=examSections(t);
-  var aliases=[["বাংলা","bangla"],["ইংরেজি","ইংলিশ","english"],["জিকে","সাধারণ জ্ঞান","সাধারণ","gk","general knowledge"],
-    ["আইকিউ","যৌক্তিক","লজিক","iq","logic"],["বিষয়ভিত্তিক","সাবজেক্টিভ","বিষয়","subjective"]];
-  for(var i=0;i<secs.length;i++){
-    var name=secs[i].name;
-    if(text.indexOf(name)>=0) return i;
-    for(var a=0;a<aliases.length;a++){
-      var hit=aliases[a].some(function(w){return text.indexOf(w)>=0;});
-      if(hit && aliases[a].some(function(w){return name.indexOf(w)>=0 || (w==="জিকে"&&name.indexOf("সাধারণ")>=0) || (w==="আইকিউ"&&name.indexOf("যৌক্তিক")>=0);}))
-        return i;
-    }
-  }
-  return -1;
-}
-function handleVoiceCommand(raw, quietUnknown){
-  var text=voiceNorm(raw);
-  if(!text) return "unknown";
-  var t=exam?getTest(exam.testId):null;
-  /* result questions */
-  var att=state.attempts.filter(function(a){return a.id===lastAttemptId;})[0];
-  if(currentScreen==="result" && /কোনগুল|কোন গুল|কোনটা.*ভুল|ভুলগুল|which.*wrong|wrong.*which/.test(text) && att){
-    var wrongs=[];
-    att.indices.forEach(function(qi,i){
-      if(!isNoKey(att.keyAnswers[i]) && att.userAnswers[i] && !keyAccepts(att.keyAnswers[i],att.userAnswers[i]))
-        wrongs.push({qi:qi,key:att.keyAnswers[i]});
-    });
-    if(!wrongs.length){ speakBn("কোনো ভুল হয়নি ✓"); return "wrong-list"; }
-    var lines=["মোট "+bn(wrongs.length)+"টা ভুল হয়েছে — সঠিক উত্তর:"];
-    wrongs.forEach(function(wr){
-      var sec=sectionOf(att.sections,wr.qi);
-      var optNum="ABCD".indexOf(wr.key[0])+1;
-      lines.push((sec?subjDisplay(sec.name)+" ":"")+
-        bnGenFor(displayQNum(att.sections,wr.qi))+" "+bnWordFor(optNum));
-    });
-    speakBn(lines.join("\n"));
-    return "wrong-list";
-  }
-  if(currentScreen==="result" && /কয়টা ভুল|কতটা ভুল|ভুল কয়টা|ভুল কত|কয়টা সঠিক|কত পাইছ|কত পেয়েছ|how many wrong|how many.*correct|my score/.test(text) && att){
-    speakBn(bnWordFor(att.wrong)+"টা ভুল হয়েছে, "+bnWordFor(att.correct)+"টা সঠিক, "+bnWordFor(att.blank)+"টা ফাঁকা");
-    toast(L("Wrong ","ভুল ")+bn(att.wrong)+L(" · Correct "," · সঠিক ")+bn(att.correct));
-    return "wrong-count";
-  }
-  if(!exam){
-    if(!quietUnknown) toast(L("Open a test first","আগে একটা টেস্ট খোলো"));
-    return "unknown";
-  }
-  if(exam.paused && !/আবার শুরু|চালু করো|রিজিউম|resume|start again/.test(text)) return "unknown";
-  /* submit choice when sheet open */
-  if(!$("#submit-overlay").hidden){
-    if(/না|থাক|আরো|আরও|বাতিল|cancel|\bno\b|wait/.test(text)){ $("#submit-overlay").hidden=true; return "submit-cancel"; }
-    if(/ফুল|সবগুল|পুরো|full|\ball\b/.test(text)){ finishExam(false,"full"); return "submit-full"; }
-    if(/দাগানো|শুধু|marked|only/.test(text)){ finishExam(false,"marked"); return "submit-marked"; }
-    return "unknown";
-  }
-  if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল|final|submit/.test(text)){ submitExam(); voiceStatus(L("Full test result, or only marked sections?","ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?")); return "submit"; }
-  if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি|বাকি কয়টা|কোনগুলো বাকি|remaining|unanswered|\bleft\b/.test(text)){
-    if(currentScreen==="sections"){ /* enter first section then menu */ enterSection(0); }
-    renderNavigator(); openNavigator();
-    var remN=exam.indices.filter(function(qi){return !exam.answers[qi];}).length;
-    voiceStatus(L(bn(remN)+" questions remaining", bn(remN)+"টা বাকি আছে"));
-    return "remaining";
-  }
-  if(/ফ্ল্যাগগুল|ফ্ল্যাগ করা|পতাকা.*দেখ|ফ্ল্যাগ.*দেখ|flagged|show.*flag/.test(text)){
-    if(currentScreen==="sections") enterSection(0);
-    renderNavigator(); openNavigator(); return "flagged-list";
-  }
-  if(/ফ্ল্যাগ|পতাকা দাও|পতাকা রাখ|flag/.test(text)){
-    if(exam.lastQi===undefined||exam.lastQi===null){
-      toast(L("Mark one first, then say flag","আগে একটা দাগাও, তারপর ফ্ল্যাগ বলো"));
-      return "flag-none";
-    }
-    var fq=exam.lastQi;
-    exam.flags[fq]=true; saveDraft(); renderNavigator();
-    if(currentScreen==="exam") enterSection(exam.viewSection==="all"?0:exam.viewSection);
-    voiceStatus(L("Flagged "+qLabel(t.sections,fq)+" ✓", qLabel(t.sections,fq)+" নম্বরে ফ্ল্যাগ দেওয়া হয়েছে ✓")); return "flag";
-  }
-  if(/বিরতি|পজ|pause/.test(text) || (/থামো/.test(text) && !/থামো না/.test(text))){ pauseExam(); voiceStatus(L("Paused ✓","বিরতি দেওয়া হয়েছে ✓")); return "pause"; }
-  if(/আবার শুরু|চালু করো|রিজিউম|resume|start again/.test(text)){ resumeExam(); voiceStatus(L("Resumed ✓","আবার শুরু হয়েছে ✓")); return "resume"; }
-  if(/সেকশনগুল|সেকশনে ফির|বাইরে যাও|sections|section list/.test(text) && exam.type==="main"){ saveDraft(); renderSectionPage(); return "sections"; }
-  if(/হোমে যাও|হোমে ফির|বাড়ি যাও|go home|\bhome\b/.test(text)){ quitExam(); return "home"; }
-  /* section switch */
-  if(t && exam.type==="main" && (/যাও|সেকশন|খোলো|ঢুকো|নাও|go to|section|open/.test(text) || /^(বাংলা|ইংরেজি|ইংলিশ|জিকে|সাধারণ জ্ঞান|আইকিউ|bangla|english|gk|general knowledge|iq)$/.test(text))){
-    var si=voiceSectionIndex(t,text);
-    if(si>=0){ enterSection(si); voiceStatus(L("Switched to "+subjDisplay(examSections(t)[si].name)+" section ✓", subjDisplay(examSections(t)[si].name)+" সেকশনে যাওয়া হয়েছে ✓")); return "section"; }
-  }
-  /* answer: সাতের চার / 7 এর 4 / সাত নম্বর চার */
-  var toks=text.split(" ").filter(function(x){return x && ["নম্বর","নাম্বার","এর","টা","টি"].indexOf(x)<0;});
-  var nums=toks.map(parseNumToken).filter(function(n){return n!==null&&n!==undefined;});
-  /* option letters এ বি সি ডি */
-  var letterOpt=null;
-  if(/(^| )এ( |$)/.test(text)) letterOpt=1;
-  if(/(^| )বি( |$)/.test(text)) letterOpt=2;
-  if(/(^| )সি( |$)/.test(text)) letterOpt=3;
-  if(/(^| )ডি( |$)/.test(text)) letterOpt=4;
-  if(nums.length>=2 || (nums.length===1 && letterOpt)){
-    var qnum=nums[0], opt=(nums.length>=2?nums[1]:letterOpt);
-    if(opt>=1&&opt<=4){
-      var secs=examSections(t);
-      var cur=(exam.viewSection===null||exam.viewSection==="all")?null:secs[exam.viewSection];
-      var qi=null;
-      if(cur){
-        var cand=cur.start-1+(qnum-sectionDisplayStart(cur));
-        if(cand>=cur.start-1 && cand<cur.end) qi=cand;
-      } else {
-        /* on section page: use first section containing qnum, ask via toast if ambiguous across sections */
-        var matches=secs.filter(function(sec){
-          var c=sec.start-1+(qnum-sectionDisplayStart(sec));
-          return c>=sec.start-1&&c<sec.end;
-        });
-        if(matches.length===1){ enterSection(secs.indexOf(matches[0])); cur=matches[0];
-          qi=cur.start-1+(qnum-sectionDisplayStart(cur)); }
-        else if(matches.length>1){
-          if(!aiReady()){
-            toast(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
-            voiceStatus(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
-          }
-          return "ambiguous";
-        }
-      }
-      if(qi!==null && qi>=0 && qi<t.answers.length && exam.indices.indexOf(qi)>=0){
-        exam.answers[qi]="ABCD"[opt-1]; exam.lastQi=qi;
-        saveDraft();
-        var vrow=document.querySelector('.omr-row[data-row="'+qi+'"]');
-        if(currentScreen==="exam" && vrow){
-          vrow.classList.add("answered");
-          Array.prototype.forEach.call(vrow.querySelectorAll(".bubble"),function(b){
-            var sel=b.getAttribute("data-letter")==="ABCD"[opt-1];
-            b.classList.toggle("selected",sel);
-            b.setAttribute("aria-pressed",sel?"true":"false");
-          });
-          updateExamProgress(); renderNavigator();
-        } else if(currentScreen==="exam" && exam.viewSection!=="all") enterSection(exam.viewSection);
-        else { renderExamRows(exam.indices); updateExamProgress(); renderNavigator(); }
-        autoScrollAfterMark(qi);
-        voiceStatus(L("Marked "+qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]+" ✓", qLabel(t.sections,qi)+" নম্বরে "+bn(opt)+" দাগানো হয়েছে ✓"));
-        return "answer";
-      }
-      if(!aiReady()) toast(L("Question "+bn(qnum)+" is not in this section","এই সেকশনে "+bn(qnum)+" নম্বর প্রশ্ন নেই"));
-      return "ambiguous";
-    }
-  }
-  if(!quietUnknown){ toast(L("Did not understand: ","বুঝতে পারিনি: ")+raw); }
-  return "unknown";
-}
-document.addEventListener("visibilitychange",function(){
-  /* Tap-to-talk: returning to the app never starts the mic. */
-  if(document.hidden && voiceListening){ stopRecognition(); updateVoiceButtons(); }
-});
-window.handleVoiceCommand=handleVoiceCommand;
 window.executeAiAction=executeAiAction;
-window.aiInterpret=aiInterpret;
-window.aiSettings=aiSettings;
-function handleVoiceAlternatives(alts){
-  var r=handleVoiceAlternativesInner(alts);
-  rearmVoiceSoon(150); /* 5-minute window: next command needs no tap */
-  return r;
-}
-window.handleVoiceAlternatives=handleVoiceAlternatives;
-
-
 /* ================= Call Sync (ntfy command channel) =================
    Rishú calls Muse, says "একের তিন"; Muse publishes a JSON command
    to a private ntfy topic derived from the pairing code shown in
@@ -5780,7 +4835,14 @@ function syncPublishState(){
   /* Quota guard (envs.net 60 req/5min/IP): at most one state publish
      per 5s, only after a command / on connect — never periodic. */
   var now=Date.now();
-  if(syncConn.lastStateAt && now-syncConn.lastStateAt<5000) return;
+  if(syncConn.lastStateAt && now-syncConn.lastStateAt<5000){
+    if(!syncConn.stateTrail){
+      syncConn.stateTrail=setTimeout(function(){
+        syncConn.stateTrail=null; syncPublishState();
+      }, 5000-(now-syncConn.lastStateAt));
+    }
+    return;
+  }
   syncConn.lastStateAt=now;
   var ctx={};
   try{ ctx=aiContext(); }catch(e){}
@@ -5806,8 +4868,9 @@ function syncExecute(cmd){
           o=Array.isArray(m)?m[1]:m.option,
           s=Array.isArray(m)?cmd.section:(m.section||cmd.section);
       if(executeAiAction({action:"mark",section:s,question:q,option:o,
-                          confidence:1})==="answer") ok++;
+                          confidence:1,quiet:true})==="answer") ok++;
     });
+    if(ok){ saveDraft(); updateExamProgress(); renderNavigator(); }
     r="marked "+ok+"/"+list.length;
     cmd.label=cmd.label||(ok+"টা দাগানো হয়েছে");
   }else{
@@ -5843,7 +4906,8 @@ function syncStop(){
   syncConn.aborts=[];
   if(syncConn.pollTimer){ clearInterval(syncConn.pollTimer); syncConn.pollTimer=null; }
   if(syncConn.stateTimer){ clearInterval(syncConn.stateTimer); syncConn.stateTimer=null; }
-  syncConn.connected=false;
+  if(syncConn.stateTrail){ clearTimeout(syncConn.stateTrail); syncConn.stateTrail=null; }
+  syncConn.connected=false; syncConn.sseLive=0;
 }
 function syncPoll(topic){
   var since=Math.floor(Date.now()/1000)-30;
@@ -5866,56 +4930,68 @@ function syncPoll(topic){
      envs.net's 60 req/5min/IP limit. */
   syncConn.pollTimer=setInterval(tick,10000);
 }
+function syncSse(host, topic, attempt){
+  if(!syncSettings().enabled) return;
+  var ctrl=(window.AbortController)?new AbortController():null;
+  (syncConn.aborts=syncConn.aborts||[]).push(ctrl);
+  fetch(host+"/"+topic+"/sse?since="+(Math.floor(Date.now()/1000)-120),
+        ctrl?{signal:ctrl.signal}:{})
+    .then(function(resp){
+      if(!resp.ok || !resp.body || !resp.body.getReader) throw new Error("sse");
+      syncConn.connected=true; syncConn.sseLive=(syncConn.sseLive||0)+1;
+      if(syncConn.pollTimer){ clearInterval(syncConn.pollTimer);
+        syncConn.pollTimer=null; }
+      renderSyncSettings(); syncPublishState();
+      var reader=resp.body.getReader(), dec=new TextDecoder(), buf="";
+      function pump(){
+        reader.read().then(function(res){
+          if(res.done) throw new Error("closed");
+          buf+=dec.decode(res.value,{stream:true});
+          var parts=buf.split("\n\n"); buf=parts.pop();
+          parts.forEach(function(block){
+            block.split("\n").forEach(function(line){
+              if(line.indexOf("data:")===0){
+                try{ var m=JSON.parse(line.slice(5).trim());
+                  if(m.event==="message" && m.message)
+                    syncHandleMessage(m.message);
+                }catch(e){}
+              }
+            });
+          });
+          pump();
+        }).catch(function(){ syncSseDown(host, topic, attempt); });
+      }
+      pump();
+    })
+    .catch(function(){ syncSseDown(host, topic, attempt); });
+}
+function syncSseDown(host, topic, attempt){
+  syncConn.sseLive=Math.max(0,(syncConn.sseLive||1)-1);
+  if(!syncSettings().enabled) return;
+  if(!syncConn.sseLive){
+    syncConn.connected=false; renderSyncSettings();
+    if(!syncConn.pollTimer) syncPoll(topic);
+  }
+  /* Reconnect SSE fast (1s, then backoff to 10s cap); dedupe by id
+     makes the since= replay overlap harmless. */
+  var delay=Math.min(1000*Math.pow(2,attempt||0),10000);
+  setTimeout(function(){
+    if(syncSettings().enabled) syncSse(host, topic, (attempt||0)+1);
+  }, delay);
+}
 function syncStart(){
   syncStop();
   var a=syncSettings();
   if(!a.enabled || !a.code){ renderSyncSettings(); return; }
   var topic=syncTopic("cmd");
+  syncConn.sseLive=0;
   /* No periodic state publishing (burns the 60/5min quota); state goes
      out only after a command or on connect. Timer only flushes queue. */
-  syncConn.stateTimer=setInterval(function(){ syncFlushQueue(); },15000);
+  syncConn.stateTimer=setInterval(function(){ syncFlushQueue(); },1000);
   syncPublishState();
-  /* SSE first (instant); poll fallback if streaming unavailable. */
-  ["https://ntfy.envs.net","https://ntfy.sh"].forEach(function(host){
-  try{
-    var ctrl=(window.AbortController)?new AbortController():null;
-    (syncConn.aborts=syncConn.aborts||[]).push(ctrl);
-    fetch(host+"/"+topic+"/sse",
-          ctrl?{signal:ctrl.signal}:{})
-      .then(function(resp){
-        if(!resp.ok || !resp.body || !resp.body.getReader) throw new Error("sse");
-        syncConn.connected=true; renderSyncSettings(); syncPublishState();
-        var reader=resp.body.getReader(), dec=new TextDecoder(), buf="";
-        function pump(){
-          reader.read().then(function(res){
-            if(res.done) throw new Error("closed");
-            buf+=dec.decode(res.value,{stream:true});
-            var parts=buf.split("\n\n"); buf=parts.pop();
-            parts.forEach(function(block){
-              block.split("\n").forEach(function(line){
-                if(line.indexOf("data:")===0){
-                  try{ var m=JSON.parse(line.slice(5).trim());
-                    if(m.event==="message" && m.message)
-                      syncHandleMessage(m.message);
-                  }catch(e){}
-                }
-              });
-            });
-            pump();
-          }).catch(function(){
-            if(syncSettings().enabled && !syncConn.pollTimer){
-              syncConn.connected=false; renderSyncSettings();
-              syncPoll(topic);
-            }
-          });
-        }
-        pump();
-      })
-      .catch(function(){
-        if(syncSettings().enabled && !syncConn.pollTimer) syncPoll(topic);
-      });
-  }catch(e){ if(host.indexOf("envs")>=0) syncPoll(topic); }
-  });
+  /* SSE on both hosts (instant push); 10s poll only while SSE is down. */
+  syncSse("https://ntfy.envs.net", topic, 0);
+  syncSse("https://ntfy.sh", topic, 0);
   renderSyncSettings();
 }
 function bindSyncSettings(){
@@ -5976,12 +5052,7 @@ showScreen("home");
 checkAppUpdate();
 
 /* Android back button/gesture (APK only) */
-document.addEventListener("click",function(ev){
-  var p=document.getElementById("voice-popup");
-  if(p && !p.hidden && ev.target===p) closeVoicePopup();
-});
 window.handleSystemBack = function(){
-  if(voicePopupOpen){ closeVoicePopup(); return true; }
   if(!$("#submit-overlay").hidden){ $("#submit-overlay").hidden=true; return true; }
   if(!$("#preexam-overlay").hidden){ closePreExam(); return true; }
   if(!$("#overlay").hidden){ hideModal(); return true; }
@@ -5990,7 +5061,7 @@ window.handleSystemBack = function(){
     if(exam.paused) resumeExam();
     quitExam(); return true;
   }
-  if($("#screen-home").hidden){ stopVoiceAuto(); renderAll(); showScreen("home"); return true; }
+  if($("#screen-home").hidden){ renderAll(); showScreen("home"); return true; }
   return false;
 };
 </script>
