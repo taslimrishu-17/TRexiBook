@@ -4764,19 +4764,34 @@ function executeAiAction(act){
   return "unknown";
 }
 window.executeAiAction=executeAiAction;
-/* ================= Call Sync (ntfy command channel) =================
-   Rishú calls Muse, says "একের তিন"; Muse publishes a JSON command
-   to a private ntfy topic derived from the pairing code shown in
+/* ================= Call Sync (multi-relay command channel) =================
+   Rishú calls LoLL!PoP, says "একের তিন"; LoLL!PoP publishes a JSON
+   command to a private topic derived from the pairing code shown in
    Settings (code lives only on this phone; topic never in code).
-   App subscribes via SSE (poll fallback), dedupes by id, executes
-   through executeAiAction, confirms with a small toast, and
-   publishes state+ack back on a second topic so Muse knows the
+   MANY relays at once (Rishú's design, 30 Dec 2026): app subscribes
+   to ALL of them simultaneously — EMQX + shiftr MQTT brokers over
+   WebSocket, plus ntfy envs/sh/hostux SSE — and LoLL!PoP publishes
+   to all in parallel, so one server down/rate-limited (envs.net
+   429s broke live marking) never blocks marking. Dedupe by command
+   id makes duplicate delivery harmless. Executes through
+   executeAiAction, confirms with a small toast, publishes state+ack
+   back on every relay (retained on MQTT) so LoLL!PoP knows the
    current test/section/remaining/result on the call. */
 var SYNC_STORAGE_KEY = "model-test-omr-sync-v1";
 var SYNC_ACTIONS = {mark:1,mark_batch:1,switch_section:1,remaining:1,flagged:1,flag:1,
   submit:1,submit_scope:1,wrong_count:1,wrong_list:1,pause:1,resume:1,home:1};
 var syncConn = {abort:null, pollTimer:null, stateTimer:null, queue:[],
-                lastAck:null, connected:false};
+                lastAck:null, connected:false, sseLive:0, mqttLive:0,
+                mqtt:[], aborts:[]};
+/* Public MQTT brokers (no account; shiftr public/public is its public
+   demo credential). Topics carry the private pairing code. */
+var SYNC_BROKERS = [
+  {name:"EMQX", url:"wss://broker.emqx.io:8084/mqtt"},
+  {name:"shiftr", url:"wss://public.cloud.shiftr.io",
+   user:"public", pass:"public"}
+];
+var SYNC_NTFY_HOSTS = ["https://ntfy.envs.net","https://ntfy.sh",
+                       "https://ntfy.hostux.net"];
 function syncSettings(){
   var d = {enabled:true, code:""};
   try{
@@ -4816,8 +4831,10 @@ function renderSyncSettings(){
   syncStatus(!a.enabled
     ? L("Call Sync is off.","কল সিঙ্ক বন্ধ আছে।")
     : syncConn.connected
-      ? L("Connected ✓ — LoLL!PoP can mark for you on a call.",
-          "যুক্ত আছে ✓ — কলে LoLL!PoP তোমার হয়ে দাগাতে পারবে।")
+      ? L("Connected ✓ ("+((syncConn.mqttLive||0)+(syncConn.sseLive||0))+
+          " servers) — LoLL!PoP can mark for you on a call.",
+          "যুক্ত আছে ✓ ("+bn((syncConn.mqttLive||0)+(syncConn.sseLive||0))+
+          "টা সার্ভার) — কলে LoLL!PoP তোমার হয়ে দাগাতে পারবে।")
       : L("Waiting for connection… (internet needed)",
           "সংযোগের অপেক্ষায়… (ইন্টারনেট লাগবে)"));
 }
@@ -4832,14 +4849,15 @@ function syncRememberId(id){
 }
 function syncPublishState(){
   var topic=syncTopic("state"); if(!topic) return;
-  /* Quota guard (envs.net 60 req/5min/IP): at most one state publish
-     per 5s, only after a command / on connect — never periodic. */
+  /* Coalesce bursts to at most one publish per second (MQTT relays
+     have no quota; this just avoids flooding). Trailing edge keeps
+     the final ack. */
   var now=Date.now();
-  if(syncConn.lastStateAt && now-syncConn.lastStateAt<5000){
+  if(syncConn.lastStateAt && now-syncConn.lastStateAt<1000){
     if(!syncConn.stateTrail){
       syncConn.stateTrail=setTimeout(function(){
         syncConn.stateTrail=null; syncPublishState();
-      }, 5000-(now-syncConn.lastStateAt));
+      }, 1000-(now-syncConn.lastStateAt));
     }
     return;
   }
@@ -4847,10 +4865,16 @@ function syncPublishState(){
   var ctx={};
   try{ ctx=aiContext(); }catch(e){}
   ctx.ts=Date.now(); ctx.ack=syncConn.lastAck;
-  try{
-    fetch("https://ntfy.envs.net/"+topic,{method:"POST",body:JSON.stringify(ctx)})
-      .catch(function(){});
-  }catch(e){}
+  var body=JSON.stringify(ctx);
+  /* MQTT: retained, so LoLL!PoP reads latest state instantly. */
+  (syncConn.mqtt||[]).forEach(function(c){
+    if(c.connected) mqttPublish(c, topic, body, 1, true);
+  });
+  /* ntfy mirrors (best effort; envs rate-limits, others may not). */
+  ["https://ntfy.envs.net","https://ntfy.hostux.net"].forEach(function(h){
+    try{ fetch(h+"/"+topic,{method:"POST",body:body}).catch(function(){}); }
+    catch(e){}
+  });
 }
 function syncExecute(cmd){
   if(!cmd || !SYNC_ACTIONS[cmd.action]) return "bad-action";
@@ -4904,10 +4928,25 @@ function syncFlushQueue(){
 function syncStop(){
   (syncConn.aborts||[]).forEach(function(c){ if(c) try{c.abort();}catch(e){} });
   syncConn.aborts=[];
+  (syncConn.mqtt||[]).forEach(function(c){
+    c.dead=true;
+    if(c.pingTimer){ clearInterval(c.pingTimer); c.pingTimer=null; }
+    if(c.reTimer){ clearTimeout(c.reTimer); c.reTimer=null; }
+    if(c.ws){ try{c.ws.close();}catch(e){} c.ws=null; }
+    c.connected=false;
+  });
+  syncConn.mqtt=[]; syncConn.mqttLive=0;
   if(syncConn.pollTimer){ clearInterval(syncConn.pollTimer); syncConn.pollTimer=null; }
   if(syncConn.stateTimer){ clearInterval(syncConn.stateTimer); syncConn.stateTimer=null; }
   if(syncConn.stateTrail){ clearTimeout(syncConn.stateTrail); syncConn.stateTrail=null; }
   syncConn.connected=false; syncConn.sseLive=0;
+}
+function syncRefreshConnected(){
+  syncConn.connected = ((syncConn.mqttLive||0)+(syncConn.sseLive||0))>0;
+  if(syncConn.connected && syncConn.pollTimer){
+    clearInterval(syncConn.pollTimer); syncConn.pollTimer=null;
+  }
+  renderSyncSettings();
 }
 function syncPoll(topic){
   var since=Math.floor(Date.now()/1000)-30;
@@ -4938,10 +4977,8 @@ function syncSse(host, topic, attempt){
         ctrl?{signal:ctrl.signal}:{})
     .then(function(resp){
       if(!resp.ok || !resp.body || !resp.body.getReader) throw new Error("sse");
-      syncConn.connected=true; syncConn.sseLive=(syncConn.sseLive||0)+1;
-      if(syncConn.pollTimer){ clearInterval(syncConn.pollTimer);
-        syncConn.pollTimer=null; }
-      renderSyncSettings(); syncPublishState();
+      syncConn.sseLive=(syncConn.sseLive||0)+1;
+      syncRefreshConnected(); syncPublishState();
       var reader=resp.body.getReader(), dec=new TextDecoder(), buf="";
       function pump(){
         reader.read().then(function(res){
@@ -4968,16 +5005,133 @@ function syncSse(host, topic, attempt){
 function syncSseDown(host, topic, attempt){
   syncConn.sseLive=Math.max(0,(syncConn.sseLive||1)-1);
   if(!syncSettings().enabled) return;
-  if(!syncConn.sseLive){
-    syncConn.connected=false; renderSyncSettings();
-    if(!syncConn.pollTimer) syncPoll(topic);
-  }
+  syncRefreshConnected();
+  if(!syncConn.connected && !syncConn.pollTimer) syncPoll(topic);
   /* Reconnect SSE fast (1s, then backoff to 10s cap); dedupe by id
      makes the since= replay overlap harmless. */
   var delay=Math.min(1000*Math.pow(2,attempt||0),10000);
   setTimeout(function(){
     if(syncSettings().enabled) syncSse(host, topic, (attempt||0)+1);
   }, delay);
+}
+
+/* ---- Minimal MQTT 3.1.1 over WebSocket client (inline, no CDN) ---- */
+function mqttEncLen(n){
+  var out=[]; do{ var b=n%128; n=Math.floor(n/128);
+    if(n>0) b|=0x80; out.push(b); }while(n>0); return out;
+}
+function mqttEncStr(str){
+  var bytes=new TextEncoder().encode(str);
+  var out=[(bytes.length>>8)&255, bytes.length&255];
+  bytes.forEach(function(b){ out.push(b); }); return out;
+}
+function mqttPacket(type, payload){
+  var head=[type].concat(mqttEncLen(payload.length));
+  return new Uint8Array(head.concat(payload));
+}
+function mqttPublish(c, topic, text, qos, retain){
+  if(!c.ws || c.ws.readyState!==1) return false;
+  var payload=mqttEncStr(topic);
+  if(qos>0){ c.pid=(c.pid%60000)+1;
+    payload.push((c.pid>>8)&255, c.pid&255); }
+  var body=new TextEncoder().encode(text);
+  body.forEach(function(b){ payload.push(b); });
+  try{ c.ws.send(mqttPacket(0x30|(qos<<1)|(retain?1:0), payload));
+       return true; }catch(e){ return false; }
+}
+function mqttHandle(c, type, flags, body){
+  if(type===2){ /* CONNACK */
+    if(body[1]!==0){ try{c.ws.close();}catch(e){} return; }
+    c.connected=true; c.attempt=0;
+    syncConn.mqttLive=(syncConn.mqttLive||0)+1;
+    var topic=syncTopic("cmd");
+    c.pid=(c.pid%60000)+1;
+    var sub=[(c.pid>>8)&255, c.pid&255].concat(mqttEncStr(topic)).concat([1]);
+    try{ c.ws.send(mqttPacket(0x82, sub)); }catch(e){}
+    if(c.pingTimer) clearInterval(c.pingTimer);
+    c.pingTimer=setInterval(function(){
+      if(c.ws && c.ws.readyState===1){
+        try{ c.ws.send(new Uint8Array([0xC0,0x00])); }catch(e){}
+      }
+    },30000);
+    syncRefreshConnected();
+    /* Retained state on THIS broker right away (throttle in
+       syncPublishState might coalesce it away). */
+    var sctx={}; try{ sctx=aiContext(); }catch(e){}
+    sctx.ts=Date.now(); sctx.ack=syncConn.lastAck;
+    mqttPublish(c, syncTopic("state"), JSON.stringify(sctx), 1, true);
+    syncPublishState();
+  }else if(type===3){ /* PUBLISH */
+    var tl=(body[0]<<8)|body[1];
+    var topic=new TextDecoder().decode(body.slice(2,2+tl));
+    var off=2+tl, qos=(flags>>1)&3;
+    if(qos>0){
+      var pid=(body[off]<<8)|body[off+1]; off+=2;
+      if(c.ws && c.ws.readyState===1){
+        try{ c.ws.send(mqttPacket(0x40,[(pid>>8)&255,pid&255])); }catch(e){}
+      }
+    }
+    if(topic===syncTopic("cmd")){
+      syncHandleMessage(new TextDecoder().decode(body.slice(off)));
+    }
+  }
+  /* SUBACK/PUBACK/PINGRESP: nothing needed */
+}
+function mqttFeed(c, chunk){
+  var buf=new Uint8Array(c.buf.length+chunk.length);
+  buf.set(c.buf); buf.set(chunk,c.buf.length); c.buf=buf;
+  while(c.buf.length>=2){
+    var mult=1, rl=0, i=1, ok=false;
+    while(i<c.buf.length && i<6){
+      var b=c.buf[i++]; rl+=(b&127)*mult; mult*=128;
+      if(!(b&128)){ ok=true; break; }
+    }
+    if(!ok) return;
+    if(c.buf.length < i+rl) return;
+    var head=c.buf[0], body=c.buf.slice(i,i+rl);
+    c.buf=c.buf.slice(i+rl);
+    mqttHandle(c, head>>4, head&15, body);
+  }
+}
+function mqttConnect(c){
+  if(c.dead || !syncSettings().enabled) return;
+  var ws;
+  try{ ws=new WebSocket(c.broker.url,"mqtt"); }catch(e){ mqttDown(c); return; }
+  c.ws=ws; ws.binaryType="arraybuffer";
+  ws.onopen=function(){
+    var flags=0x02; /* clean session */
+    if(c.broker.user) flags|=0x80;
+    if(c.broker.pass) flags|=0x40;
+    var vh=mqttEncStr("MQTT").concat([4,flags,0,60]);
+    var cid="mto-app-"+Math.random().toString(16).slice(2,12);
+    var pl=vh.concat(mqttEncStr(cid));
+    if(c.broker.user) pl=pl.concat(mqttEncStr(c.broker.user));
+    if(c.broker.pass) pl=pl.concat(mqttEncStr(c.broker.pass));
+    try{ ws.send(mqttPacket(0x10, pl)); }catch(e){}
+  };
+  ws.onmessage=function(ev){
+    if(typeof ev.data==="string") return;
+    mqttFeed(c, new Uint8Array(ev.data));
+  };
+  ws.onclose=function(){ mqttDown(c); };
+  ws.onerror=function(){ try{ws.close();}catch(e){} };
+}
+function mqttDown(c){
+  if(c.connected){
+    c.connected=false;
+    syncConn.mqttLive=Math.max(0,(syncConn.mqttLive||1)-1);
+  }
+  if(c.pingTimer){ clearInterval(c.pingTimer); c.pingTimer=null; }
+  if(c.dead || !syncSettings().enabled) return;
+  syncRefreshConnected();
+  if(!syncConn.connected && !syncConn.pollTimer){
+    var topic=syncTopic("cmd"); if(topic) syncPoll(topic);
+  }
+  /* Fast reconnect: 1s, backoff to 10s cap. Other relays keep
+     delivering meanwhile; dedupe covers overlap. */
+  var delay=Math.min(1000*Math.pow(2,c.attempt||0),10000);
+  c.attempt=(c.attempt||0)+1;
+  c.reTimer=setTimeout(function(){ mqttConnect(c); }, delay);
 }
 function syncStart(){
   syncStop();
@@ -4988,10 +5142,15 @@ function syncStart(){
   /* No periodic state publishing (burns the 60/5min quota); state goes
      out only after a command or on connect. Timer only flushes queue. */
   syncConn.stateTimer=setInterval(function(){ syncFlushQueue(); },1000);
-  syncPublishState();
-  /* SSE on both hosts (instant push); 10s poll only while SSE is down. */
-  syncSse("https://ntfy.envs.net", topic, 0);
-  syncSse("https://ntfy.sh", topic, 0);
+  /* ALL relays at once: MQTT brokers + ntfy SSE hosts. Any one
+     delivering is enough; dedupe by id drops the copies. Poll
+     fallback only while every relay is down. */
+  syncConn.mqtt=SYNC_BROKERS.map(function(b){
+    var c={broker:b, ws:null, buf:new Uint8Array(0), connected:false,
+           attempt:0, pid:0, dead:false, pingTimer:null, reTimer:null};
+    mqttConnect(c); return c;
+  });
+  SYNC_NTFY_HOSTS.forEach(function(h){ syncSse(h, topic, 0); });
   renderSyncSettings();
 }
 function bindSyncSettings(){
@@ -5016,6 +5175,8 @@ function initCallSync(){
   bindSyncSettings(); syncStart();
 }
 window.syncHandleMessage=syncHandleMessage;
+window.mqttFeed=mqttFeed; window.mqttPacket=mqttPacket;
+window.SYNC_BROKERS=SYNC_BROKERS; window.syncConn=syncConn;
 window.syncSettings=syncSettings;
 window.syncTopic=syncTopic;
 
