@@ -514,6 +514,9 @@
   .set-input:focus{border-color:var(--teal);box-shadow:0 0 0 .19rem var(--teal-soft)}
   .set-input.invalid{border-color:var(--red);box-shadow:0 0 0 .19rem var(--red-soft)}
   .set-unit{flex:none;color:var(--muted);font-weight:700;font-size:.92rem}
+  .set-input.wide{width:100%;text-align:left;font-size:.98rem;font-weight:600}
+  .ai-key-row{flex-direction:column;align-items:stretch;gap:.45rem}
+  .ai-help a{color:var(--teal-dark);font-weight:800}
   .set-error{background:var(--red-soft);color:var(--red);font-weight:700;border-radius:.85rem;
     padding:.7rem .95rem;margin-top:.7rem;font-size:.95rem}
   .saved-note{color:var(--green);font-weight:800;font-size:.92rem;min-height:1.4rem;
@@ -1416,6 +1419,36 @@
                aria-label="Target score percentage" data-bn-aria="লক্ষ্য স্কোর শতাংশ" />
         <span class="set-unit">%</span>
       </div>
+    </div>
+
+    <div class="card set-group">
+      <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4z"/><path d="M18.5 15l.8 2.2L21.5 18l-2.2.8-.8 2.2-.8-2.2L15.5 18l2.2-.8z"/></svg></span><div><h2 data-bn="AI অ্যাসিস্ট্যান্ট">AI Assistant</h2>
+        <p data-bn="যেভাবেই বলো, AI বুঝে কাজ করবে — নির্দিষ্ট কমান্ড মুখস্থ লাগবে না।">Say it however you like — the AI understands and does the task, no fixed commands to memorise.</p></div></div>
+      <div class="set-row">
+        <div class="grow"><div class="t" data-bn="AI চালু">AI on</div>
+          <div class="d" data-bn="চালু থাকলে ভয়েসে যেকোনোভাবে বললেই বুঝবে। বন্ধ থাকলে শুধু নির্দিষ্ট কমান্ড চলবে।">When on, free-form voice works. When off, only fixed voice commands work.</div></div>
+        <label class="switch"><input type="checkbox" id="set-ai-enabled"
+          aria-label="Turn on AI assistant" data-bn-aria="AI অ্যাসিস্ট্যান্ট চালু" /><span class="track"></span></label>
+      </div>
+      <div class="set-row ai-key-row">
+        <div class="grow"><div class="t" data-bn="Gemini API key">Gemini API key</div>
+          <div class="d" data-bn="চাবিটা শুধু এই ফোনেই থাকবে — ব্যাকআপ ফাইলেও যাবে না, কারো কাছে পাঠানো হবে না।">The key stays only on this phone — it never goes into backup files or to anyone else.</div></div>
+        <input class="set-input wide" type="password" id="set-ai-key" autocomplete="off"
+               placeholder="Paste your Gemini API key" aria-label="Gemini API key"
+               data-bn-placeholder="তোমার Gemini API key বসাও" data-bn-aria="Gemini API key" />
+      </div>
+      <div class="set-row ai-key-row">
+        <div class="grow"><div class="t" data-bn="মডেল">Model</div>
+          <div class="d" data-bn="সাধারণত বদলানোর দরকার নেই।">You normally never need to change this.</div></div>
+        <input class="set-input wide" type="text" id="set-ai-model" autocomplete="off"
+               aria-label="Gemini model name" data-bn-aria="Gemini মডেলের নাম" />
+      </div>
+      <p class="muted small ai-help" style="margin:.4rem 0 .6rem"
+         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above.</p>
+      <div class="data-btns">
+        <button type="button" class="btn ghost" id="ai-clear-key" data-bn="key মুছে ফেলো">Remove key</button>
+      </div>
+      <p class="muted small" id="ai-status" style="margin:.5rem 0 0"></p>
     </div>
 
     <div class="card set-group">
@@ -2408,6 +2441,7 @@ function renderSettings(){
   $("#set-def-time").value = st.defaultTimeMin ? bn(st.defaultTimeMin) : "";
   $("#set-daily-goal").value = bn(st.dailyGoal || 2);
   $("#set-target").value = bn(st.target);
+  renderAiSettings();
 }
 function settingsSaved(){
   var el = $("#settings-saved");
@@ -2476,6 +2510,7 @@ function bindSettings(){
     this.value = bn(state.settings.target);
     persist(); renderOverall(); settingsSaved();
   });
+  bindAiSettings();
 }
 function buzz(pattern){
   if(state.settings.vibrate && navigator.vibrate) navigator.vibrate(pattern);
@@ -4236,7 +4271,9 @@ function renderNotebook(){
 function exportBackup(){
   var data = {
     app: "model-test-omr", version: 2, exportedAt: new Date().toISOString(),
-    tests: state.tests, attempts: state.attempts, settings: state.settings,
+    tests: state.tests, attempts: state.attempts,
+    settings: (function(){ var c=JSON.parse(JSON.stringify(state.settings));
+      delete c.aiKey; delete c.geminiKey; delete c.apiKey; return c; })(),
     drafts: state.drafts || {}, deletedIds: state.deletedIds
   };
   var json = JSON.stringify(data, null, 2);
@@ -4534,7 +4571,7 @@ document.addEventListener("click", function(e){
         "সব পরীক্ষার রেজাল্ট, ভুলের খাতা, নিজের যোগ করা টেস্ট আর সেটিংস মুছে যাবে। " +
         "বইয়ের ১০০টি টেস্টের তালিকা আর উত্তরমালা আগের মতোই থাকবে। এটা ফেরানো যাবে না।"),
       L("Yes, erase everything", "হ্যাঁ, সব মুছে ফেলো"), true, function(){
-        try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+        try{ localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(AI_STORAGE_KEY); }catch(e){}
         state.tests = catalogueTests();
         state.attempts = [];
         state.deletedIds = []; state.drafts = {};
@@ -4579,7 +4616,337 @@ window.addEventListener("popstate", function(){
   if(exam && currentScreen==="sections"){ quitExam(); return; }
 });
 
-/* ================= voice assistant (rule-based, tolerant) ================= */
+/* ================= AI assistant (Gemini, his own key) =================
+   Free-form understanding: however he says it, the AI reads the
+   transcript alternatives + app context and returns one JSON action.
+   The API key lives ONLY in this phone's localStorage under its own
+   key — never in code, never in backup exports. Exact simple commands
+   still run instantly through the rule parser below; anything it does
+   not confidently match comes here. */
+var AI_STORAGE_KEY = "model-test-omr-ai-v1";
+var AI_DEFAULT_MODEL = "gemini-flash-latest";
+var aiBusy = false, aiHintShown = false, aiReqSeq = 0;
+var aiPending = {};
+function aiSettings(){
+  var d = {enabled:true, key:"", model:AI_DEFAULT_MODEL};
+  try{
+    var raw = localStorage.getItem(AI_STORAGE_KEY);
+    if(raw){
+      var p = JSON.parse(raw) || {};
+      if(typeof p.enabled === "boolean") d.enabled = p.enabled;
+      if(typeof p.key === "string") d.key = p.key;
+      if(typeof p.model === "string" && p.model.trim()) d.model = p.model.trim();
+    }
+  }catch(e){}
+  return d;
+}
+function saveAiSettings(patch){
+  var cur = aiSettings();
+  Object.keys(patch).forEach(function(k){ cur[k] = patch[k]; });
+  try{ localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(cur)); }catch(e){}
+  return cur;
+}
+function aiReady(){
+  var a = aiSettings();
+  return !!(a.enabled && a.key);
+}
+function renderAiSettings(){
+  var a = aiSettings();
+  var t = $("#set-ai-enabled"), k = $("#set-ai-key"),
+      m = $("#set-ai-model"), st = $("#ai-status");
+  if(!t || !k || !m) return;
+  t.checked = !!a.enabled;
+  if(document.activeElement !== k) k.value = a.key || "";
+  if(document.activeElement !== m) m.value = a.model || AI_DEFAULT_MODEL;
+  if(st) st.textContent = a.key
+    ? L("Key saved on this phone ✓ — free-form voice is on.",
+        "key এই ফোনে সেভ আছে ✓ — যেভাবে বললেও বুঝবে।")
+    : L("No key yet — voice understands fixed commands only. Paste a free Gemini key above for free-form understanding.",
+        "এখনো key নেই — ভয়েস শুধু নির্দিষ্ট কমান্ড বুঝবে। যেভাবে বললেও বুঝতে উপরে ফ্রি Gemini key বসাও।");
+}
+function bindAiSettings(){
+  var t = $("#set-ai-enabled"), k = $("#set-ai-key"),
+      m = $("#set-ai-model"), c = $("#ai-clear-key");
+  if(t) t.addEventListener("change", function(){
+    saveAiSettings({enabled:this.checked}); renderAiSettings(); settingsSaved();
+  });
+  if(k) k.addEventListener("change", function(){
+    saveAiSettings({key:this.value.trim()}); renderAiSettings(); settingsSaved();
+  });
+  if(m) m.addEventListener("change", function(){
+    saveAiSettings({model:this.value.trim() || AI_DEFAULT_MODEL});
+    renderAiSettings(); settingsSaved();
+  });
+  if(c) c.addEventListener("click", function(){
+    saveAiSettings({key:""}); renderAiSettings(); settingsSaved();
+    toast(L("AI key removed from this phone","এই ফোন থেকে AI key মুছে ফেলা হয়েছে"));
+  });
+}
+function aiContext(){
+  var ctx = {screen:currentScreen,
+             submitSheetOpen:!$("#submit-overlay").hidden,
+             paused:!!(exam && exam.paused)};
+  var t = exam ? getTest(exam.testId) : null;
+  if(exam && t){
+    ctx.test = captionOf(t);
+    ctx.examType = exam.type;
+    ctx.currentSection = (exam.viewSection===null||exam.viewSection==="all")
+      ? null : exam.viewSection;
+    ctx.sections = examSections(t).map(function(sec,i){
+      var cnt = secCountable(t,sec), a = secAnswered(t,sec);
+      return {index:i, name:sec.name, questions:cnt, answered:a,
+              remaining:cnt-a,
+              firstQuestion:sectionDisplayStart(sec),
+              lastQuestion:sectionDisplayStart(sec)+sec.end-sec.start};
+    });
+    ctx.flagged = Object.keys(exam.flags||{}).filter(function(qi){
+      return exam.flags[qi];
+    }).map(function(qi){
+      var sec = sectionOf(t.sections,+qi);
+      return {section:sec?sec.name:null,
+              question:displayQNum(t.sections,+qi)};
+    });
+    if(exam.lastQi!==undefined && exam.lastQi!==null){
+      var ls = sectionOf(t.sections,exam.lastQi);
+      ctx.lastMarked = {section:ls?ls.name:null,
+                        question:displayQNum(t.sections,exam.lastQi)};
+    }
+  }
+  var att = state.attempts.filter(function(a){return a.id===lastAttemptId;})[0];
+  if(currentScreen==="result" && att){
+    ctx.result = {correct:att.correct, wrong:att.wrong, blank:att.blank,
+                  total:att.total, wrongList:[]};
+    att.indices.forEach(function(qi,i){
+      if(!isNoKey(att.keyAnswers[i]) && att.userAnswers[i] &&
+         !keyAccepts(att.keyAnswers[i],att.userAnswers[i])){
+        var sec = sectionOf(att.sections,qi);
+        ctx.result.wrongList.push({
+          section:sec?sec.name:null,
+          question:displayQNum(att.sections,qi),
+          correctOption:"ABCD".indexOf(att.keyAnswers[i][0])+1});
+      }
+    });
+  }
+  return ctx;
+}
+function aiPrompt(alts){
+  return "You are the voice assistant inside a Bangladeshi admission-test OMR app. " +
+  "The user speaks Bangla, Banglish or English, in any phrasing, sometimes misheard by speech recognition. " +
+  "Understand his INTENT from the transcript alternatives and the app context, and reply with ONLY one JSON object, no other text:\n" +
+  '{"action":"mark|switch_section|remaining|flagged|flag|submit|submit_scope|wrong_count|wrong_list|pause|resume|home|clarify|none",' +
+  '"section":<section index number or null>,"question":<display question number or null>,' +
+  '"option":<1-4 or null>,"scope":"full|marked|null","confidence":<0..1>,"reply_bn":"<short Bangla reply or empty>"}\n' +
+  "Rules:\n" +
+  "- Examples: 'এই সাত নাম্বারটায় চার দে' and 'সাতেরটা চার হবে' = mark question 7 option 4 in current section. " +
+  "'জিকেতে চল' = switch_section to the GK/সাধারণ জ্ঞান section. 'আর বাকি কয়টা আছে দেখা' = remaining. " +
+  "'final submit করো' = submit. 'কয়টা ভুল হইছে' = wrong_count. 'কোনগুলা ভুল' = wrong_list.\n" +
+  "- Question numbers are the display numbers inside a section (context gives each section's first/last question). " +
+  "If he names a section, use that section's index; otherwise currentSection. On the section page (currentSection null) " +
+  "with no section named, if the question could belong to several sections, use clarify and ask which section in reply_bn.\n" +
+  "- Option may be said as ১-৪, এক-চার, A-D, এ-ডি. Convert to 1-4.\n" +
+  "- submit_scope only when he clearly chooses full-test result (scope full) or only-marked-sections result (scope marked), " +
+  "especially when submitSheetOpen is true. Plain submit = action submit.\n" +
+  "- flag = flag the question he mentions, or the last marked one. flagged = show flagged list. remaining = show unanswered.\n" +
+  "- For wrong_count/wrong_list/remaining, put a short spoken Bangla answer in reply_bn using context numbers, " +
+  "in his format like 'সাতের চার' for correct answers, slowly listable. For other actions reply_bn empty.\n" +
+  "- NEVER guess a mark: if question/option/section is unclear or confidence below 0.55, action=clarify with a short Bangla question in reply_bn.\n" +
+  "- If he is just talking / no task, action=none.\n" +
+  "Transcripts: " + JSON.stringify(alts) + "\n" +
+  "Context: " + JSON.stringify(aiContext());
+}
+window.onAiResponse = function(id, status, body){
+  var p = aiPending[id];
+  if(!p) return;
+  delete aiPending[id];
+  clearTimeout(p.timer);
+  p.resolve({status:status, body:body});
+};
+function aiHttp(url, key, bodyJson){
+  return new Promise(function(resolve, reject){
+    if(window.AndroidBridge && AndroidBridge.aiFetch){
+      var id = "ai" + (++aiReqSeq);
+      aiPending[id] = {resolve:resolve, timer:setTimeout(function(){
+        delete aiPending[id]; reject(new Error("timeout"));
+      }, 20000)};
+      try{ AndroidBridge.aiFetch(id, url, key, bodyJson); }
+      catch(e){ delete aiPending[id]; reject(e); }
+      return;
+    }
+    if(!window.fetch){ reject(new Error("no-fetch")); return; }
+    fetch(url, {method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":key},
+      body:bodyJson}).then(function(r){
+        return r.text().then(function(tx){ resolve({status:r.status, body:tx}); });
+      }).catch(reject);
+  });
+}
+function aiInterpret(alts){
+  var a = aiSettings();
+  if(!a.enabled || !a.key) return Promise.resolve(null);
+  var model = (a.model || AI_DEFAULT_MODEL).replace(/^models\//,"");
+  var url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+            encodeURIComponent(model) + ":generateContent";
+  var body = JSON.stringify({
+    contents:[{role:"user", parts:[{text:aiPrompt(alts)}]}],
+    generationConfig:{temperature:0, maxOutputTokens:400,
+                      responseMimeType:"application/json"}
+  });
+  return aiHttp(url, a.key, body).then(function(res){
+    if(res.status < 200 || res.status >= 300)
+      throw new Error("http " + res.status);
+    var data = JSON.parse(res.body);
+    var parts = data && data.candidates && data.candidates[0] &&
+                data.candidates[0].content && data.candidates[0].content.parts;
+    var text = (parts||[]).map(function(p){ return p.text||""; }).join("")
+                 .replace(/```json|```/g,"").trim();
+    var act = JSON.parse(text);
+    if(!act || typeof act.action !== "string") throw new Error("bad-action");
+    return act;
+  });
+}
+function aiResolveSection(t, act){
+  var secs = examSections(t);
+  if(typeof act.section === "number" && secs[act.section]) return act.section;
+  if(typeof act.section === "string"){
+    var si = voiceSectionIndex(t, voiceNorm(act.section));
+    if(si >= 0) return si;
+  }
+  if(exam && exam.viewSection!==null && exam.viewSection!=="all")
+    return exam.viewSection;
+  return -1;
+}
+function aiMark(t, act){
+  var secs = examSections(t);
+  var si = aiResolveSection(t, act);
+  var qnum = +act.question;
+  var opt = (typeof act.option === "string")
+    ? "ABCD".indexOf(act.option.toUpperCase())+1 : +act.option;
+  if(si < 0 || !qnum || !(opt>=1 && opt<=4)) return false;
+  var sec = secs[si];
+  var qi = sec.start-1+(qnum-sectionDisplayStart(sec));
+  if(qi < sec.start-1 || qi >= sec.end || exam.indices.indexOf(qi) < 0)
+    return false;
+  if(currentScreen !== "exam" || exam.viewSection !== si) enterSection(si);
+  exam.answers[qi] = "ABCD"[opt-1]; exam.lastQi = qi;
+  saveDraft();
+  var vrow = document.querySelector('.omr-row[data-row="'+qi+'"]');
+  if(vrow){
+    vrow.classList.add("answered");
+    Array.prototype.forEach.call(vrow.querySelectorAll(".bubble"),function(b){
+      var sel = b.getAttribute("data-letter")==="ABCD"[opt-1];
+      b.classList.toggle("selected",sel);
+      b.setAttribute("aria-pressed",sel?"true":"false");
+    });
+    updateExamProgress(); renderNavigator();
+  } else enterSection(si);
+  autoScrollAfterMark(qi);
+  voiceStatus(qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]);
+  return true;
+}
+function executeAiAction(act){
+  if(!act) return "none";
+  var conf = (typeof act.confidence === "number") ? act.confidence : 1;
+  if(act.action === "clarify" || conf < 0.55){
+    speakBn(act.reply_bn || "আরেকবার বলো তো, ঠিক বুঝতে পারিনি");
+    return "clarify";
+  }
+  var t = exam ? getTest(exam.testId) : null;
+  switch(act.action){
+    case "mark":
+      if(exam && t && aiMark(t, act)) return "answer";
+      speakBn(act.reply_bn || "কোন সেকশনের কত নম্বর, আরেকবার বলো তো");
+      return "clarify";
+    case "switch_section": {
+      if(!exam || !t) break;
+      var si = aiResolveSection(t, act);
+      if(si >= 0){ enterSection(si);
+        voiceStatus(subjDisplay(examSections(t)[si].name)); return "section"; }
+      break;
+    }
+    case "remaining":
+      if(exam){ if(currentScreen==="sections") enterSection(0);
+        renderNavigator(); openNavigator();
+        if(act.reply_bn) voiceStatus(act.reply_bn);
+        return "remaining"; }
+      break;
+    case "flagged":
+      if(exam){ if(currentScreen==="sections") enterSection(0);
+        renderNavigator(); openNavigator(); return "flagged-list"; }
+      break;
+    case "flag": {
+      if(!exam || !t) break;
+      var fq = null;
+      if(act.question){
+        var fsi = aiResolveSection(t, act);
+        if(fsi >= 0){
+          var fsec = examSections(t)[fsi];
+          fq = fsec.start-1+(+act.question-sectionDisplayStart(fsec));
+          if(fq < fsec.start-1 || fq >= fsec.end) fq = null;
+        }
+      }
+      if(fq===null) fq = exam.lastQi;
+      if(fq===undefined || fq===null){
+        speakBn("আগে একটা দাগাও, তারপর ফ্ল্যাগ বলো"); return "flag-none";
+      }
+      exam.flags[fq] = true; saveDraft(); renderNavigator();
+      voiceStatus("⚑ "+qLabel(t.sections,fq));
+      return "flag";
+    }
+    case "submit":
+      if(exam){ submitExam();
+        voiceStatus(L("Full test result, or only marked sections?",
+                      "ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?"));
+        return "submit"; }
+      break;
+    case "submit_scope":
+      if(exam && (act.scope==="full" || act.scope==="marked")){
+        finishExam(false, act.scope); return "submit-"+act.scope;
+      }
+      break;
+    case "wrong_count":
+      if(act.reply_bn){ speakBn(act.reply_bn); return "wrong-count"; }
+      return handleVoiceCommand("কয়টা ভুল হইছে", true);
+    case "wrong_list":
+      if(act.reply_bn && currentScreen==="result"){
+        /* speak the rule-based list slowly, section by section */
+        return handleVoiceCommand("কোনগুলা ভুল হইছে", true);
+      }
+      return handleVoiceCommand("কোনগুলা ভুল হইছে", true);
+    case "pause": if(exam){ pauseExam(); return "pause"; } break;
+    case "resume": if(exam){ resumeExam(); return "resume"; } break;
+    case "home": if(exam){ quitExam(); return "home"; } break;
+    case "none":
+      if(act.reply_bn) voiceStatus(act.reply_bn);
+      return "none";
+  }
+  if(act.reply_bn) speakBn(act.reply_bn);
+  else voiceStatus(L("Did not understand","বুঝতে পারিনি"));
+  return "unknown";
+}
+function aiHandleAlternatives(alts){
+  if(aiBusy) return Promise.resolve("busy");
+  aiBusy = true;
+  voiceStatus(L("Understanding…","বুঝছি…"));
+  return aiInterpret(alts).then(function(act){
+    aiBusy = false;
+    return executeAiAction(act);
+  }).catch(function(err){
+    aiBusy = false;
+    var msg = String(err && err.message || err);
+    if(/http 400|http 401|http 403/.test(msg))
+      voiceStatus(L("AI key not accepted — check Settings → AI Assistant",
+                    "AI key নিচ্ছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
+    else if(/http 404/.test(msg))
+      voiceStatus(L("AI model name not found — check Settings → AI Assistant",
+                    "AI মডেলের নাম মিলছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
+    else
+      voiceStatus(L("AI could not be reached — check internet",
+                    "AI-তে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখো"));
+    return "ai-error";
+  });
+}
+
+/* ================= voice assistant (rule-based, tolerant + AI fallback) ================= */
 var BN_NUM_WORDS={"এক":1,"দুই":2,"তিন":3,"চার":4,"পাঁচ":5,"ছয়":6,"সাত":7,"আট":8,"নয়":9,"দশ":10,
 "এগারো":11,"বারো":12,"তেরো":13,"চৌদ্দ":14,"পনেরো":15,"ষোলো":16,"সতেরো":17,"আঠারো":18,"উনিশ":19,"বিশ":20,
 "একুশ":21,"বাইশ":22,"তেইশ":23,"চব্বিশ":24,"পঁচিশ":25,"ছাব্বিশ":26,"সাতাশ":27,"আঠাশ":28,"ঊনত্রিশ":29,"ত্রিশ":30,
@@ -4859,8 +5226,20 @@ function handleVoiceAlternatives(alts){
     if(r==="ambiguous"){ sawAmbiguous=true; continue; }
     if(r && r!=="unknown"){ scheduleVoiceRestart(250); return r; }
   }
+  /* Rule parser did not confidently match: the AI assistant reads the
+     intent however he phrased it. Without a key, say so once, quietly. */
+  if(aiReady()){
+    aiHandleAlternatives(alts).then(function(){ scheduleVoiceRestart(300); });
+    return "ai";
+  }
   if(sawAmbiguous){ scheduleVoiceRestart(300); return "ambiguous"; }
-  voiceStatus(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
+  if(!aiHintShown){
+    aiHintShown = true;
+    voiceStatus(L("Settings → AI Assistant: paste a free Gemini key, then say it however you like",
+                  "Settings → AI অ্যাসিস্ট্যান্টে ফ্রি Gemini key বসালে যেভাবে বললেও বুঝব"));
+  } else {
+    voiceStatus(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
+  }
   scheduleVoiceRestart(300);
   return "unknown";
 }
@@ -4972,8 +5351,10 @@ function handleVoiceCommand(raw, quietUnknown){
         if(matches.length===1){ enterSection(secs.indexOf(matches[0])); cur=matches[0];
           qi=cur.start-1+(qnum-sectionDisplayStart(cur)); }
         else if(matches.length>1){
-          toast(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
-          voiceStatus(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
+          if(!aiReady()){
+            toast(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
+            voiceStatus(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
+          }
           return "ambiguous";
         }
       }
@@ -4995,7 +5376,7 @@ function handleVoiceCommand(raw, quietUnknown){
         voiceStatus(qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]);
         return "answer";
       }
-      toast(L("Question "+bn(qnum)+" is not in this section","এই সেকশনে "+bn(qnum)+" নম্বর প্রশ্ন নেই"));
+      if(!aiReady()) toast(L("Question "+bn(qnum)+" is not in this section","এই সেকশনে "+bn(qnum)+" নম্বর প্রশ্ন নেই"));
       return "ambiguous";
     }
   }
@@ -5003,6 +5384,9 @@ function handleVoiceCommand(raw, quietUnknown){
   return "unknown";
 }
 window.handleVoiceCommand=handleVoiceCommand;
+window.executeAiAction=executeAiAction;
+window.aiInterpret=aiInterpret;
+window.aiSettings=aiSettings;
 window.handleVoiceAlternatives=handleVoiceAlternatives;
 
 bindSettings();
