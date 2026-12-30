@@ -4653,17 +4653,41 @@ var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
     voiceSpeaking=0, voiceRestartTimer=null, voiceDenied=false,
     voiceErrorStreak=0, voiceRec=null, voiceToastShown=false,
     voiceWatchdog=null, voiceOldApkToastShown=false;
+var voiceStatusTimer=null;
 function voiceStatus(text){
+  /* Unobtrusive only: small line, auto-hides. Never a recurring
+     "listening" notification — he must not be disturbed. */
   var el=document.getElementById("voice-status");
   if(!el){
     el=document.createElement("div"); el.id="voice-status";
-    el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:5.2rem;z-index:9999;max-width:92vw;padding:.45rem .9rem;border-radius:999px;background:rgba(20,30,28,.88);color:#fff;font-size:.92rem;text-align:center;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.25)";
+    el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:.6rem;z-index:9999;max-width:92vw;padding:.25rem .7rem;border-radius:999px;background:rgba(20,30,28,.72);color:#fff;font-size:.8rem;text-align:center;pointer-events:none;opacity:.92";
     document.body.appendChild(el);
   }
+  if(voiceStatusTimer){ clearTimeout(voiceStatusTimer); voiceStatusTimer=null; }
   el.textContent=text; el.style.display=text?"block":"none";
+  if(text) voiceStatusTimer=setTimeout(function(){ el.style.display="none"; },2600);
 }
-window.onVoiceReady=function(){ voiceStatus(L("Listening…","শুনছি…")); };
-window.onVoicePartial=function(t){ if(t) voiceStatus("… "+t); };
+window.onVoiceReady=function(){ /* silent */ };
+var voicePartialTimer=null, voicePartialText="", voicePartialActed="";
+window.onVoicePartial=function(t){
+  if(!t) return;
+  voicePartialText=t;
+  if(voicePartialTimer) clearTimeout(voicePartialTimer);
+  /* If a complete answer command ("একের তিন") sits stable in partial
+     results, act on it even if the final result is lost in a restart.
+     Answer-marking only — never submit/section from a partial. */
+  voicePartialTimer=setTimeout(function(){
+    voicePartialTimer=null;
+    var text=voiceNorm(voicePartialText);
+    var toks=text.split(" ").filter(function(x){return x && ["নম্বর","নাম্বার","এর","টা","টি"].indexOf(x)<0;});
+    var nums=toks.map(parseNumToken).filter(function(n){return n!==null&&n!==undefined;});
+    if(nums.length>=2 && nums[1]>=1 && nums[1]<=4 && voicePartialText!==voicePartialActed){
+      voicePartialActed=voicePartialText;
+      setTimeout(function(){ if(voicePartialActed===voicePartialText) voicePartialActed=""; },5000);
+      handleVoiceAlternatives([voicePartialText]);
+    }
+  },800);
+};
 function updateVoiceButtons(){
   if(!voiceAuto || voiceUserPaused) voiceStatus("");
   Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
@@ -4693,7 +4717,7 @@ function toggleVoice(){
     voiceUserPaused=true;
     if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
     stopRecognition(); updateVoiceButtons();
-    toast(L("Voice paused — tap mic to resume","ভয়েস থামানো — আবার চালু করতে মাইকে চাপো"));
+    voiceStatus(L("Voice paused","ভয়েস থামানো"));
     return;
   }
   voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
@@ -4735,18 +4759,17 @@ window.onVoiceEnded=function(err){
     voiceDenied=true; voiceAuto=false;
     if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
     updateVoiceButtons();
-    toast(L("Voice service not found — install app v1.7 and keep the Google app updated, then tap the mic",
-            "ভয়েস সার্ভিস পাওয়া যাচ্ছে না — অ্যাপ v1.7 ইনস্টল করো আর Google অ্যাপ আপডেট রাখো, তারপর মাইকে চাপো"));
+    toast(L("Voice service not found — install app v1.8 and keep the Google app updated, then tap the mic",
+            "ভয়েস সার্ভিস পাওয়া যাচ্ছে না — অ্যাপ v1.8 ইনস্টল করো আর Google অ্যাপ আপডেট রাখো, তারপর মাইকে চাপো"));
     return;
   }
   if(err) voiceErrorStreak++; else voiceErrorStreak=0;
-  if(err===7) voiceStatus(L("Did not catch that — say it again","শুনতে পাইনি — আবার বলো"));
-  else if(err===6) voiceStatus(L("Listening…","শুনছি…"));
-  else if(err===2) voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
-  else if(err===12||err===13) voiceStatus(L("Bangla voice not supported on this phone","এই ফোনে বাংলা ভয়েস সাপোর্ট নেই"));
-  /* no-speech/timeout are normal in continuous mode: restart quietly,
-     with a growing delay so a broken recognizer cannot spin. */
-  scheduleVoiceRestart(Math.min(4000, 450+voiceErrorStreak*500));
+  /* Silent re-arm: no-speech/timeout/no-match are normal while waiting;
+     never flash a notification for them. Only a network error is worth
+     one quiet line, and only occasionally. */
+  if(err===2 && voiceErrorStreak%6===1)
+    voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
+  scheduleVoiceRestart(Math.min(2000, 300+voiceErrorStreak*250));
 };
 window.onVoicePermissionDenied=function(){ handleVoiceDenied(); };
 function handleVoiceDenied(){
@@ -4764,43 +4787,42 @@ function startVoice(manual){
     if(window.AndroidBridge && AndroidBridge.startVoice){
       var vv=0;
       try{ vv=AndroidBridge.voiceVersion?AndroidBridge.voiceVersion():0; }catch(e){}
-      if(vv<17){
+      if(vv<18){
         /* v1.6 and older cannot see the speech service (missing manifest
            <queries>): voice can never work there, say so instead of
            pretending to listen */
         voiceDenied=true; voiceAuto=false; updateVoiceButtons();
         if(manual || !voiceOldApkToastShown){
           voiceOldApkToastShown=true;
-          toast(L("Voice needs app v1.7 — please install the new APK",
-                  "ভয়েসের জন্য অ্যাপ v1.7 লাগবে — নতুন APK-টা ইনস্টল করো"));
+          toast(L("Voice needs app v1.8 — please install the new APK",
+                  "ভয়েসের জন্য অ্যাপ v1.8 লাগবে — নতুন APK-টা ইনস্টল করো"));
         }
         return;
       }
       voiceListening=true; updateVoiceButtons();
-      voiceStatus(L("Listening…","শুনছি…"));
       if(voiceWatchdog) clearTimeout(voiceWatchdog);
       voiceWatchdog=setTimeout(function(){
         voiceWatchdog=null;
-        if(voiceListening){ voiceListening=false; scheduleVoiceRestart(600); }
-      },25000);
-      if(!voiceToastShown){ toast(L("Listening… just say it","শুনছি… বললেই হবে")); voiceToastShown=true; }
+        if(voiceListening){ voiceListening=false; scheduleVoiceRestart(400); }
+      },60000);
       AndroidBridge.startVoice(); return;
     }
   }catch(e){ voiceListening=false; }
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){
     voiceAuto=false; updateVoiceButtons();
-    toast(L("Voice needs the updated app (v1.7) — this browser/WebView has no speech recognition.",
-            "ভয়েসের জন্য আপডেটেড অ্যাপ (v1.7) লাগবে — এই ব্রাউজার/WebView-তে ভয়েস চেনার ব্যবস্থা নেই।"));
+    toast(L("Voice needs the updated app (v1.8) — this browser/WebView has no speech recognition.",
+            "ভয়েসের জন্য আপডেটেড অ্যাপ (v1.8) লাগবে — এই ব্রাউজার/WebView-তে ভয়েস চেনার ব্যবস্থা নেই।"));
     return;
   }
   var rec=new SR(); voiceRec=rec;
-  rec.lang="bn-BD"; rec.interimResults=false; rec.maxAlternatives=5; rec.continuous=false;
+  rec.lang="bn-BD"; rec.interimResults=true; rec.maxAlternatives=5; rec.continuous=true;
   voiceListening=true; updateVoiceButtons();
-  if(!voiceToastShown){ toast(L("Listening… just say it","শুনছি… বললেই হবে")); voiceToastShown=true; }
   rec.onresult=function(ev){
     voiceErrorStreak=0;
-    var alts=[]; var res=ev.results[ev.results.length-1];
+    var res=ev.results[ev.results.length-1];
+    if(!res.isFinal){ if(res[0]) window.onVoicePartial(res[0].transcript); return; }
+    var alts=[];
     for(var i=0;i<res.length;i++) alts.push(res[i].transcript);
     handleVoiceAlternatives(alts);
   };
@@ -4810,11 +4832,11 @@ function startVoice(manual){
       handleVoiceDenied(); return;
     }
     voiceErrorStreak++;
-    scheduleVoiceRestart(Math.min(4000,450+voiceErrorStreak*500));
+    scheduleVoiceRestart(Math.min(2000,300+voiceErrorStreak*250));
   };
   rec.onend=function(){
     voiceListening=false; voiceRec=null;
-    scheduleVoiceRestart(450);
+    scheduleVoiceRestart(300);
   };
   try{ rec.start(); }catch(e){
     voiceListening=false; voiceRec=null;
@@ -4823,19 +4845,23 @@ function startVoice(manual){
 }
 function handleVoiceAlternatives(alts){
   voiceListening=false;
-  if(alts && alts[0]) voiceStatus(L("Heard: ","শুনলাম: ")+alts[0]);
+  if(alts && alts[0] && alts[0]===voicePartialActed && voicePartialTimer===null && handleVoiceAlternatives._lastPartial===alts[0]){
+    voicePartialActed=""; handleVoiceAlternatives._lastPartial="";
+    scheduleVoiceRestart(250); return "answer";
+  }
+  if(alts && alts[0]===voicePartialActed) handleVoiceAlternatives._lastPartial=alts[0];
+  if(alts && alts[0]) voiceStatus(alts[0]);
   if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   /* try each alternative; first that parses to a clear action wins */
   var sawAmbiguous=false;
   for(var i=0;i<alts.length;i++){
     var r=handleVoiceCommand(alts[i], true);
     if(r==="ambiguous"){ sawAmbiguous=true; continue; }
-    if(r && r!=="unknown"){ scheduleVoiceRestart(500); return r; }
+    if(r && r!=="unknown"){ scheduleVoiceRestart(250); return r; }
   }
-  if(sawAmbiguous){ scheduleVoiceRestart(500); return "ambiguous"; }
-  toast(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
+  if(sawAmbiguous){ scheduleVoiceRestart(300); return "ambiguous"; }
   voiceStatus(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
-  scheduleVoiceRestart(500);
+  scheduleVoiceRestart(300);
   return "unknown";
 }
 function voiceSectionIndex(t, text){
@@ -4908,7 +4934,7 @@ function handleVoiceCommand(raw, quietUnknown){
     var fq=exam.lastQi;
     exam.flags[fq]=true; saveDraft(); renderNavigator();
     if(currentScreen==="exam") enterSection(exam.viewSection==="all"?0:exam.viewSection);
-    toast("⚑ "+qLabel(t.sections,fq)); return "flag";
+    voiceStatus("⚑ "+qLabel(t.sections,fq)); return "flag";
   }
   if(/বিরতি|পজ/.test(text) || (/থামো/.test(text) && !/থামো না/.test(text))){ pauseExam(); return "pause"; }
   if(/আবার শুরু|চালু করো|রিজিউম/.test(text)){ resumeExam(); return "resume"; }
@@ -4917,7 +4943,7 @@ function handleVoiceCommand(raw, quietUnknown){
   /* section switch */
   if(t && exam.type==="main" && (/যাও|সেকশন|খোলো|ঢুকো|নাও/.test(text) || /^(বাংলা|ইংরেজি|ইংলিশ|জিকে|সাধারণ জ্ঞান|আইকিউ)$/.test(text))){
     var si=voiceSectionIndex(t,text);
-    if(si>=0){ enterSection(si); toast(subjDisplay(examSections(t)[si].name)); return "section"; }
+    if(si>=0){ enterSection(si); voiceStatus(subjDisplay(examSections(t)[si].name)); return "section"; }
   }
   /* answer: সাতের চার / 7 এর 4 / সাত নম্বর চার */
   var toks=text.split(" ").filter(function(x){return x && ["নম্বর","নাম্বার","এর","টা","টি"].indexOf(x)<0;});
@@ -4966,7 +4992,7 @@ function handleVoiceCommand(raw, quietUnknown){
         } else if(currentScreen==="exam" && exam.viewSection!=="all") enterSection(exam.viewSection);
         else { renderExamRows(exam.indices); updateExamProgress(); renderNavigator(); }
         autoScrollAfterMark(qi);
-        toast(qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]);
+        voiceStatus(qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]);
         return "answer";
       }
       toast(L("Question "+bn(qnum)+" is not in this section","এই সেকশনে "+bn(qnum)+" নম্বর প্রশ্ন নেই"));
