@@ -1943,7 +1943,7 @@ var BOOK_KEYS = {
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||2": "BDBACBBDABDABCDCDDDDABBAB" + "ABDCCAAACAAADCCCBACDDAADABCBABCACDBBADCBBACCBBABCB" + "BADCBADBDABBAAAAADADACABA",
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||3": "BAACCCCCBDCBCDDACBDBDABBB" + "AABBCDCDDBDCAAACBCADCBBCCBCBCBCCAABCBBBABBBCABCBBA" + "DABACADACADBCADADACADBABA",
   "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||4": "BDCADBCDCBCDDCADDBDBDBDBC" + "ACBBBCBBBBCCCBCADDDCBCDBBCCDBDBCBDCCDBBABBCBBBBBBB" + "ACACAABADABAACDAAABABACDA",
-  "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||5": "BBDABCBCBCCBCACBBDDCDADCA" + "BCBABCDBCCBCDBDCBACBBABBDAADBBADCBAAACDDCBAACDABBB" + "ACDADCCAADADCABABADBADCBA"
+  "হাজী দানেশ বিজ্ঞান ও প্রযুক্তি বিশ্ববিদ্যালয়||5": "BBDABCBCBCCBCACBBDDCDADCA" + "BCBABCDBCCBCDBDCBACBBABBDAADBBADCBAAACDDCBAACDABBB" + "ACDADCCAADADCABABADBADACA"
 };
 var BOOK_SECTIONS = {
   "ঢাকা বিশ্ববিদ্যালয়": [
@@ -3137,7 +3137,10 @@ function secIndices(t, sec){
   return out;
 }
 function secAnswered(t, sec){
-  return secIndices(t,sec).filter(function(qi){ return exam && exam.answers[qi]; }).length;
+  return secIndices(t,sec).filter(function(qi){ return exam && exam.answers[qi] && !isNoKey(t.answers[qi]); }).length;
+}
+function secCountable(t, sec){
+  return secIndices(t,sec).filter(function(qi){ return !isNoKey(t.answers[qi]); }).length;
 }
 function saveDraft(){
   if(!exam || exam.type!=="main") return;
@@ -3155,14 +3158,14 @@ function renderSectionPage(){
   $("#sections-caption").textContent=captionOf(t);
   $("#sections-uni").textContent=uniDisplay(t.university)+(t.unit?" · "+unitDisplay(t.unit):"");
   $("#sections-timer-label").textContent=exam.limitSec?L("Time remaining","বাকি সময়"):L("Time elapsed","কত সময় হলো");
-  var total=exam.indices.length, done=answeredCount();
+  var total=exam.indices.filter(function(qi){return !isNoKey(t.answers[qi]);}).length, done=answeredCount();
   $("#sections-count").textContent=L("Answered ","উত্তর ")+bn(done)+"/"+bn(total)+
     (done<total?L(" · "+bn(total-done)+" left"," · বাকি "+bn(total-done)+"টি"):L(" · All answered"," · সব দেওয়া হয়েছে"));
   $("#section-cards").innerHTML=examSections(t).map(function(sec,i){
-    var idx=secIndices(t,sec), a=secAnswered(t,sec), rem=idx.length-a;
-    var pct=idx.length?Math.round(a/idx.length*100):0;
+    var idx=secIndices(t,sec), a=secAnswered(t,sec), cnt=secCountable(t,sec), rem=cnt-a;
+    var pct=cnt?Math.round(a/cnt*100):0;
     return '<button type="button" class="sec-card" data-action="open-section" data-sec="'+i+'">'+
-      '<span class="sec-top"><span>'+esc(subjDisplay(sec.name))+'</span><span>'+bn(a)+'/'+bn(idx.length)+'</span></span>'+
+      '<span class="sec-top"><span>'+esc(subjDisplay(sec.name))+'</span><span>'+bn(a)+'/'+bn(cnt)+'</span></span>'+
       '<span class="sec-meta">'+bn(idx.length)+L(" questions","টি প্রশ্ন")+' · '+
       (rem?L(bn(rem)+" remaining","বাকি "+bn(rem)+"টি"):L("Done ✓","শেষ ✓"))+'</span>'+
       '<span class="sec-bar"><i style="width:'+pct+'%"></i></span></button>';
@@ -3196,7 +3199,7 @@ function enterSection(i, jumpQi){
   var secs=examSections(t); if(i<0||i>=secs.length) i=0;
   exam.viewSection=i;
   $("#exam-caption").textContent=captionOf(t)+" — "+subjDisplay(secs[i].name);
-  renderExamRows(secIndices(t,secs[i]));
+  renderExamRows(secIndices(t,secs[i]).filter(function(qi){return exam.indices.indexOf(qi)>=0;}));
   closeNavigator(); renderNavigator(); updateExamProgress();
   showScreen("exam"); saveDraft(); ensureVoiceAuto();
   if(jumpQi!==undefined && jumpQi!==null) setTimeout(function(){ jumpToQuestion(jumpQi); },60);
@@ -3214,6 +3217,7 @@ function markedSectionIndices(t){
   return {indices:out, names:names};
 }
 function startExam(testId, type, questionIndices, opts){
+  if(exam && exam.timerId){ clearInterval(exam.timerId); exam.timerId=null; }
   var t = getTest(testId); if(!t) return;
   if(!t.answers.length){ openForm(t); toast(L("Add this test's answer key first.", "আগে এই টেস্টের উত্তরমালা যোগ করো।")); return; }
   var indices = questionIndices && questionIndices.length
@@ -3238,7 +3242,7 @@ function startExam(testId, type, questionIndices, opts){
     limitSec: limitSec,
     negative: (opts && typeof opts.negative === "boolean")
       ? opts.negative : effNegative(t),
-    endAt: limitSec ? Date.now() + limitSec*1000 : null,
+    endAt: limitSec ? Date.now() + Math.max(0, limitSec - ((draft&&draft.elapsedSec)||0))*1000 : null,
     timerId: null, warned: false
   };
   $("#exam-uni").textContent = uniDisplay(t.university) +
@@ -3261,16 +3265,21 @@ function startExam(testId, type, questionIndices, opts){
   $("#pause-overlay").hidden = true;
   renderNavigator();
   updateExamProgress();
-  if(!(exam.type==="main" && t.sections && t.sections.length)) showScreen("exam");
+  if(!(exam.type==="main" && t.sections && t.sections.length)){ showScreen("exam"); ensureVoiceAuto(); }
   tickTimer(); pushBackState();
   exam.timerId = setInterval(tickTimer, 250);
 }
 function answeredCount(){
-  return exam ? Object.keys(exam.answers).length : 0;
+  if(!exam) return 0;
+  var t=getTest(exam.testId);
+  return exam.indices.filter(function(qi){
+    return exam.answers[qi] && !(t && isNoKey(t.answers[qi]));
+  }).length;
 }
 function updateExamProgress(){
   if(!exam) return;
-  var total = exam.indices.length, done = answeredCount();
+  var _t=getTest(exam.testId);
+  var total = exam.indices.filter(function(qi){return !(_t&&isNoKey(_t.answers[qi]));}).length, done = answeredCount();
   $("#bar-count").textContent = L("Answered ", "উত্তর ") + bn(done) + "/" + bn(total) +
     (done<total ? L(" · " + bn(total-done) + " left", " · বাকি " + bn(total-done) + "টি")
                 : L(" · All answered", " · সব দেওয়া হয়েছে"));
@@ -3430,8 +3439,9 @@ $("#navigator").addEventListener("click", function(e){
 function pauseExam(){
   if(!exam || exam.paused) return;
   exam.paused = true; exam.pausedAt = Date.now();
+  voiceUserPaused = true;
   if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
-  stopRecognition();
+  stopRecognition(); updateVoiceButtons();
   $("#pause-overlay").hidden = false;
 }
 function resumeExam(){
@@ -3440,6 +3450,7 @@ function resumeExam(){
   exam.pausedMs += pausedFor;
   if(exam.endAt) exam.endAt += pausedFor;
   exam.paused = false;
+  voiceUserPaused = false;
   $("#pause-overlay").hidden = true;
   tickTimer(); ensureVoiceAuto();
 }
@@ -3535,6 +3546,7 @@ function submitExam(){
 }
 function quitExam(){
   stopVoiceAuto();
+  $("#submit-overlay").hidden=true;
   if(!exam) return;
   if(exam.type==="main"){
     saveDraft(); stopExamTimer(); exam=null;
@@ -3557,7 +3569,12 @@ function finishExam(auto, scope){
   var scopeIndices = exam.indices, scopeNames = null;
   if(scope==="marked" && exam.type==="main"){
     var mk = markedSectionIndices(t);
-    if(mk.indices.length){ scopeIndices = mk.indices; scopeNames = mk.names; }
+    if(!mk.indices.length){
+      toast(L("Nothing marked yet — mark at least one section first",
+              "এখনো কিছু দাগানো হয়নি — আগে অন্তত একটা সেকশন দাগাও"));
+      return;
+    }
+    scopeIndices = mk.indices; scopeNames = mk.names;
   }
   var userAnswers = scopeIndices.map(function(qi){ return exam.answers[qi] || null; });
   var keyAnswers  = scopeIndices.map(function(qi){ return t.answers[qi]; });
@@ -3582,7 +3599,9 @@ function finishExam(auto, scope){
     autoSubmitted: !!auto
   };
   state.attempts.push(attempt);
-  clearDraft(t.id); $("#submit-overlay").hidden=true;
+  if(exam.type==="main" && !scopeNames) clearDraft(t.id);
+  else if(exam.type==="main") saveDraft();
+  $("#submit-overlay").hidden=true; $("#pause-overlay").hidden=true;
   lastAttemptId = attempt.id;
   reviewFilter = "all";
   var wasRevision = exam.type === "revision";
@@ -3625,7 +3644,7 @@ function barsHtml(rows){
 
 function compareHtml(attempt){
   var same = state.attempts.filter(function(a){
-    return a.testId===attempt.testId && a.type===attempt.type;
+    return a.testId===attempt.testId && a.type===attempt.type && (a.scopeLabel||"")===(attempt.scopeLabel||"");
   });
   var idx = same.map(function(a){return a.id;}).indexOf(attempt.id);
   var prev = idx > 0 ? same[idx-1] : null;
@@ -3746,6 +3765,7 @@ function shareResult(){
   } else fallbackCopy();
 }
 function renderResult(attempt, celebrateNow){
+  setTimeout(updateVoiceButtons,0);
   var target = state.settings.target;
   var hit = attempt.percent >= target;
   var subs = subjectResults(attempt);
@@ -4217,7 +4237,7 @@ function exportBackup(){
   var data = {
     app: "model-test-omr", version: 2, exportedAt: new Date().toISOString(),
     tests: state.tests, attempts: state.attempts, settings: state.settings,
-    deletedIds: state.deletedIds
+    drafts: state.drafts || {}, deletedIds: state.deletedIds
   };
   var json = JSON.stringify(data, null, 2);
   var fname = "model-test-omr-backup-" + new Date().toISOString().slice(0,10) + ".json";
@@ -4384,6 +4404,7 @@ document.addEventListener("click", function(e){
   }
   if(action==="tab"){
     var tab = el.getAttribute("data-tab");
+    if(tab!=="result") stopVoiceAuto();
     renderAll(); showScreen(tab);
   }
   else if(action==="filter"){ state.filter = el.getAttribute("data-uni"); renderHome(); }
@@ -4563,27 +4584,45 @@ var BN_NUM_WORDS={"এক":1,"দুই":2,"তিন":3,"চার":4,"পা�
 "এগারো":11,"বারো":12,"তেরো":13,"চৌদ্দ":14,"পনেরো":15,"ষোলো":16,"সতেরো":17,"আঠারো":18,"উনিশ":19,"বিশ":20,
 "একুশ":21,"বাইশ":22,"তেইশ":23,"চব্বিশ":24,"পঁচিশ":25,"ছাব্বিশ":26,"সাতাশ":27,"আঠাশ":28,"ঊনত্রিশ":29,"ত্রিশ":30,
 "একত্রিশ":31,"বত্রিশ":32,"তেত্রিশ":33,"চৌত্রিশ":34,"পঁয়ত্রিশ":35,"ছত্রিশ":36,"সাঁইত্রিশ":37,"আটত্রিশ":38,"ঊনচল্লিশ":39,"চল্লিশ":40,
-"একচল্লিশ":41,"বিয়াল্লিশ":42,"তেতাল্লিশ":43,"চুয়াল্লিশ":44,"পঁয়তাল্লিশ":45,"ছেচল্লিশ":46,"সাতচল্লিশ":47,"আটচল্লিশ":48,"ঊনপঞ্চাশ":49,"পঞ্চাশ":50};
+"একচল্লিশ":41,"বিয়াল্লিশ":42,"তেতাল্লিশ":43,"চুয়াল্লিশ":44,"পঁয়তাল্লিশ":45,"ছেচল্লিশ":46,"সাতচল্লিশ":47,"আটচল্লিশ":48,"ঊনপঞ্চাশ":49,"পঞ্চাশ":50,
+"একান্ন":51,"বাহান্ন":52,"তিপ্পান্ন":53,"চুয়ান্ন":54,"পঞ্চান্ন":55,"ছাপ্পান্ন":56,"সাতান্ন":57,"আটান্ন":58,"ঊনষাট":59,"ষাট":60,
+"একষট্টি":61,"বাষট্টি":62,"তেষট্টি":63,"চৌষট্টি":64,"পঁয়ষট্টি":65,"ছেষট্টি":66,"সাতষট্টি":67,"আটষট্টি":68,"ঊনসত্তর":69,"সত্তর":70,
+"একাত্তর":71,"বাহাত্তর":72,"তিয়াত্তর":73,"চুয়াত্তর":74,"পঁচাত্তর":75,"ছিয়াত্তর":76,"সাতাত্তর":77,"আটাত্তর":78,"ঊনআশি":79,"আশি":80,
+"একাশি":81,"বিরাশি":82,"তিরাশি":83,"চুরাশি":84,"পঁচাশি":85,"ছিয়াশি":86,"সাতাশি":87,"আটাশি":88,"ঊননব্বই":89,"নব্বই":90,
+"একানব্বই":91,"বিরানব্বই":92,"তিরানব্বই":93,"চুরানব্বই":94,"পঁচানব্বই":95,"ছিয়ানব্বই":96,"সাতানব্বই":97,"আটানব্বই":98,"নিরানব্বই":99,"একশো":100};
 var BN_NUM_GEN={}; /* সাতের -> 7 */
 Object.keys(BN_NUM_WORDS).forEach(function(w){ BN_NUM_GEN[w+"ের"]=BN_NUM_WORDS[w]; BN_NUM_GEN[w+"র"]=BN_NUM_WORDS[w]; });
 BN_NUM_GEN["একর"]=1; BN_NUM_GEN["দুইয়ের"]=2; BN_NUM_GEN["তিনের"]=3; BN_NUM_GEN["চারের"]=4;
 function bnWordFor(n){ for(var w in BN_NUM_WORDS) if(BN_NUM_WORDS[w]===n) return w; return String(n); }
+function bnGenFor(n){
+  if(n===2) return "দুইয়ের"; if(n===3) return "তিনের"; if(n===4) return "চারের";
+  var w=bnWordFor(n);
+  return /ো$/.test(w) ? w+"র" : w+"ের";
+}
+var BN_NUM_VARIANTS={"উনত্রিশ":29,"উনচল্লিশ":39,"উনপঞ্চাশ":49,"সাইত্রিশ":37,"পচিশ":25,
+"পয়ত্রিশ":35,"পয়তাল্লিশ":45,"শাত":7,"সাট":7,"পাচ":5,"বাইস":22,"ত্রিস":30,"চাইর":4,"দুইটা":2};
 function voiceNorm(t){
   return String(t||"").toLowerCase()
     .replace(/[০-৯]/g,function(d){return BN_DIGITS.indexOf(d);})
-    .replace(/[।,?!]/g," ").replace(/\s+/g," ").trim();
+    .replace(/[।,?!\-.]/g," ")
+    .replace(/(\d)এর/g,"$1 এর").replace(/\s+/g," ").trim();
 }
 function parseNumToken(tok){
   if(/^\d+$/.test(tok)) return +tok;
+  if(["এ","বি","সি","ডি"].indexOf(tok)>=0) return null; /* option letters are not numbers */
   if(BN_NUM_WORDS[tok]) return BN_NUM_WORDS[tok];
   if(BN_NUM_GEN[tok]) return BN_NUM_GEN[tok];
-  /* fuzzy: strip common suffixes, prefix match */
   var base=tok.replace(/(ের|র|টা|টি|নম্বর)$/,"");
   if(BN_NUM_WORDS[base]) return BN_NUM_WORDS[base];
+  if(BN_NUM_VARIANTS[base]) return BN_NUM_VARIANTS[base];
+  if(BN_NUM_VARIANTS[tok]) return BN_NUM_VARIANTS[tok];
+  /* fuzzy only for genitive question-number forms (সাটের/ত্রিসের):
+     ordinary words (বাংলা, বাকি, তিনি) must never invent a number */
+  if(!/(ের|র)$/.test(tok)) return null;
   var best=null,bestScore=0;
   Object.keys(BN_NUM_WORDS).forEach(function(w){
     var score=0; for(var i=0;i<Math.min(w.length,base.length);i++){ if(w[i]===base[i]) score++; else break; }
-    if(score>=2 && score>bestScore){bestScore=score;best=BN_NUM_WORDS[w];}
+    if(score>=2 && score>=base.length-1 && score>bestScore){bestScore=score;best=BN_NUM_WORDS[w];}
   });
   return best;
 }
@@ -4629,7 +4668,7 @@ function updateVoiceButtons(){
   if(!voiceAuto || voiceUserPaused) voiceStatus("");
   Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
     b.classList.toggle("voice-on", !!(voiceAuto && !voiceUserPaused && !voiceDenied));
-    b.classList.toggle("voice-denied", !!voiceDenied);
+    b.classList.toggle("voice-denied", !!voiceDenied || voiceUserPaused);
     b.setAttribute("aria-pressed", (voiceAuto&&!voiceUserPaused)?"true":"false");
     b.title=voiceDenied?L("Tap to enable mic","মাইক চালু করতে চাপো"):
       (voiceAuto&&!voiceUserPaused?L("Listening — tap to pause","শুনছি — থামাতে চাপো"):L("Tap to listen","শুনতে চাপো"));
@@ -4787,10 +4826,13 @@ function handleVoiceAlternatives(alts){
   if(alts && alts[0]) voiceStatus(L("Heard: ","শুনলাম: ")+alts[0]);
   if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   /* try each alternative; first that parses to a clear action wins */
+  var sawAmbiguous=false;
   for(var i=0;i<alts.length;i++){
     var r=handleVoiceCommand(alts[i], true);
+    if(r==="ambiguous"){ sawAmbiguous=true; continue; }
     if(r && r!=="unknown"){ scheduleVoiceRestart(500); return r; }
   }
+  if(sawAmbiguous){ scheduleVoiceRestart(500); return "ambiguous"; }
   toast(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
   voiceStatus(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
   scheduleVoiceRestart(500);
@@ -4817,7 +4859,7 @@ function handleVoiceCommand(raw, quietUnknown){
   var t=exam?getTest(exam.testId):null;
   /* result questions */
   var att=state.attempts.filter(function(a){return a.id===lastAttemptId;})[0];
-  if(/কোনগুল|কোন গুল|কোনটা.*ভুল|ভুলগুল/.test(text) && att){
+  if(currentScreen==="result" && /কোনগুল|কোন গুল|কোনটা.*ভুল|ভুলগুল/.test(text) && att){
     var wrongs=[];
     att.indices.forEach(function(qi,i){
       if(!isNoKey(att.keyAnswers[i]) && att.userAnswers[i] && !keyAccepts(att.keyAnswers[i],att.userAnswers[i]))
@@ -4828,11 +4870,11 @@ function handleVoiceCommand(raw, quietUnknown){
     wrongs.forEach(function(wr){
       var sec=sectionOf(att.sections,wr.qi);
       var optNum="ABCD".indexOf(wr.key[0])+1;
-      speakBn((sec?sec.name+" ":"")+bnWordFor(displayQNum(att.sections,wr.qi))+"ের "+bnWordFor(optNum));
+      speakBn((sec?sec.name+" ":"")+bnGenFor(displayQNum(att.sections,wr.qi))+" "+bnWordFor(optNum));
     });
     return "wrong-list";
   }
-  if(/কয়টা ভুল|কতটা ভুল|ভুল কয়টা|ভুল কত|কয়টা সঠিক|কত পাইছ|কত পেয়েছ/.test(text) && att){
+  if(currentScreen==="result" && /কয়টা ভুল|কতটা ভুল|ভুল কয়টা|ভুল কত|কয়টা সঠিক|কত পাইছ|কত পেয়েছ/.test(text) && att){
     speakBn(bnWordFor(att.wrong)+"টা ভুল হয়েছে, "+bnWordFor(att.correct)+"টা সঠিক, "+bnWordFor(att.blank)+"টা ফাঁকা");
     toast(L("Wrong ","ভুল ")+bn(att.wrong)+L(" · Correct "," · সঠিক ")+bn(att.correct));
     return "wrong-count";
@@ -4841,14 +4883,16 @@ function handleVoiceCommand(raw, quietUnknown){
     if(!quietUnknown) toast(L("Open a test first","আগে একটা টেস্ট খোলো"));
     return "unknown";
   }
+  if(exam.paused && !/আবার শুরু|চালু করো|রিজিউম/.test(text)) return "unknown";
   /* submit choice when sheet open */
   if(!$("#submit-overlay").hidden){
+    if(/না|থাক|আরো|আরও|বাতিল/.test(text)){ $("#submit-overlay").hidden=true; return "submit-cancel"; }
     if(/ফুল|সবগুল|পুরো/.test(text)){ finishExam(false,"full"); return "submit-full"; }
     if(/দাগানো|শুধু/.test(text)){ finishExam(false,"marked"); return "submit-marked"; }
-    if(/না|থাক|আরো|আরও/.test(text)){ $("#submit-overlay").hidden=true; return "submit-cancel"; }
+    return "unknown";
   }
   if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল/.test(text)){ submitExam(); voiceStatus(L("Full test result, or only marked sections?","ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?")); return "submit"; }
-  if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি/.test(text)){
+  if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি|বাকি কয়টা|কোনগুলো বাকি|কোনগুলা বাকি/.test(text)){
     if(currentScreen==="sections"){ /* enter first section then menu */ enterSection(0); }
     renderNavigator(); openNavigator(); return "remaining";
   }
@@ -4857,17 +4901,21 @@ function handleVoiceCommand(raw, quietUnknown){
     renderNavigator(); openNavigator(); return "flagged-list";
   }
   if(/ফ্ল্যাগ|পতাকা দাও|পতাকা রাখ/.test(text)){
-    var fq=(exam.lastQi!==undefined&&exam.lastQi!==null)?exam.lastQi:exam.indices[0];
+    if(exam.lastQi===undefined||exam.lastQi===null){
+      toast(L("Mark one first, then say flag","আগে একটা দাগাও, তারপর ফ্ল্যাগ বলো"));
+      return "flag-none";
+    }
+    var fq=exam.lastQi;
     exam.flags[fq]=true; saveDraft(); renderNavigator();
     if(currentScreen==="exam") enterSection(exam.viewSection==="all"?0:exam.viewSection);
     toast("⚑ "+qLabel(t.sections,fq)); return "flag";
   }
-  if(/বিরতি|পজ|থামো/.test(text)){ pauseExam(); return "pause"; }
+  if(/বিরতি|পজ/.test(text) || (/থামো/.test(text) && !/থামো না/.test(text))){ pauseExam(); return "pause"; }
   if(/আবার শুরু|চালু করো|রিজিউম/.test(text)){ resumeExam(); return "resume"; }
   if(/সেকশনগুল|সেকশনে ফির|বাইরে যাও/.test(text) && exam.type==="main"){ saveDraft(); renderSectionPage(); return "sections"; }
-  if(/হোমে যাও|হোম/.test(text)){ quitExam(); return "home"; }
+  if(/হোমে যাও|হোমে ফির|বাড়ি যাও/.test(text)){ quitExam(); return "home"; }
   /* section switch */
-  if(t && exam.type==="main" && /যাও|সেকশন|খোলো|ঢুকো|নাও/.test(text)){
+  if(t && exam.type==="main" && (/যাও|সেকশন|খোলো|ঢুকো|নাও/.test(text) || /^(বাংলা|ইংরেজি|ইংলিশ|জিকে|সাধারণ জ্ঞান|আইকিউ)$/.test(text))){
     var si=voiceSectionIndex(t,text);
     if(si>=0){ enterSection(si); toast(subjDisplay(examSections(t)[si].name)); return "section"; }
   }
@@ -4881,7 +4929,7 @@ function handleVoiceCommand(raw, quietUnknown){
   if(/(^| )সি( |$)/.test(text)) letterOpt=3;
   if(/(^| )ডি( |$)/.test(text)) letterOpt=4;
   if(nums.length>=2 || (nums.length===1 && letterOpt)){
-    var qnum=nums[0], opt=letterOpt||nums[1];
+    var qnum=nums[0], opt=(nums.length>=2?nums[1]:letterOpt);
     if(opt>=1&&opt<=4){
       var secs=examSections(t);
       var cur=(exam.viewSection===null||exam.viewSection==="all")?null:secs[exam.viewSection];
@@ -4903,7 +4951,7 @@ function handleVoiceCommand(raw, quietUnknown){
           return "ambiguous";
         }
       }
-      if(qi!==null && qi>=0 && qi<t.answers.length){
+      if(qi!==null && qi>=0 && qi<t.answers.length && exam.indices.indexOf(qi)>=0){
         exam.answers[qi]="ABCD"[opt-1]; exam.lastQi=qi;
         saveDraft();
         var vrow=document.querySelector('.omr-row[data-row="'+qi+'"]');
@@ -4939,13 +4987,15 @@ showScreen("home");
 
 /* Android back button/gesture (APK only) */
 window.handleSystemBack = function(){
+  if(!$("#submit-overlay").hidden){ $("#submit-overlay").hidden=true; return true; }
+  if(!$("#preexam-overlay").hidden){ closePreExam(); return true; }
   if(!$("#overlay").hidden){ hideModal(); return true; }
   if(!$("#navigator").hidden){ closeNavigator(); return true; }
-  if(exam && !$("#screen-exam").hidden){
+  if(exam && (!$("#screen-exam").hidden || !$("#screen-sections").hidden)){
     if(exam.paused) resumeExam();
     quitExam(); return true;
   }
-  if($("#screen-home").hidden){ renderAll(); showScreen("home"); return true; }
+  if($("#screen-home").hidden){ stopVoiceAuto(); renderAll(); showScreen("home"); return true; }
   return false;
 };
 </script>
