@@ -1506,6 +1506,7 @@
       <div class="timer" id="sections-timer">00:00</div></div>
     </div>
     <div class="exam-bar-btns">
+      <button type="button" class="btn ghost" data-action="voice-mic">🎤 <span data-bn="ভয়েস">Voice</span></button>
       <button type="button" class="btn ghost" data-action="exam-pause" data-bn="বিরতি">Pause</button>
       <button type="button" class="btn" data-action="exam-submit" data-bn="Final Submit">Final Submit</button>
     </div></div>
@@ -1525,6 +1526,7 @@
           <div class="bar-sub" id="exam-uni"></div>
           <div class="bar-count" id="bar-count"></div>
         </div>
+        <button type="button" class="menu-btn-top" data-action="voice-mic" aria-label="Voice">🎤</button>
         <button type="button" class="menu-btn-top" data-action="toggle-navigator" id="nav-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="Menu">☰</button>
       </div>
       <div class="progress-track bar-progress"><div class="progress-fill" id="progress-fill"></div></div>
@@ -3446,7 +3448,7 @@ $("#omr-sheet").addEventListener("click", function(e){
     b.classList.toggle("selected", sel);
     b.setAttribute("aria-pressed", sel ? "true" : "false");
   });
-  row.classList.toggle("answered", !!exam.answers[q]);
+  exam.lastQi=+q; row.classList.toggle("answered", !!exam.answers[q]);
   updateExamProgress();
   saveDraft(); renderNavigator();
 });
@@ -3697,7 +3699,7 @@ function renderResult(attempt, celebrateNow){
   var weakest = null;
   subs.forEach(function(s){ if(!weakest || s.percent<weakest.percent) weakest = s; });
 
-  var html = '<div class="card result-score">' +
+  var html = '<button type="button" class="btn big" data-action="voice-mic" style="margin-bottom:.6rem">🎤 ' + L("Ask by voice — how many wrong?","ভয়েসে জিজ্ঞেস করো — কয়টা ভুল হইছে") + '</button>' + '<div class="card result-score">' +
     '<span class="badge">' + esc(uniDisplay(attempt.university)) +
       (attempt.unit ? " · " + esc(unitDisplay(attempt.unit)) : "") + '</span>' +
     (attempt.type==="revision"
@@ -4363,6 +4365,7 @@ document.addEventListener("click", function(e){
     var qi=+el.getAttribute("data-qi"), tt=getTest(exam.testId);
     closeNavigator(); enterSection(sectionIndexOfQi(tt,qi), qi);
   }
+  else if(action==="voice-mic"){ startVoice(); }
   else if(action==="submit-cancel"){ $("#submit-overlay").hidden=true; }
   else if(action==="submit-scope"){ finishExam(false, el.getAttribute("data-scope")); }
   else if(action==="preexam-cancel"){ closePreExam(); }
@@ -4501,6 +4504,209 @@ window.addEventListener("popstate", function(){
   }
   if(exam && currentScreen==="sections"){ quitExam(); return; }
 });
+
+/* ================= voice assistant (rule-based, tolerant) ================= */
+var BN_NUM_WORDS={"এক":1,"দুই":2,"তিন":3,"চার":4,"পাঁচ":5,"ছয়":6,"সাত":7,"আট":8,"নয়":9,"দশ":10,
+"এগারো":11,"বারো":12,"তেরো":13,"চৌদ্দ":14,"পনেরো":15,"ষোলো":16,"সতেরো":17,"আঠারো":18,"উনিশ":19,"বিশ":20,
+"একুশ":21,"বাইশ":22,"তেইশ":23,"চব্বিশ":24,"পঁচিশ":25,"ছাব্বিশ":26,"সাতাশ":27,"আঠাশ":28,"ঊনত্রিশ":29,"ত্রিশ":30,
+"একত্রিশ":31,"বত্রিশ":32,"তেত্রিশ":33,"চৌত্রিশ":34,"পঁয়ত্রিশ":35,"ছত্রিশ":36,"সাঁইত্রিশ":37,"আটত্রিশ":38,"ঊনচল্লিশ":39,"চল্লিশ":40,
+"একচল্লিশ":41,"বিয়াল্লিশ":42,"তেতাল্লিশ":43,"চুয়াল্লিশ":44,"পঁয়তাল্লিশ":45,"ছেচল্লিশ":46,"সাতচল্লিশ":47,"আটচল্লিশ":48,"ঊনপঞ্চাশ":49,"পঞ্চাশ":50};
+var BN_NUM_GEN={}; /* সাতের -> 7 */
+Object.keys(BN_NUM_WORDS).forEach(function(w){ BN_NUM_GEN[w+"ের"]=BN_NUM_WORDS[w]; BN_NUM_GEN[w+"র"]=BN_NUM_WORDS[w]; });
+BN_NUM_GEN["একর"]=1; BN_NUM_GEN["দুইয়ের"]=2; BN_NUM_GEN["তিনের"]=3; BN_NUM_GEN["চারের"]=4;
+function bnWordFor(n){ for(var w in BN_NUM_WORDS) if(BN_NUM_WORDS[w]===n) return w; return String(n); }
+function voiceNorm(t){
+  return String(t||"").toLowerCase()
+    .replace(/[০-৯]/g,function(d){return BN_DIGITS.indexOf(d);})
+    .replace(/[।,?!]/g," ").replace(/\s+/g," ").trim();
+}
+function parseNumToken(tok){
+  if(/^\d+$/.test(tok)) return +tok;
+  if(BN_NUM_WORDS[tok]) return BN_NUM_WORDS[tok];
+  if(BN_NUM_GEN[tok]) return BN_NUM_GEN[tok];
+  /* fuzzy: strip common suffixes, prefix match */
+  var base=tok.replace(/(ের|র|টা|টি|নম্বর)$/,"");
+  if(BN_NUM_WORDS[base]) return BN_NUM_WORDS[base];
+  var best=null,bestScore=0;
+  Object.keys(BN_NUM_WORDS).forEach(function(w){
+    var score=0; for(var i=0;i<Math.min(w.length,base.length);i++){ if(w[i]===base[i]) score++; else break; }
+    if(score>=2 && score>bestScore){bestScore=score;best=BN_NUM_WORDS[w];}
+  });
+  return best;
+}
+function speakBn(text){
+  try{
+    if(window.AndroidBridge && AndroidBridge.speak){ AndroidBridge.speak(text); return true; }
+  }catch(e){}
+  try{
+    if(window.speechSynthesis){
+      var u=new SpeechSynthesisUtterance(text); u.lang="bn-BD"; u.rate=0.82;
+      var v=speechSynthesis.getVoices().filter(function(x){return /^bn/i.test(x.lang);})[0];
+      if(v) u.voice=v;
+      speechSynthesis.speak(u); return true;
+    }
+  }catch(e){}
+  toast(text); return false;
+}
+var voiceListening=false;
+function startVoice(){
+  try{
+    if(window.AndroidBridge && AndroidBridge.startVoice){
+      toast(L("Listening… say it","শুনছি… বলো")); AndroidBridge.startVoice(); return;
+    }
+  }catch(e){}
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    toast(L("Voice needs the updated app (v1.5) — this browser/WebView has no speech recognition.",
+            "ভয়েসের জন্য আপডেটেড অ্যাপ (v1.5) লাগবে — এই ব্রাউজার/WebView-তে ভয়েস চেনার ব্যবস্থা নেই।"));
+    return;
+  }
+  var rec=new SR(); rec.lang="bn-BD"; rec.interimResults=false; rec.maxAlternatives=5;
+  voiceListening=true; toast(L("Listening… say it","শুনছি… বলো"));
+  rec.onresult=function(ev){
+    var alts=[]; var res=ev.results[0];
+    for(var i=0;i<res.length;i++) alts.push(res[i].transcript);
+    handleVoiceAlternatives(alts);
+  };
+  rec.onerror=function(){ toast(L("Could not hear — try again","শোনা যায়নি — আবার বলো")); };
+  rec.onend=function(){ voiceListening=false; };
+  try{ rec.start(); }catch(e){ toast(L("Could not start mic","মাইক চালু করা যায়নি")); }
+}
+function handleVoiceAlternatives(alts){
+  /* try each alternative; first that parses to a clear action wins */
+  for(var i=0;i<alts.length;i++){
+    var r=handleVoiceCommand(alts[i], true);
+    if(r && r!=="unknown") return r;
+  }
+  toast(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
+  speakBn("বুঝতে পারিনি, আবার বলো");
+  return "unknown";
+}
+function voiceSectionIndex(t, text){
+  var secs=examSections(t);
+  var aliases=[["বাংলা"],["ইংরেজি","ইংলিশ","english"],["জিকে","সাধারণ জ্ঞান","সাধারণ","gk"],
+    ["আইকিউ","যৌক্তিক","লজিক"],["বিষয়ভিত্তিক","সাবজেক্টিভ","বিষয়"]];
+  for(var i=0;i<secs.length;i++){
+    var name=secs[i].name;
+    if(text.indexOf(name)>=0) return i;
+    for(var a=0;a<aliases.length;a++){
+      var hit=aliases[a].some(function(w){return text.indexOf(w)>=0;});
+      if(hit && aliases[a].some(function(w){return name.indexOf(w)>=0 || (w==="জিকে"&&name.indexOf("সাধারণ")>=0) || (w==="আইকিউ"&&name.indexOf("যৌক্তিক")>=0);}))
+        return i;
+    }
+  }
+  return -1;
+}
+function handleVoiceCommand(raw, quietUnknown){
+  var text=voiceNorm(raw);
+  if(!text) return "unknown";
+  var t=exam?getTest(exam.testId):null;
+  /* result questions */
+  var att=state.attempts.filter(function(a){return a.id===lastAttemptId;})[0];
+  if(/কোনগুল|কোন গুল|কোনটা.*ভুল|ভুলগুল/.test(text) && att){
+    var wrongs=[];
+    att.indices.forEach(function(qi,i){
+      if(!isNoKey(att.keyAnswers[i]) && att.userAnswers[i] && !keyAccepts(att.keyAnswers[i],att.userAnswers[i]))
+        wrongs.push({qi:qi,key:att.keyAnswers[i]});
+    });
+    if(!wrongs.length){ speakBn("কোনো ভুল হয়নি"); return "wrong-list"; }
+    speakBn("মোট "+bnWordFor(wrongs.length)+"টা ভুল হয়েছে");
+    wrongs.forEach(function(wr){
+      var sec=sectionOf(att.sections,wr.qi);
+      var optNum="ABCD".indexOf(wr.key[0])+1;
+      speakBn((sec?sec.name+" ":"")+bnWordFor(displayQNum(att.sections,wr.qi))+"ের "+bnWordFor(optNum));
+    });
+    return "wrong-list";
+  }
+  if(/কয়টা ভুল|কতটা ভুল|ভুল কয়টা|ভুল কত|কয়টা সঠিক|কত পাইছ|কত পেয়েছ/.test(text) && att){
+    speakBn(bnWordFor(att.wrong)+"টা ভুল হয়েছে, "+bnWordFor(att.correct)+"টা সঠিক, "+bnWordFor(att.blank)+"টা ফাঁকা");
+    toast(L("Wrong ","ভুল ")+bn(att.wrong)+L(" · Correct "," · সঠিক ")+bn(att.correct));
+    return "wrong-count";
+  }
+  if(!exam){
+    if(!quietUnknown) toast(L("Open a test first","আগে একটা টেস্ট খোলো"));
+    return "unknown";
+  }
+  /* submit choice when sheet open */
+  if(!$("#submit-overlay").hidden){
+    if(/ফুল|সবগুল|পুরো/.test(text)){ finishExam(false,"full"); return "submit-full"; }
+    if(/দাগানো|শুধু/.test(text)){ finishExam(false,"marked"); return "submit-marked"; }
+    if(/না|থাক|আরো|আরও/.test(text)){ $("#submit-overlay").hidden=true; return "submit-cancel"; }
+  }
+  if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল/.test(text)){ submitExam(); speakBn("ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?"); return "submit"; }
+  if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি/.test(text)){
+    if(currentScreen==="sections"){ /* enter first section then menu */ enterSection(0); }
+    renderNavigator(); openNavigator(); return "remaining";
+  }
+  if(/ফ্ল্যাগগুল|ফ্ল্যাগ করা|পতাকা.*দেখ|ফ্ল্যাগ.*দেখ/.test(text)){
+    if(currentScreen==="sections") enterSection(0);
+    renderNavigator(); openNavigator(); return "flagged-list";
+  }
+  if(/ফ্ল্যাগ|পতাকা দাও|পতাকা রাখ/.test(text)){
+    var fq=(exam.lastQi!==undefined&&exam.lastQi!==null)?exam.lastQi:exam.indices[0];
+    exam.flags[fq]=true; saveDraft(); renderNavigator();
+    if(currentScreen==="exam") enterSection(exam.viewSection==="all"?0:exam.viewSection);
+    toast("⚑ "+qLabel(t.sections,fq)); return "flag";
+  }
+  if(/বিরতি|পজ|থামো/.test(text)){ pauseExam(); return "pause"; }
+  if(/আবার শুরু|চালু করো|রিজিউম/.test(text)){ resumeExam(); return "resume"; }
+  if(/সেকশনগুল|সেকশনে ফির|বাইরে যাও/.test(text) && exam.type==="main"){ saveDraft(); renderSectionPage(); return "sections"; }
+  if(/হোমে যাও|হোম/.test(text)){ quitExam(); return "home"; }
+  /* section switch */
+  if(t && exam.type==="main" && /যাও|সেকশন|খোলো|ঢুকো|নাও/.test(text)){
+    var si=voiceSectionIndex(t,text);
+    if(si>=0){ enterSection(si); toast(subjDisplay(examSections(t)[si].name)); return "section"; }
+  }
+  /* answer: সাতের চার / 7 এর 4 / সাত নম্বর চার */
+  var toks=text.split(" ").filter(function(x){return x && ["নম্বর","নাম্বার","এর","টা","টি"].indexOf(x)<0;});
+  var nums=toks.map(parseNumToken).filter(function(n){return n!==null&&n!==undefined;});
+  /* option letters এ বি সি ডি */
+  var letterOpt=null;
+  if(/(^| )এ( |$)/.test(text)) letterOpt=1;
+  if(/(^| )বি( |$)/.test(text)) letterOpt=2;
+  if(/(^| )সি( |$)/.test(text)) letterOpt=3;
+  if(/(^| )ডি( |$)/.test(text)) letterOpt=4;
+  if(nums.length>=2 || (nums.length===1 && letterOpt)){
+    var qnum=nums[0], opt=letterOpt||nums[1];
+    if(opt>=1&&opt<=4){
+      var secs=examSections(t);
+      var cur=(exam.viewSection===null||exam.viewSection==="all")?null:secs[exam.viewSection];
+      var qi=null;
+      if(cur){
+        var cand=cur.start-1+(qnum-sectionDisplayStart(cur));
+        if(cand>=cur.start-1 && cand<cur.end) qi=cand;
+      } else {
+        /* on section page: use first section containing qnum, ask via toast if ambiguous across sections */
+        var matches=secs.filter(function(sec){
+          var c=sec.start-1+(qnum-sectionDisplayStart(sec));
+          return c>=sec.start-1&&c<sec.end;
+        });
+        if(matches.length===1){ enterSection(secs.indexOf(matches[0])); cur=matches[0];
+          qi=cur.start-1+(qnum-sectionDisplayStart(cur)); }
+        else if(matches.length>1){
+          toast(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
+          speakBn("কোন সেকশন? আগে সেকশনের নাম বলো");
+          return "ambiguous";
+        }
+      }
+      if(qi!==null && qi>=0 && qi<t.answers.length){
+        exam.answers[qi]="ABCD"[opt-1]; exam.lastQi=qi;
+        saveDraft();
+        if(currentScreen==="exam" && exam.viewSection!=="all") enterSection(exam.viewSection, qi);
+        else { renderExamRows(exam.indices); updateExamProgress(); renderNavigator(); }
+        toast(qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]);
+        return "answer";
+      }
+      toast(L("Question "+bn(qnum)+" is not in this section","এই সেকশনে "+bn(qnum)+" নম্বর প্রশ্ন নেই"));
+      return "ambiguous";
+    }
+  }
+  if(!quietUnknown){ toast(L("Did not understand: ","বুঝতে পারিনি: ")+raw); }
+  return "unknown";
+}
+window.handleVoiceCommand=handleVoiceCommand;
+window.handleVoiceAlternatives=handleVoiceAlternatives;
+
 bindSettings();
 applySettings();
 applyLanguage();
