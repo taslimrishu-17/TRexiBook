@@ -1314,7 +1314,7 @@
 .voice-popup-close{position:absolute;top:.7rem;right:.7rem;width:2.6rem;height:2.6rem;border-radius:50%;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:1.15rem;cursor:pointer}
 .voice-popup-title{font-weight:700;font-size:1.05rem;margin:.1rem 0 .8rem}
 .voice-transcript{min-height:3.2rem;display:flex;align-items:center;justify-content:center;font-size:1.25rem;font-weight:600;line-height:1.45;padding:.6rem .8rem;border-radius:1rem;background:var(--teal-soft);word-break:break-word}
-.voice-result{min-height:2.6rem;display:flex;align-items:center;justify-content:center;font-size:1.05rem;font-weight:600;color:var(--teal-dark);padding:.45rem .6rem;line-height:1.45}
+.voice-result{min-height:2.6rem;display:flex;align-items:center;justify-content:center;font-size:1.05rem;font-weight:600;color:var(--teal-dark);padding:.45rem .6rem;line-height:1.45;white-space:pre-line;max-height:38vh;overflow-y:auto}
 .voice-state{color:var(--muted);font-size:.9rem;margin:.2rem 0 .9rem}
 .voice-countdown{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.95rem;font-weight:600;margin:.2rem 0 .7rem;min-height:1.2em}
 .voice-big-mic{width:6.5rem;height:6.5rem;border-radius:50%;border:none;background:var(--teal);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 10px 28px rgba(0,0,0,.28);-webkit-tap-highlight-color:transparent}
@@ -1441,7 +1441,7 @@
 
     <div class="card set-group">
       <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4z"/><path d="M18.5 15l.8 2.2L21.5 18l-2.2.8-.8 2.2-.8-2.2L15.5 18l2.2-.8z"/></svg></span><div><h2 data-bn="AI অ্যাসিস্ট্যান্ট">AI Assistant</h2>
-        <p data-bn="মাইকে একবার চাপ দিলে ভয়েস ৫ মিনিট অন থাকবে — এই সময়ে যতবার খুশি বলো, যেভাবেই বলো AI বুঝে কাজ করবে, নির্দিষ্ট কমান্ড মুখস্থ লাগবে না। ৫ মিনিট শেষে নিজে বন্ধ হয়ে যাবে; বড় মাইকে আবার চাপ দিলে আরও ৫ মিনিট।">Tap the mic once and voice stays on for 5 minutes — say as many commands as you like in that time, however you phrase them, the AI understands. After 5 minutes it stops by itself; tap the big mic again for 5 more minutes.</p></div></div>
+        <p data-bn="মাইকে একবার চাপ দিলে ভয়েস ৫ মিনিট টানা অন থাকবে, কলের মতো — মাঝখানে বন্ধ-চালু হবে না। তুমি বলতে থাকো, AI চুপচাপ শুনে দাগিয়ে/কাজ করে যাবে, মুখে কিছু বলবে না; যা শুনল আর যা করল পপআপে দেখাবে। ৫ মিনিট শেষে নিজে বন্ধ হয়ে যাবে; বড় মাইকে আবার চাপ দিলে আরও ৫ মিনিট।">Tap the mic once and voice stays continuously on for 5 minutes, like a call — no off/on cycling. Keep speaking; the AI silently listens and marks/acts, never speaks back; what it heard and did shows in the popup. After 5 minutes it stops by itself; tap the big mic again for 5 more minutes.</p></div></div>
       <div class="set-row">
         <div class="grow"><div class="t" data-bn="AI চালু">AI on</div>
           <div class="d" data-bn="চালু থাকলে ভয়েসে যেকোনোভাবে বললেই বুঝবে। বন্ধ থাকলে শুধু নির্দিষ্ট কমান্ড চলবে।">When on, free-form voice works. When off, only fixed voice commands work.</div></div>
@@ -1462,7 +1462,7 @@
                aria-label="Gemini model name" data-bn-aria="Gemini মডেলের নাম" />
       </div>
       <p class="muted small ai-help" style="margin:.4rem 0 .6rem"
-         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে মাইকে চাপ দিয়ে যা বলবে, শুধু সেই কথার লেখাটুকু Gemini-তে যাবে বোঝার জন্য; key না থাকলে কিছুই কোথাও যায় না। ভয়েস সবসময় অন থাকে না — মাইকে একবার চাপ দিলে ৫ মিনিট শুনবে, তারপর নিজে বন্ধ হয়ে যাবে।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the text of what you say after tapping the mic is sent to Gemini to understand it; without a key nothing leaves the phone. Voice is never always on — one tap listens for 5 minutes, then it stops by itself.</p>
+         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে ৫ মিনিটের মধ্যে তুমি যা যা বলবে, শুধু সেই কথাগুলোর অডিও Gemini-তে যাবে বোঝার জন্য; key না থাকলে কিছুই কোথাও যায় না, তবে তখন কলের মতো টানা শোনা যাবে না। ভয়েস সবসময় অন থাকে না — মাইকে একবার চাপ দিলে ৫ মিনিট টানা শুনবে, তারপর নিজে বন্ধ হয়ে যাবে।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the audio of what you say inside the 5 minutes is sent to Gemini to understand it; without a key nothing leaves the phone, but call-like continuous listening is not possible then. Voice is never always on — one tap listens continuously for 5 minutes, then it stops by itself.</p>
       <div class="data-btns">
         <button type="button" class="btn ghost" id="ai-clear-key" data-bn="key মুছে ফেলো">Remove key</button>
       </div>
@@ -4852,21 +4852,47 @@ function aiInterpretAudio(wavB64){
    the next thing he says is never lost. */
 var aiAudioFailed = false, audioBusy = false, audioQueue = [],
     audioSeenIds = {}, lastAudioActionKey = "", lastAudioActionAt = 0;
+/* Call-like listening inside the 5-minute window (his diagnosis
+   30 Dec 2026): the SpeechRecognizer cycles off/on every 2-3s to
+   check if he spoke, and speech during the off gaps is lost. So
+   with a Gemini key the window uses CONTINUOUS AudioRecord capture
+   (VadEngine pre-roll, mic never cycles) and each utterance goes to
+   Gemini audio+intent. The recognizer is only the no-key fallback. */
+var voiceCaptureMode = false;
+function voiceBridgeVersion(){
+  try{ return (window.AndroidBridge && AndroidBridge.voiceVersion)
+    ? AndroidBridge.voiceVersion() : 0; }catch(e){ return 0; }
+}
+function voiceWantCapture(){
+  return !!(aiReady() && !aiAudioFailed && voiceBridgeVersion() >= 25 &&
+            window.AndroidBridge && AndroidBridge.setAiAudio);
+}
 function syncVoiceMode(resetFailed){
-  /* Tap-to-talk (his choice): continuous AudioRecord capture is OFF.
-     One mic tap = one recognizer session, then listening stops. */
-  try{
-    if(window.AndroidBridge && AndroidBridge.setAiAudio)
-      AndroidBridge.setAiAudio(false);
-  }catch(e){}
+  if(resetFailed) aiAudioFailed = false;
+  /* Settings changed while the window is open: switch engine live. */
+  if(voiceWindowActive()){
+    var want = voiceWantCapture();
+    if(want !== voiceCaptureMode){
+      stopRecognition();
+      voiceCaptureMode = want;
+      startVoice(true);
+    }
+  }
 }
 window.syncVoiceMode = syncVoiceMode;
 window.onVoiceAudioFallback = function(){
+  /* Continuous capture unavailable on this phone: honest status,
+     recognizer fallback inside the same window. */
   aiAudioFailed = true;
-  voiceStatus(L("Voice service reconnecting…","ভয়েস সার্ভিস আবার যোগ হচ্ছে…"));
+  voiceCaptureMode = false;
+  voiceListening = false;
+  voiceStatus(L("Continuous listening unavailable here — using tap listening instead.",
+                "এই ফোনে টানা শোনা যাচ্ছে না — এখন ট্যাপ-শোনা চলছে।"));
+  updateVoiceButtons();
+  rearmVoiceSoon(200);
 };
 window.onVoiceAudioUtterance = function(id, wavB64){
-  return; /* tap-to-talk: continuous capture disabled, ignore audio */
+  if(!voiceWindowActive()) return; /* window closed/expired: ignore */
   if(audioSeenIds[id]) return;               /* one utterance, one action */
   audioSeenIds[id] = true;
   if(!aiReady()) return;
@@ -4883,9 +4909,9 @@ function processAudioQueue(){
     if(act){
       var done = false;
       if(act.transcript){
+        if(voicePopupOpen) voicePopupTranscript(act.transcript);
         var r = handleVoiceCommand(act.transcript, true);
         if(r && r !== "unknown" && r !== "ambiguous") done = true;
-        else voiceStatus(act.transcript);
       }
       if(!done){
         var key = [act.action, act.section, act.question, act.option,
@@ -4917,8 +4943,14 @@ function processAudioQueue(){
        voice keeps working instead of going silent. */
     aiAudioFailed = true;
     audioQueue = [];
-    try{ if(window.AndroidBridge && AndroidBridge.startRecognizerFallback)
-      AndroidBridge.startRecognizerFallback(); }catch(e){}
+    if(voiceCaptureMode){
+      voiceCaptureMode = false;
+      voiceListening = false;
+      try{ if(window.AndroidBridge && AndroidBridge.startRecognizerFallback)
+        AndroidBridge.startRecognizerFallback(); }catch(e){}
+      updateVoiceButtons();
+      rearmVoiceSoon(200);
+    }
   });
 }
 function aiResolveSection(t, act){
@@ -5115,34 +5147,13 @@ function parseNumToken(tok){
   });
   return best;
 }
-var voiceSpeakSeq=0;
+/* Silent assistant (his order 30 Dec 2026): the AI listens and does
+   the work, it NEVER speaks back. Replies (wrong count/list,
+   clarification) are shown visually in the popup only. No TTS. */
 function speakBn(text){
   if(voicePopupOpen) voicePopupResult(text);
-  voiceSpeaking++;
-  var seq=++voiceSpeakSeq;
-  /* watchdog: if the native TTS callback never arrives, do not let
-     voiceSpeaking block listening forever */
-  setTimeout(function(){
-    if(seq===voiceSpeakSeq && voiceSpeaking>0){
-      voiceSpeaking=0;
-      rearmVoiceSoon(150);
-    }
-  },Math.min(40000,5000+String(text||"").length*220));
-  pauseRecognitionForSpeech();
-  try{
-    if(window.AndroidBridge && AndroidBridge.speak){ AndroidBridge.speak(text); return true; }
-  }catch(e){}
-  try{
-    if(window.speechSynthesis){
-      var u=new SpeechSynthesisUtterance(text); u.lang="bn-BD"; u.rate=0.82;
-      var v=speechSynthesis.getVoices().filter(function(x){return /^bn/i.test(x.lang);})[0];
-      if(v) u.voice=v;
-      u.onend=u.onerror=function(){ onVoiceSpeakingDone(); };
-      speechSynthesis.speak(u); return true;
-    }
-  }catch(e){}
-  voiceSpeaking=Math.max(0,voiceSpeaking-1);
-  toast(text); return false;
+  else toast(text);
+  return true;
 }
 var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
     voiceSpeaking=0, voiceRestartTimer=null, voiceDenied=false,
@@ -5150,10 +5161,11 @@ var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
     voiceWatchdog=null, voiceOldApkToastShown=false;
 var voiceStatusTimer=null;
 var voicePopupOpen=false;
-/* One tap = 5-minute listening window (his order 30 Dec 2026):
-   inside the window commands keep working without re-tapping —
-   silent re-arm after every command/error; big-mic tap extends
-   back to 5:00; expiry or closing the popup stops listening. */
+/* One tap = 5-minute CALL-LIKE window (his orders 30 Dec 2026):
+   with a Gemini key the mic captures continuously for the whole
+   window — never cycles off, hears and acts, hears and acts.
+   Without a key the recognizer fallback re-arms inside the window.
+   Big-mic tap extends back to 5:00; expiry/close stops capture. */
 var VOICE_WINDOW_MS=5*60*1000;
 var voiceWindowUntil=0, voiceWindowTimer=null, voiceRearmTimer=null;
 function voiceWindowActive(){ return voicePopupOpen && Date.now()<voiceWindowUntil; }
@@ -5183,6 +5195,7 @@ function clearVoiceWindow(){
 }
 function expireVoiceWindow(){
   clearVoiceWindow();
+  voiceCaptureMode=false;
   stopRecognition(); updateVoiceButtons();
   if(voicePopupOpen){
     voicePopupResult(L("5 minutes over — voice stopped. Tap the big mic to start again.",
@@ -5190,6 +5203,7 @@ function expireVoiceWindow(){
   }
 }
 function rearmVoiceSoon(delay){
+  if(voiceCaptureMode) return; /* capture never stops: nothing to re-arm */
   if(!voiceWindowActive()) return;
   if(voiceRearmTimer) clearTimeout(voiceRearmTimer);
   voiceRearmTimer=setTimeout(function(){
@@ -5216,6 +5230,7 @@ function openVoicePopup(){
 }
 function closeVoicePopup(){
   clearVoiceWindow();
+  voiceCaptureMode=false;
   voicePopupOpen=false;
   var p=document.getElementById("voice-popup");
   if(p) p.hidden=true;
@@ -5258,10 +5273,12 @@ function voicePartialMarkKey(text){
   return "";
 }
 window.onVoiceSpeechStart=function(){
-  /* Instant feedback the moment he starts speaking: mic pulses. */
+  /* Instant feedback the moment he starts speaking: mic lights.
+     Capture mode: stays lit until speech end. Fallback: brief pulse. */
   Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
     b.classList.add("voice-hearing");
-    setTimeout(function(){ b.classList.remove("voice-hearing"); },1200);
+    if(!voiceCaptureMode)
+      setTimeout(function(){ b.classList.remove("voice-hearing"); },1200);
   });
 };
 window.onVoiceSpeechEnd=function(){
@@ -5281,7 +5298,7 @@ window.onVoicePartial=function(t){
   if(pr && pr!=="unknown" && pr!=="ambiguous"){
     voicePartialKey=key; voicePartialActed=t; voicePartialActedAt=now;
     voiceErrorStreak=0;
-    stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(120); /* window: keep listening */
+    if(!voiceCaptureMode){ stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(120); }
   }
 };
 window.onVoicePartialAlts=function(alts){
@@ -5301,11 +5318,11 @@ function updateVoiceButtons(){
       (voiceListening?L("Listening — tap to stop","শুনছি — থামাতে চাপো"):L("Tap and speak","চাপ দিয়ে বলো"));
   });
   var st=document.getElementById("voice-state");
-  if(st) st.textContent=voiceListening
-    ? L("Listening… speak now","শুনছি… এখন বলো")
-    : (voiceWindowActive()
-        ? L("Listening… speak now","শুনছি… এখন বলো")
-        : L("Tap the big mic and speak","বড় মাইকে চাপ দিয়ে বলো"));
+  if(st) st.textContent=(voiceListening || voiceWindowActive())
+    ? (voiceCaptureMode
+        ? L("Listening continuously — keep speaking","টানা শুনছি — বলতে থাকো")
+        : L("Listening… speak now","শুনছি… এখন বলো"))
+    : L("Tap the big mic and speak","বড় মাইকে চাপ দিয়ে বলো");
   renderVoiceCountdown();
 }
 function voiceContextActive(){
@@ -5323,6 +5340,7 @@ function ensureVoiceAuto(){
 function stopVoiceAuto(){
   clearVoiceWindow();
   if(voicePopupOpen) closeVoicePopup();
+  voiceCaptureMode=false;
   voiceAuto=false; voiceUserPaused=false;
   if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
   if(voiceWatchdogTimer){ clearInterval(voiceWatchdogTimer); voiceWatchdogTimer=null; }
@@ -5333,14 +5351,20 @@ function toggleVoice(){
     openVoicePopup();
     voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
     voicePartialKey=""; voicePartialActed="";
+    voiceCaptureMode=voiceWantCapture();
     startVoiceWindow();
     startVoice(true);
+    if(!voiceCaptureMode && !aiReady()){
+      voicePopupResult(L("For call-like continuous listening, paste a free Gemini key in Settings → AI Assistant. Tap listening is on for now.",
+                         "কলের মতো টানা শুনতে Settings → AI অ্যাসিস্ট্যান্টে ফ্রি Gemini key বসাও। এখন ট্যাপ-শোনা চলছে।"));
+    }
     return;
   }
   /* Big mic inside the popup: extend the window back to 5:00 and
      (re)start listening if it had stopped. Closing is the ✕. */
   voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
   voicePartialKey=""; voicePartialActed="";
+  voiceCaptureMode=voiceWantCapture();
   startVoiceWindow();
   if(!voiceListening){
     voicePopupTranscript(L("Say it…","বলো…"));
@@ -5349,22 +5373,21 @@ function toggleVoice(){
   updateVoiceButtons();
 }
 function stopRecognition(){
+  /* Stops BOTH engines: recognizer session and continuous capture. */
   voiceListening=false;
   try{ if(window.AndroidBridge && AndroidBridge.stopVoice) AndroidBridge.stopVoice(); }catch(e){}
   try{ if(voiceRec) voiceRec.abort(); }catch(e){}
   voiceRec=null;
 }
 function pauseRecognitionForSpeech(){
-  if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
-  stopRecognition();
+  /* Silent assistant: nothing is ever spoken, capture never pauses. */
 }
 function scheduleVoiceRestart(delay){
   /* Re-arm only inside the 5-minute window, never beyond it. */
   rearmVoiceSoon(delay||150);
 }
 function onVoiceSpeakingDone(){
-  voiceSpeaking=Math.max(0,voiceSpeaking-1);
-  rearmVoiceSoon(150); /* window still open: listen again */
+  voiceSpeaking=0; /* no TTS anymore; kept for old native callbacks */
 }
 window.onVoiceSpeakingDone=onVoiceSpeakingDone;
 window.onVoiceEnded=function(err){
@@ -5411,12 +5434,18 @@ function startVoice(manual){
         }
         return;
       }
-      syncVoiceMode(false);
+      if(voiceCaptureMode){
+        /* Continuous capture for the whole window: mic never cycles.
+           Native watchdog restarts a wedged capture by itself. */
+        voiceListening=true; updateVoiceButtons();
+        AndroidBridge.setAiAudio(true);
+        return;
+      }
       voiceListening=true; updateVoiceButtons();
       if(voiceWatchdog) clearTimeout(voiceWatchdog);
       voiceWatchdog=setTimeout(function(){
         voiceWatchdog=null;
-        if(voiceListening){ stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(150); }
+        if(voiceListening && !voiceCaptureMode){ stopRecognition(); updateVoiceButtons(); rearmVoiceSoon(150); }
       },30000);
       AndroidBridge.startVoice(); return;
     }
@@ -5457,9 +5486,11 @@ function startVoice(manual){
   }
 }
 function handleVoiceAlternativesInner(alts){
-  voiceListening=false;
   voiceErrorStreak=0;
-  stopRecognition(); updateVoiceButtons(); /* command heard; window re-arms below */
+  if(!voiceCaptureMode){
+    voiceListening=false;
+    stopRecognition(); updateVoiceButtons(); /* fallback: window re-arms below */
+  }
   /* Already acted instantly on the partial of this same utterance:
      identical final = dedupe (no double action). A different final
      mark falls through and overwrites = correction. */
@@ -5523,13 +5554,15 @@ function handleVoiceCommand(raw, quietUnknown){
       if(!isNoKey(att.keyAnswers[i]) && att.userAnswers[i] && !keyAccepts(att.keyAnswers[i],att.userAnswers[i]))
         wrongs.push({qi:qi,key:att.keyAnswers[i]});
     });
-    if(!wrongs.length){ speakBn("কোনো ভুল হয়নি"); return "wrong-list"; }
-    speakBn("মোট "+bnWordFor(wrongs.length)+"টা ভুল হয়েছে");
+    if(!wrongs.length){ speakBn("কোনো ভুল হয়নি ✓"); return "wrong-list"; }
+    var lines=["মোট "+bn(wrongs.length)+"টা ভুল হয়েছে — সঠিক উত্তর:"];
     wrongs.forEach(function(wr){
       var sec=sectionOf(att.sections,wr.qi);
       var optNum="ABCD".indexOf(wr.key[0])+1;
-      speakBn((sec?sec.name+" ":"")+bnGenFor(displayQNum(att.sections,wr.qi))+" "+bnWordFor(optNum));
+      lines.push((sec?subjDisplay(sec.name)+" ":"")+
+        bnGenFor(displayQNum(att.sections,wr.qi))+" "+bnWordFor(optNum));
     });
+    speakBn(lines.join("\n"));
     return "wrong-list";
   }
   if(currentScreen==="result" && /কয়টা ভুল|কতটা ভুল|ভুল কয়টা|ভুল কত|কয়টা সঠিক|কত পাইছ|কত পেয়েছ|how many wrong|how many.*correct|my score/.test(text) && att){
