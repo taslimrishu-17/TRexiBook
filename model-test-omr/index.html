@@ -1470,6 +1470,27 @@
     </div>
 
     <div class="card set-group">
+      <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></span><div><h2 data-bn="কল সিঙ্ক">Call Sync</h2>
+        <p data-bn="কলে LoLL!PoP-কে বলো, ও এখানে দাগিয়ে দেবে। নিচের কোডটা একবার চ্যাটে LoLL!PoP-কে বলে দাও, তারপর টেস্ট খুলে কল করলেই হবে।">Tell LoLL!PoP on a call and it marks here for you. Tell LoLL!PoP the code below once in chat, then open a test and call.</p></div></div>
+      <div class="set-row">
+        <div class="grow"><div class="t" data-bn="কল সিঙ্ক চালু">Call Sync on</div>
+          <div class="d" data-bn="চালু থাকলে LoLL!PoP-এর পাঠানো কমান্ড এই ফোনে কাজ করবে।">When on, commands LoLL!PoP sends will act on this phone.</div></div>
+        <label class="switch"><input type="checkbox" id="set-sync-enabled"
+          aria-label="Turn on Call Sync" data-bn-aria="কল সিঙ্ক চালু" /><span class="track"></span></label>
+      </div>
+      <div class="set-row">
+        <div class="grow"><div class="t" data-bn="পেয়ারিং কোড">Pairing code</div>
+          <div class="d" data-bn="এই কোডটা শুধু LoLL!PoP-কে বলো, আর কাউকে না।">Tell this code only to LoLL!PoP, nobody else.</div></div>
+        <strong id="sync-code" style="font-size:1.15rem;letter-spacing:.08em">—</strong>
+      </div>
+      <div class="data-btns">
+        <button type="button" class="btn ghost" id="sync-copy" data-bn="কোড কপি করো">Copy code</button>
+        <button type="button" class="btn ghost" id="sync-new" data-bn="নতুন কোড বানাও">New code</button>
+      </div>
+      <p class="muted small" id="sync-status" style="margin:.5rem 0 0"></p>
+    </div>
+
+    <div class="card set-group">
       <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span><div><h2 data-bn="তথ্য">Data</h2>
         <p data-bn="সব তথ্য এই ফোনেই সংরক্ষিত থাকে।">All your data is saved on this phone.</p></div></div>
       <p class="muted small" style="margin:.2rem 0 .6rem" data-bn="টেস্ট, উত্তরমালা, পরীক্ষার রেজাল্ট, ভুলের খাতা আর সেটিংস — সব এই ফোনেই থেকে যায়, অ্যাপ বন্ধ করলেও মুছে না। বাড়তি নিরাপত্তার জন্য মাঝে মাঝে ব্যাকআপ ফাইল নামিয়ে রাখতে পারো।">Tests, answer keys, exam results, your mistake notebook and settings all stay on this phone, even after you close the app. For extra safety, download a backup file now and then.</p>
@@ -4600,7 +4621,7 @@ document.addEventListener("click", function(e){
         "সব পরীক্ষার রেজাল্ট, ভুলের খাতা, নিজের যোগ করা টেস্ট আর সেটিংস মুছে যাবে। " +
         "বইয়ের ১০০টি টেস্টের তালিকা আর উত্তরমালা আগের মতোই থাকবে। এটা ফেরানো যাবে না।"),
       L("Yes, erase everything", "হ্যাঁ, সব মুছে ফেলো"), true, function(){
-        try{ localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(AI_STORAGE_KEY); }catch(e){}
+        try{ localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(AI_STORAGE_KEY); localStorage.removeItem(SYNC_STORAGE_KEY); localStorage.removeItem(SYNC_STORAGE_KEY+"-seen"); }catch(e){}
         state.tests = catalogueTests();
         state.attempts = [];
         state.deletedIds = []; state.drafts = {};
@@ -5687,6 +5708,219 @@ function handleVoiceAlternatives(alts){
 }
 window.handleVoiceAlternatives=handleVoiceAlternatives;
 
+
+/* ================= Call Sync (ntfy command channel) =================
+   Rishú calls Muse, says "একের তিন"; Muse publishes a JSON command
+   to a private ntfy topic derived from the pairing code shown in
+   Settings (code lives only on this phone; topic never in code).
+   App subscribes via SSE (poll fallback), dedupes by id, executes
+   through executeAiAction, confirms with a small toast, and
+   publishes state+ack back on a second topic so Muse knows the
+   current test/section/remaining/result on the call. */
+var SYNC_STORAGE_KEY = "model-test-omr-sync-v1";
+var SYNC_ACTIONS = {mark:1,switch_section:1,remaining:1,flagged:1,flag:1,
+  submit:1,submit_scope:1,wrong_count:1,wrong_list:1,pause:1,resume:1,home:1};
+var syncConn = {abort:null, pollTimer:null, stateTimer:null, queue:[],
+                lastAck:null, connected:false};
+function syncSettings(){
+  var d = {enabled:true, code:""};
+  try{
+    var raw = localStorage.getItem(SYNC_STORAGE_KEY);
+    if(raw){ var p = JSON.parse(raw)||{};
+      if(typeof p.enabled==="boolean") d.enabled=p.enabled;
+      if(typeof p.code==="string") d.code=p.code; }
+  }catch(e){}
+  return d;
+}
+function saveSyncSettings(patch){
+  var cur = syncSettings();
+  Object.keys(patch).forEach(function(k){ cur[k]=patch[k]; });
+  try{ localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(cur)); }catch(e){}
+  return cur;
+}
+function syncNewCode(){
+  var alpha="ABCDEFGHJKMNPQRSTUVWXYZ23456789", out="";
+  var buf=new Uint8Array(12);
+  if(window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+  else for(var i=0;i<12;i++) buf[i]=Math.floor(Math.random()*256);
+  for(var j=0;j<12;j++){ out+=alpha[buf[j]%alpha.length];
+    if(j===3||j===7) out+="-"; }
+  return out;
+}
+function syncTopic(kind){
+  var code=syncSettings().code.replace(/-/g,"").toLowerCase();
+  return code ? "mto-"+kind+"-"+code : "";
+}
+function syncStatus(msg){
+  var el=$("#sync-status"); if(el) el.textContent=msg;
+}
+function renderSyncSettings(){
+  var a=syncSettings(), t=$("#set-sync-enabled"), c=$("#sync-code");
+  if(t) t.checked=!!a.enabled;
+  if(c) c.textContent=a.code||"—";
+  syncStatus(!a.enabled
+    ? L("Call Sync is off.","কল সিঙ্ক বন্ধ আছে।")
+    : syncConn.connected
+      ? L("Connected ✓ — LoLL!PoP can mark for you on a call.",
+          "যুক্ত আছে ✓ — কলে LoLL!PoP তোমার হয়ে দাগাতে পারবে।")
+      : L("Waiting for connection… (internet needed)",
+          "সংযোগের অপেক্ষায়… (ইন্টারনেট লাগবে)"));
+}
+function syncSeenIds(){
+  try{ return JSON.parse(localStorage.getItem(SYNC_STORAGE_KEY+"-seen")||"[]"); }
+  catch(e){ return []; }
+}
+function syncRememberId(id){
+  var ids=syncSeenIds(); ids.push(id);
+  if(ids.length>200) ids=ids.slice(-200);
+  try{ localStorage.setItem(SYNC_STORAGE_KEY+"-seen",JSON.stringify(ids)); }catch(e){}
+}
+function syncPublishState(){
+  var topic=syncTopic("state"); if(!topic) return;
+  var ctx={};
+  try{ ctx=aiContext(); }catch(e){}
+  ctx.ts=Date.now(); ctx.ack=syncConn.lastAck;
+  try{
+    fetch("https://ntfy.envs.net/"+topic,{method:"POST",body:JSON.stringify(ctx)})
+      .catch(function(){});
+  }catch(e){}
+}
+function syncExecute(cmd){
+  if(!cmd || !SYNC_ACTIONS[cmd.action]) return "bad-action";
+  var needsExam = cmd.action!=="wrong_count" && cmd.action!=="wrong_list";
+  if(needsExam && !exam){
+    if(syncConn.queue.length<20) syncConn.queue.push({cmd:cmd,at:Date.now()});
+    return "queued";
+  }
+  var act={action:cmd.action, section:cmd.section, question:cmd.question,
+           option:cmd.option, scope:cmd.scope, confidence:1};
+  var r=executeAiAction(act);
+  syncConn.lastAck={id:cmd.id||null, action:cmd.action, result:r, ts:Date.now()};
+  toast(L("LoLL!PoP: ","LoLL!PoP: ")+
+        (cmd.label||cmd.action)+" ✓");
+  syncPublishState();
+  return r;
+}
+function syncHandleMessage(text){
+  var cmd; try{ cmd=JSON.parse(text); }catch(e){ return "bad-json"; }
+  if(!cmd || typeof cmd!=="object") return "bad-json";
+  if(cmd.ts && Date.now()-cmd.ts > 10*60*1000) return "stale";
+  if(cmd.id){
+    if(syncSeenIds().indexOf(cmd.id)>=0) return "duplicate";
+    syncRememberId(cmd.id);
+  }
+  return syncExecute(cmd);
+}
+function syncFlushQueue(){
+  if(!exam || !syncConn.queue.length) return;
+  var q=syncConn.queue; syncConn.queue=[];
+  q.forEach(function(item){
+    if(Date.now()-item.at < 60*1000) syncExecute(item.cmd);
+  });
+}
+function syncStop(){
+  (syncConn.aborts||[]).forEach(function(c){ if(c) try{c.abort();}catch(e){} });
+  syncConn.aborts=[];
+  if(syncConn.pollTimer){ clearInterval(syncConn.pollTimer); syncConn.pollTimer=null; }
+  if(syncConn.stateTimer){ clearInterval(syncConn.stateTimer); syncConn.stateTimer=null; }
+  syncConn.connected=false;
+}
+function syncPoll(topic){
+  var since=Math.floor(Date.now()/1000)-30;
+  function tick(){
+    fetch("https://ntfy.envs.net/"+topic+"/json?poll=1&since="+since)
+      .then(function(r){ return r.ok?r.text():""; })
+      .then(function(txt){
+        syncConn.connected=true; renderSyncSettings();
+        (txt||"").split("\n").forEach(function(line){
+          if(!line.trim()) return;
+          try{ var m=JSON.parse(line);
+            if(m.event==="message" && m.message) syncHandleMessage(m.message);
+            if(m.time) since=Math.max(since,m.time);
+          }catch(e){}
+        });
+      }).catch(function(){ syncConn.connected=false; renderSyncSettings(); });
+  }
+  tick();
+  syncConn.pollTimer=setInterval(tick,3000);
+}
+function syncStart(){
+  syncStop();
+  var a=syncSettings();
+  if(!a.enabled || !a.code){ renderSyncSettings(); return; }
+  var topic=syncTopic("cmd");
+  syncConn.stateTimer=setInterval(function(){
+    syncFlushQueue(); if(exam||currentScreen==="result") syncPublishState();
+  },15000);
+  syncPublishState();
+  /* SSE first (instant); poll fallback if streaming unavailable. */
+  ["https://ntfy.envs.net","https://ntfy.sh"].forEach(function(host){
+  try{
+    var ctrl=(window.AbortController)?new AbortController():null;
+    (syncConn.aborts=syncConn.aborts||[]).push(ctrl);
+    fetch(host+"/"+topic+"/sse",
+          ctrl?{signal:ctrl.signal}:{})
+      .then(function(resp){
+        if(!resp.ok || !resp.body || !resp.body.getReader) throw new Error("sse");
+        syncConn.connected=true; renderSyncSettings(); syncPublishState();
+        var reader=resp.body.getReader(), dec=new TextDecoder(), buf="";
+        function pump(){
+          reader.read().then(function(res){
+            if(res.done) throw new Error("closed");
+            buf+=dec.decode(res.value,{stream:true});
+            var parts=buf.split("\n\n"); buf=parts.pop();
+            parts.forEach(function(block){
+              block.split("\n").forEach(function(line){
+                if(line.indexOf("data:")===0){
+                  try{ var m=JSON.parse(line.slice(5).trim());
+                    if(m.event==="message" && m.message)
+                      syncHandleMessage(m.message);
+                  }catch(e){}
+                }
+              });
+            });
+            pump();
+          }).catch(function(){
+            if(syncSettings().enabled && !syncConn.pollTimer){
+              syncConn.connected=false; renderSyncSettings();
+              syncPoll(topic);
+            }
+          });
+        }
+        pump();
+      })
+      .catch(function(){
+        if(syncSettings().enabled && !syncConn.pollTimer) syncPoll(topic);
+      });
+  }catch(e){ if(host.indexOf("envs")>=0) syncPoll(topic); }
+  });
+  renderSyncSettings();
+}
+function bindSyncSettings(){
+  var t=$("#set-sync-enabled"), cp=$("#sync-copy"), nw=$("#sync-new");
+  if(t) t.addEventListener("change",function(){
+    saveSyncSettings({enabled:this.checked}); settingsSaved(); syncStart();
+  });
+  if(cp) cp.addEventListener("click",function(){
+    var code=syncSettings().code;
+    if(navigator.clipboard) navigator.clipboard.writeText(code).catch(function(){});
+    toast(L("Pairing code copied: ","পেয়ারিং কোড কপি হয়েছে: ")+code);
+  });
+  if(nw) nw.addEventListener("click",function(){
+    saveSyncSettings({code:syncNewCode()}); settingsSaved(); syncStart();
+    toast(L("New pairing code made — tell it to LoLL!PoP again.",
+            "নতুন পেয়ারিং কোড হয়েছে — LoLL!PoP-কে আবার বলে দাও।"));
+  });
+}
+function initCallSync(){
+  var a=syncSettings();
+  if(!a.code) saveSyncSettings({code:syncNewCode()});
+  bindSyncSettings(); syncStart();
+}
+window.syncHandleMessage=syncHandleMessage;
+window.syncSettings=syncSettings;
+window.syncTopic=syncTopic;
+
 /* ---- In-app auto-update (APK v2.0+): on open, check hosted manifest;
    if a newer APK exists, native downloads it and opens the Install
    screen for one tap. No manual file installs ever again. ---- */
@@ -5712,6 +5946,7 @@ function checkAppUpdate(){
 window.checkAppUpdate=checkAppUpdate;
 
 bindSettings();
+initCallSync();
 applySettings();
 applyLanguage();
 renderAll();
