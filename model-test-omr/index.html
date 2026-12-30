@@ -1445,7 +1445,7 @@
                aria-label="Gemini model name" data-bn-aria="Gemini মডেলের নাম" />
       </div>
       <p class="muted small ai-help" style="margin:.4rem 0 .6rem"
-         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে শুধু তোমার বলা কথার লেখাটা Gemini-তে যাবে বোঝার জন্য; অ্যাপ কোনো অডিও পাঠায় না।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the text of what you said is sent to Gemini to understand it; the app sends no audio.</p>
+         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে টেস্টের সময় তুমি যা বলবে, শুধু সেই কথার অডিওটুকু Gemini-তে যাবে বোঝার জন্য; key না থাকলে কোনো অডিও কোথাও যায় না।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, while you are in a test, the audio of what you say is sent to Gemini to understand it; without a key no audio leaves the phone.</p>
       <div class="data-btns">
         <button type="button" class="btn ghost" id="ai-clear-key" data-bn="key মুছে ফেলো">Remove key</button>
       </div>
@@ -4668,9 +4668,11 @@ function bindAiSettings(){
       m = $("#set-ai-model"), c = $("#ai-clear-key");
   if(t) t.addEventListener("change", function(){
     saveAiSettings({enabled:this.checked}); renderAiSettings(); settingsSaved();
+    if(window.syncVoiceMode) syncVoiceMode(true);
   });
   if(k) k.addEventListener("change", function(){
     saveAiSettings({key:this.value.trim()}); renderAiSettings(); settingsSaved();
+    if(window.syncVoiceMode) syncVoiceMode(true);
   });
   if(m) m.addEventListener("change", function(){
     saveAiSettings({model:this.value.trim() || AI_DEFAULT_MODEL});
@@ -4678,6 +4680,7 @@ function bindAiSettings(){
   });
   if(c) c.addEventListener("click", function(){
     saveAiSettings({key:""}); renderAiSettings(); settingsSaved();
+    if(window.syncVoiceMode) syncVoiceMode(true);
     toast(L("AI key removed from this phone","এই ফোন থেকে AI key মুছে ফেলা হয়েছে"));
   });
 }
@@ -4728,12 +4731,12 @@ function aiContext(){
   }
   return ctx;
 }
-function aiPrompt(alts){
+function aiPrompt(alts, audio){
   return "You are the voice assistant inside a Bangladeshi admission-test OMR app. " +
   "The user speaks Bangla, Banglish or English, in any phrasing, sometimes misheard by speech recognition. " +
   "Understand his INTENT from the transcript alternatives and the app context, and reply with ONLY one JSON object, no other text:\n" +
   '{"action":"mark|switch_section|remaining|flagged|flag|submit|submit_scope|wrong_count|wrong_list|pause|resume|home|clarify|none",' +
-  '"section":<section index number or null>,"question":<display question number or null>,' +
+  '"transcript":"<exactly what he said, in Bangla script>","section":<section index number or null>,"question":<display question number or null>,' +
   '"option":<1-4 or null>,"scope":"full|marked|null","confidence":<0..1>,"reply_bn":"<short Bangla reply or empty>"}\n' +
   "Rules:\n" +
   "- Examples: 'এই সাত নাম্বারটায় চার দে' and 'সাতেরটা চার হবে' = mark question 7 option 4 in current section. " +
@@ -4750,7 +4753,8 @@ function aiPrompt(alts){
   "in his format like 'সাতের চার' for correct answers, slowly listable. For other actions reply_bn empty.\n" +
   "- NEVER guess a mark: if question/option/section is unclear or confidence below 0.55, action=clarify with a short Bangla question in reply_bn.\n" +
   "- If he is just talking / no task, action=none.\n" +
-  "Transcripts: " + JSON.stringify(alts) + "\n" +
+  (audio ? "Listen to the attached audio of him speaking and transcribe it in the transcript field.\n"
+         : "Transcripts: " + JSON.stringify(alts) + "\n") +
   "Context: " + JSON.stringify(aiContext());
 }
 window.onAiResponse = function(id, status, body){
@@ -4779,14 +4783,14 @@ function aiHttp(url, key, bodyJson){
       }).catch(reject);
   });
 }
-function aiInterpret(alts){
+function aiCall(parts){
   var a = aiSettings();
   if(!a.enabled || !a.key) return Promise.resolve(null);
   var model = (a.model || AI_DEFAULT_MODEL).replace(/^models\//,"");
   var url = "https://generativelanguage.googleapis.com/v1beta/models/" +
             encodeURIComponent(model) + ":generateContent";
   var body = JSON.stringify({
-    contents:[{role:"user", parts:[{text:aiPrompt(alts)}]}],
+    contents:[{role:"user", parts:parts}],
     generationConfig:{temperature:0, maxOutputTokens:400,
                       responseMimeType:"application/json"}
   });
@@ -4794,13 +4798,96 @@ function aiInterpret(alts){
     if(res.status < 200 || res.status >= 300)
       throw new Error("http " + res.status);
     var data = JSON.parse(res.body);
-    var parts = data && data.candidates && data.candidates[0] &&
+    var ps = data && data.candidates && data.candidates[0] &&
                 data.candidates[0].content && data.candidates[0].content.parts;
-    var text = (parts||[]).map(function(p){ return p.text||""; }).join("")
+    var text = (ps||[]).map(function(p){ return p.text||""; }).join("")
                  .replace(/```json|```/g,"").trim();
     var act = JSON.parse(text);
     if(!act || typeof act.action !== "string") throw new Error("bad-action");
     return act;
+  });
+}
+function aiInterpret(alts){
+  return aiCall([{text:aiPrompt(alts)}]);
+}
+function aiInterpretAudio(wavB64){
+  return aiCall([{text:aiPrompt(null, true)},
+                 {inlineData:{mimeType:"audio/wav", data:wavB64}}]);
+}
+/* Continuous-capture audio path (v2.2): native mic never closes
+   between utterances; each utterance arrives here once (deduped by
+   id), Gemini transcribes + reads intent in one call, a clear
+   transcript executes instantly via the rule parser, anything else
+   via the AI action. Capture keeps running while this processes, so
+   the next thing he says is never lost. */
+var aiAudioFailed = false, audioBusy = false, audioQueue = [],
+    audioSeenIds = {}, lastAudioActionKey = "", lastAudioActionAt = 0;
+function syncVoiceMode(resetFailed){
+  if(resetFailed) aiAudioFailed = false;
+  try{
+    if(window.AndroidBridge && AndroidBridge.setAiAudio &&
+       AndroidBridge.voiceVersion && AndroidBridge.voiceVersion() >= 22)
+      AndroidBridge.setAiAudio(!!(aiReady() && !aiAudioFailed));
+  }catch(e){}
+}
+window.syncVoiceMode = syncVoiceMode;
+window.onVoiceAudioFallback = function(){
+  aiAudioFailed = true;
+  voiceStatus(L("Voice service reconnecting…","ভয়েস সার্ভিস আবার যোগ হচ্ছে…"));
+};
+window.onVoiceAudioUtterance = function(id, wavB64){
+  if(audioSeenIds[id]) return;               /* one utterance, one action */
+  audioSeenIds[id] = true;
+  if(!aiReady()) return;
+  audioQueue.push(wavB64);
+  if(audioQueue.length > 4) audioQueue.shift();
+  processAudioQueue();
+};
+function processAudioQueue(){
+  if(audioBusy || !audioQueue.length) return;
+  audioBusy = true;
+  var wavB64 = audioQueue.shift();
+  aiInterpretAudio(wavB64).then(function(act){
+    audioBusy = false;
+    if(act){
+      var done = false;
+      if(act.transcript){
+        var r = handleVoiceCommand(act.transcript, true);
+        if(r && r !== "unknown" && r !== "ambiguous") done = true;
+        else voiceStatus(act.transcript);
+      }
+      if(!done){
+        var key = [act.action, act.section, act.question, act.option,
+                   act.scope].join(":");
+        var now = Date.now();
+        var guard = ["submit","submit_scope","pause","resume","home",
+                     "flag"].indexOf(act.action) >= 0;
+        if(!(guard && key === lastAudioActionKey &&
+             now - lastAudioActionAt < 3000)){
+          executeAiAction(act);
+          lastAudioActionKey = key; lastAudioActionAt = now;
+        }
+      }
+    }
+    processAudioQueue();
+  }).catch(function(err){
+    audioBusy = false;
+    var msg = String(err && err.message || err);
+    if(/http 400|http 401|http 403/.test(msg))
+      voiceStatus(L("AI key not accepted — check Settings → AI Assistant",
+                    "AI key নিচ্ছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
+    else if(/http 404/.test(msg))
+      voiceStatus(L("AI model name not found — check Settings → AI Assistant",
+                    "AI মডেলের নাম মিলছে না — Settings → AI অ্যাসিস্ট্যান্টে দেখো"));
+    else
+      voiceStatus(L("AI could not be reached — check internet",
+                    "AI-তে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখো"));
+    /* Offline / key problem: fall back to the recognizer engine so
+       voice keeps working instead of going silent. */
+    aiAudioFailed = true;
+    audioQueue = [];
+    try{ if(window.AndroidBridge && AndroidBridge.startRecognizerFallback)
+      AndroidBridge.startRecognizerFallback(); }catch(e){}
   });
 }
 function aiResolveSection(t, act){
@@ -4844,6 +4931,7 @@ function aiMark(t, act){
 }
 function executeAiAction(act){
   if(!act) return "none";
+  if(exam && exam.paused && act.action !== "resume") return "paused-ignore";
   var conf = (typeof act.confidence === "number") ? act.confidence : 1;
   if(act.action === "clarify" || conf < 0.55){
     speakBn(act.reply_bn || "আরেকবার বলো তো, ঠিক বুঝতে পারিনি");
@@ -5068,6 +5156,11 @@ window.onVoiceSpeechStart=function(){
     setTimeout(function(){ b.classList.remove("voice-hearing"); },1200);
   });
 };
+window.onVoiceSpeechEnd=function(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
+    b.classList.remove("voice-hearing");
+  });
+};
 window.onVoicePartial=function(t){
   if(!t || (exam && exam.paused)) return;
   voicePartialText=t;
@@ -5209,6 +5302,7 @@ function startVoice(manual){
         }
         return;
       }
+      syncVoiceMode(false);
       voiceListening=true; updateVoiceButtons();
       if(voiceWatchdog) clearTimeout(voiceWatchdog);
       voiceWatchdog=setTimeout(function(){
