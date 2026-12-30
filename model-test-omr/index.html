@@ -5718,7 +5718,7 @@ window.handleVoiceAlternatives=handleVoiceAlternatives;
    publishes state+ack back on a second topic so Muse knows the
    current test/section/remaining/result on the call. */
 var SYNC_STORAGE_KEY = "model-test-omr-sync-v1";
-var SYNC_ACTIONS = {mark:1,switch_section:1,remaining:1,flagged:1,flag:1,
+var SYNC_ACTIONS = {mark:1,mark_batch:1,switch_section:1,remaining:1,flagged:1,flag:1,
   submit:1,submit_scope:1,wrong_count:1,wrong_list:1,pause:1,resume:1,home:1};
 var syncConn = {abort:null, pollTimer:null, stateTimer:null, queue:[],
                 lastAck:null, connected:false};
@@ -5777,6 +5777,11 @@ function syncRememberId(id){
 }
 function syncPublishState(){
   var topic=syncTopic("state"); if(!topic) return;
+  /* Quota guard (envs.net 60 req/5min/IP): at most one state publish
+     per 5s, only after a command / on connect — never periodic. */
+  var now=Date.now();
+  if(syncConn.lastStateAt && now-syncConn.lastStateAt<5000) return;
+  syncConn.lastStateAt=now;
   var ctx={};
   try{ ctx=aiContext(); }catch(e){}
   ctx.ts=Date.now(); ctx.ack=syncConn.lastAck;
@@ -5792,9 +5797,24 @@ function syncExecute(cmd){
     if(syncConn.queue.length<20) syncConn.queue.push({cmd:cmd,at:Date.now()});
     return "queued";
   }
-  var act={action:cmd.action, section:cmd.section, question:cmd.question,
-           option:cmd.option, scope:cmd.scope, confidence:1};
-  var r=executeAiAction(act);
+  var r;
+  if(cmd.action==="mark_batch"){
+    /* One publish, many marks: [[q,o],...] or [{question,option,section}] */
+    var ok=0, list=Array.isArray(cmd.marks)?cmd.marks:[];
+    list.forEach(function(m){
+      var q=Array.isArray(m)?m[0]:m.question,
+          o=Array.isArray(m)?m[1]:m.option,
+          s=Array.isArray(m)?cmd.section:(m.section||cmd.section);
+      if(executeAiAction({action:"mark",section:s,question:q,option:o,
+                          confidence:1})==="answer") ok++;
+    });
+    r="marked "+ok+"/"+list.length;
+    cmd.label=cmd.label||(ok+"টা দাগানো হয়েছে");
+  }else{
+    var act={action:cmd.action, section:cmd.section, question:cmd.question,
+             option:cmd.option, scope:cmd.scope, confidence:1};
+    r=executeAiAction(act);
+  }
   syncConn.lastAck={id:cmd.id||null, action:cmd.action, result:r, ts:Date.now()};
   toast(L("LoLL!PoP: ","LoLL!PoP: ")+
         (cmd.label||cmd.action)+" ✓");
@@ -5842,16 +5862,18 @@ function syncPoll(topic){
       }).catch(function(){ syncConn.connected=false; renderSyncSettings(); });
   }
   tick();
-  syncConn.pollTimer=setInterval(tick,3000);
+  /* 10s poll fallback only (SSE is primary): 3s polling alone exceeds
+     envs.net's 60 req/5min/IP limit. */
+  syncConn.pollTimer=setInterval(tick,10000);
 }
 function syncStart(){
   syncStop();
   var a=syncSettings();
   if(!a.enabled || !a.code){ renderSyncSettings(); return; }
   var topic=syncTopic("cmd");
-  syncConn.stateTimer=setInterval(function(){
-    syncFlushQueue(); if(exam||currentScreen==="result") syncPublishState();
-  },15000);
+  /* No periodic state publishing (burns the 60/5min quota); state goes
+     out only after a command or on connect. Timer only flushes queue. */
+  syncConn.stateTimer=setInterval(function(){ syncFlushQueue(); },15000);
   syncPublishState();
   /* SSE first (instant); poll fallback if streaming unavailable. */
   ["https://ntfy.envs.net","https://ntfy.sh"].forEach(function(host){
