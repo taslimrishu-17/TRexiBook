@@ -4614,7 +4614,19 @@ var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
     voiceSpeaking=0, voiceRestartTimer=null, voiceDenied=false,
     voiceErrorStreak=0, voiceRec=null, voiceToastShown=false,
     voiceWatchdog=null, voiceOldApkToastShown=false;
+function voiceStatus(text){
+  var el=document.getElementById("voice-status");
+  if(!el){
+    el=document.createElement("div"); el.id="voice-status";
+    el.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:5.2rem;z-index:9999;max-width:92vw;padding:.45rem .9rem;border-radius:999px;background:rgba(20,30,28,.88);color:#fff;font-size:.92rem;text-align:center;pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.25)";
+    document.body.appendChild(el);
+  }
+  el.textContent=text; el.style.display=text?"block":"none";
+}
+window.onVoiceReady=function(){ voiceStatus(L("Listening…","শুনছি…")); };
+window.onVoicePartial=function(t){ if(t) voiceStatus("… "+t); };
 function updateVoiceButtons(){
+  if(!voiceAuto || voiceUserPaused) voiceStatus("");
   Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
     b.classList.toggle("voice-on", !!(voiceAuto && !voiceUserPaused && !voiceDenied));
     b.classList.toggle("voice-denied", !!voiceDenied);
@@ -4689,6 +4701,10 @@ window.onVoiceEnded=function(err){
     return;
   }
   if(err) voiceErrorStreak++; else voiceErrorStreak=0;
+  if(err===7) voiceStatus(L("Did not catch that — say it again","শুনতে পাইনি — আবার বলো"));
+  else if(err===6) voiceStatus(L("Listening…","শুনছি…"));
+  else if(err===2) voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
+  else if(err===12||err===13) voiceStatus(L("Bangla voice not supported on this phone","এই ফোনে বাংলা ভয়েস সাপোর্ট নেই"));
   /* no-speech/timeout are normal in continuous mode: restart quietly,
      with a growing delay so a broken recognizer cannot spin. */
   scheduleVoiceRestart(Math.min(4000, 450+voiceErrorStreak*500));
@@ -4722,6 +4738,7 @@ function startVoice(manual){
         return;
       }
       voiceListening=true; updateVoiceButtons();
+      voiceStatus(L("Listening…","শুনছি…"));
       if(voiceWatchdog) clearTimeout(voiceWatchdog);
       voiceWatchdog=setTimeout(function(){
         voiceWatchdog=null;
@@ -4767,6 +4784,7 @@ function startVoice(manual){
 }
 function handleVoiceAlternatives(alts){
   voiceListening=false;
+  if(alts && alts[0]) voiceStatus(L("Heard: ","শুনলাম: ")+alts[0]);
   if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   /* try each alternative; first that parses to a clear action wins */
   for(var i=0;i<alts.length;i++){
@@ -4774,7 +4792,8 @@ function handleVoiceAlternatives(alts){
     if(r && r!=="unknown"){ scheduleVoiceRestart(500); return r; }
   }
   toast(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
-  speakBn("বুঝতে পারিনি, আবার বলো");
+  voiceStatus(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
+  scheduleVoiceRestart(500);
   return "unknown";
 }
 function voiceSectionIndex(t, text){
@@ -4828,7 +4847,7 @@ function handleVoiceCommand(raw, quietUnknown){
     if(/দাগানো|শুধু/.test(text)){ finishExam(false,"marked"); return "submit-marked"; }
     if(/না|থাক|আরো|আরও/.test(text)){ $("#submit-overlay").hidden=true; return "submit-cancel"; }
   }
-  if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল/.test(text)){ submitExam(); speakBn("ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?"); return "submit"; }
+  if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল/.test(text)){ submitExam(); voiceStatus(L("Full test result, or only marked sections?","ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?")); return "submit"; }
   if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি/.test(text)){
     if(currentScreen==="sections"){ /* enter first section then menu */ enterSection(0); }
     renderNavigator(); openNavigator(); return "remaining";
@@ -4880,7 +4899,7 @@ function handleVoiceCommand(raw, quietUnknown){
           qi=cur.start-1+(qnum-sectionDisplayStart(cur)); }
         else if(matches.length>1){
           toast(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
-          speakBn("কোন সেকশন? আগে সেকশনের নাম বলো");
+          voiceStatus(L("Which section? Say e.g. Bangla section first","কোন সেকশন? আগে বলো যেমন বাংলা সেকশনে যাও"));
           return "ambiguous";
         }
       }
