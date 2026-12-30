@@ -4993,13 +4993,17 @@ function parseNumToken(tok){
   });
   return best;
 }
+var voiceSpeakSeq=0;
 function speakBn(text){
   voiceSpeaking++;
+  var seq=++voiceSpeakSeq;
   /* watchdog: if the native TTS callback never arrives, do not let
      voiceSpeaking block listening forever */
   setTimeout(function(){
-    if(voiceSpeaking>0){ voiceSpeaking=0; scheduleVoiceRestart(350); }
-  },20000);
+    if(seq===voiceSpeakSeq && voiceSpeaking>0){
+      voiceSpeaking=0; scheduleVoiceRestart(150);
+    }
+  },Math.min(40000,5000+String(text||"").length*220));
   pauseRecognitionForSpeech();
   try{
     if(window.AndroidBridge && AndroidBridge.speak){ AndroidBridge.speak(text); return true; }
@@ -5051,7 +5055,11 @@ window.onVoicePartial=function(t){
     if(nums.length>=2 && nums[1]>=1 && nums[1]<=4 && voicePartialText!==voicePartialActed){
       voicePartialActed=voicePartialText;
       setTimeout(function(){ if(voicePartialActed===voicePartialText) voicePartialActed=""; },5000);
-      handleVoiceAlternatives([voicePartialText]);
+      /* Act directly: the native session is still live and must not be
+         restarted/torn down by the partial path. */
+      var pr=handleVoiceCommand(voicePartialText, true);
+      if(!pr || pr==="unknown" || pr==="ambiguous") voicePartialActed="";
+      else voiceErrorStreak=0;
     }
   },800);
 };
@@ -5069,14 +5077,22 @@ function voiceContextActive(){
   return currentScreen==="sections"||currentScreen==="exam"||currentScreen==="result"||
     !$("#submit-overlay").hidden;
 }
+var voiceWatchdogTimer=null;
 function ensureVoiceAuto(){
   if(voiceUserPaused || voiceDenied){ updateVoiceButtons(); return; }
   voiceAuto=true; updateVoiceButtons();
-  if(!voiceListening && voiceSpeaking===0) startVoice();
+  if(voiceSpeaking===0) startVoice();
+  if(!voiceWatchdogTimer){
+    voiceWatchdogTimer=setInterval(function(){
+      if(voiceAuto && !voiceUserPaused && !voiceDenied &&
+         voiceSpeaking===0 && voiceContextActive()) startVoice();
+    },4000);
+  }
 }
 function stopVoiceAuto(){
   voiceAuto=false; voiceUserPaused=false;
   if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
+  if(voiceWatchdogTimer){ clearInterval(voiceWatchdogTimer); voiceWatchdogTimer=null; }
   stopRecognition(); updateVoiceButtons();
 }
 function toggleVoice(){
@@ -5103,16 +5119,19 @@ function pauseRecognitionForSpeech(){
 function scheduleVoiceRestart(delay){
   if(!voiceAuto || voiceUserPaused || voiceDenied || voiceSpeaking>0) return;
   if(!voiceContextActive()) return;
+  /* Native engine re-arms itself in ~120ms; this call is a deduped
+     nudge, never a delayed backoff that leaves the mic off. */
+  if(window.AndroidBridge && AndroidBridge.startVoice){ startVoice(); return; }
   if(voiceRestartTimer) clearTimeout(voiceRestartTimer);
   voiceRestartTimer=setTimeout(function(){
     voiceRestartTimer=null;
     if(voiceAuto && !voiceUserPaused && !voiceDenied && voiceSpeaking===0 && !voiceListening)
       startVoice();
-  }, delay||450);
+  }, Math.min(delay||200,300));
 }
 function onVoiceSpeakingDone(){
   voiceSpeaking=Math.max(0,voiceSpeaking-1);
-  if(voiceSpeaking===0) scheduleVoiceRestart(350);
+  if(voiceSpeaking===0) scheduleVoiceRestart(150);
 }
 window.onVoiceSpeakingDone=onVoiceSpeakingDone;
 window.onVoiceEnded=function(err){
@@ -5120,14 +5139,12 @@ window.onVoiceEnded=function(err){
   if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   if(err===9 || err==="denied"){ handleVoiceDenied(); return; }
   if(err===-1 || err===-2){
-    /* recognizer service not visible/available (old APK without the
-       manifest <queries> fix, or no speech service on the phone):
-       stop the silent restart loop and say so plainly */
-    voiceDenied=true; voiceAuto=false;
-    if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
-    updateVoiceButtons();
-    toast(L("Voice service not found — install app v1.8 and keep the Google app updated, then tap the mic",
-            "ভয়েস সার্ভিস পাওয়া যাচ্ছে না — অ্যাপ v1.8 ইনস্টল করো আর Google অ্যাপ আপডেট রাখো, তারপর মাইকে চাপো"));
+    /* Transient recognizer-service hiccup: native keeps retrying
+       silently; voice must NOT turn itself off for this. */
+    voiceErrorStreak++;
+    if(voiceErrorStreak===3)
+      voiceStatus(L("Voice service reconnecting…","ভয়েস সার্ভিস আবার যোগ হচ্ছে…"));
+    scheduleVoiceRestart(300);
     return;
   }
   if(err) voiceErrorStreak++; else voiceErrorStreak=0;
@@ -5136,7 +5153,7 @@ window.onVoiceEnded=function(err){
      one quiet line, and only occasionally. */
   if(err===2 && voiceErrorStreak%6===1)
     voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
-  scheduleVoiceRestart(Math.min(2000, 300+voiceErrorStreak*250));
+  scheduleVoiceRestart(150);
 };
 window.onVoicePermissionDenied=function(){ handleVoiceDenied(); };
 function handleVoiceDenied(){
@@ -5147,7 +5164,8 @@ function handleVoiceDenied(){
           "মাইকের অনুমতি লাগবে — ভয়েস চালু করতে মাইকে চাপো"));
 }
 function startVoice(manual){
-  if(voiceListening || voiceSpeaking>0) return;
+  if(voiceSpeaking>0) return;
+  if(voiceListening && !(window.AndroidBridge && AndroidBridge.startVoice)) return;
   if(voiceDenied && !manual){ updateVoiceButtons(); return; }
   voiceAuto=true;
   try{
@@ -5199,7 +5217,7 @@ function startVoice(manual){
       handleVoiceDenied(); return;
     }
     voiceErrorStreak++;
-    scheduleVoiceRestart(Math.min(2000,300+voiceErrorStreak*250));
+    scheduleVoiceRestart(200);
   };
   rec.onend=function(){
     voiceListening=false; voiceRec=null;
@@ -5207,11 +5225,14 @@ function startVoice(manual){
   };
   try{ rec.start(); }catch(e){
     voiceListening=false; voiceRec=null;
-    scheduleVoiceRestart(900);
+    scheduleVoiceRestart(300);
   }
 }
 function handleVoiceAlternatives(alts){
   voiceListening=false;
+  voiceErrorStreak=0;
+  /* Re-arm immediately: parsing/AI must never leave the mic off. */
+  scheduleVoiceRestart(120);
   if(alts && alts[0] && alts[0]===voicePartialActed && voicePartialTimer===null && handleVoiceAlternatives._lastPartial===alts[0]){
     voicePartialActed=""; handleVoiceAlternatives._lastPartial="";
     scheduleVoiceRestart(250); return "answer";
@@ -5229,7 +5250,7 @@ function handleVoiceAlternatives(alts){
   /* Rule parser did not confidently match: the AI assistant reads the
      intent however he phrased it. Without a key, say so once, quietly. */
   if(aiReady()){
-    aiHandleAlternatives(alts).then(function(){ scheduleVoiceRestart(300); });
+    aiHandleAlternatives(alts).then(function(){ scheduleVoiceRestart(120); });
     return "ai";
   }
   if(sawAmbiguous){ scheduleVoiceRestart(300); return "ambiguous"; }
@@ -5383,17 +5404,46 @@ function handleVoiceCommand(raw, quietUnknown){
   if(!quietUnknown){ toast(L("Did not understand: ","বুঝতে পারিনি: ")+raw); }
   return "unknown";
 }
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden && voiceAuto && !voiceUserPaused && !voiceDenied &&
+     voiceSpeaking===0 && voiceContextActive()) startVoice();
+});
 window.handleVoiceCommand=handleVoiceCommand;
 window.executeAiAction=executeAiAction;
 window.aiInterpret=aiInterpret;
 window.aiSettings=aiSettings;
 window.handleVoiceAlternatives=handleVoiceAlternatives;
 
+/* ---- In-app auto-update (APK v2.0+): on open, check hosted manifest;
+   if a newer APK exists, native downloads it and opens the Install
+   screen for one tap. No manual file installs ever again. ---- */
+var APP_UPDATE_MANIFEST="https://taslimrishu-17.github.io/TRexiBook/model-test-omr/version.json";
+function shouldAppUpdate(manifest,currentCode){
+  return !!(manifest && +manifest.versionCode>+currentCode &&
+    typeof manifest.apkUrl==="string" &&
+    manifest.apkUrl.indexOf("https://taslimrishu-17.github.io/")===0);
+}
+window.shouldAppUpdate=shouldAppUpdate;
+function checkAppUpdate(){
+  try{
+    if(!(window.AndroidBridge && AndroidBridge.appVersionCode &&
+         AndroidBridge.downloadAndInstall)) return;
+    var current=AndroidBridge.appVersionCode();
+    fetch(APP_UPDATE_MANIFEST,{cache:"no-store"}).then(function(r){
+      return r.ok?r.json():null;
+    }).then(function(m){
+      if(shouldAppUpdate(m,current)) AndroidBridge.downloadAndInstall(m.apkUrl);
+    }).catch(function(){});
+  }catch(e){}
+}
+window.checkAppUpdate=checkAppUpdate;
+
 bindSettings();
 applySettings();
 applyLanguage();
 renderAll();
 showScreen("home");
+checkAppUpdate();
 
 /* Android back button/gesture (APK only) */
 window.handleSystemBack = function(){
