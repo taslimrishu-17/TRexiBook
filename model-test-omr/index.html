@@ -1808,8 +1808,8 @@ function canonSubject(n){
    মোট উত্তরমালা: ৯০/১০০ টেস্টে। */
 var BOOK_KEYS = {
   "ঢাকা বিশ্ববিদ্যালয়||1": "BDCACDDDCCCBBCADBBCBCBBDDCCDDBDCACDABBDCCCAACDBCBBCCCADBCABB",
-  "ঢাকা বিশ্ববিদ্যালয়||2": "CABDABBCCDCBACCCACADDCABACBCCCCBBCDBBCCBDADADCBBACAAAACDAADC",
-  "ঢাকা বিশ্ববিদ্যালয়||3": "ABADCDCABADAACDCACADABACBCACACDDBDDCABCCABABBBBAAAADAABABABA",
+  "ঢাকা বিশ্ববিদ্যালয়||2": "CABDABBCCDCBACCCACADDCABACBCCCCBBCDBBCCBDADADCBBACBAAACDAADC",
+  "ঢাকা বিশ্ববিদ্যালয়||3": "ABADCDCABADAACDCACADABACBCACACDDBDDCABCCABABBBBAAADAAABABABA",
   "ঢাকা বিশ্ববিদ্যালয়||4": "BADAACABDADBDDADDABACCDDBDCBCABBDDBDCDCBAAAABCCBAACACBAAADAB",
   "ঢাকা বিশ্ববিদ্যালয়||5": "DDACCBCBACDDBCDBCCADBDACBDDAADCBDAAADCCABCCCDBCCABDAADCDACCC",
   "ঢাকা বিশ্ববিদ্যালয়||6": "DABBBCACBADCDAABCBBACACDBBDCDDCADADCDBCDDCDCCADDADCABBDBBADB",
@@ -1835,7 +1835,7 @@ var BOOK_KEYS = {
   "জাহাঙ্গীরনগর বিশ্ববিদ্যালয়|ইউনিট-গ|1": "CCCDBDCBAAACAADADDCC" + "CACDABABCADBDBAABDAD" + "ABACDBADABBCDBDCAADAABCDDBCBADBBAABCBCDB",
   "জাহাঙ্গীরনগর বিশ্ববিদ্যালয়|ইউনিট-গ|2": "BBBCCCBCBDDBACAABACA" + "DBCABDAABACCDCDCDACD" + "CACBCBDBBABAAABDAACCBACDACCCDAABCAACCBCA",
   "জাহাঙ্গীরনগর বিশ্ববিদ্যালয়|ইউনিট-গ|3": "CDCCCDDBCCCACDDCACBB" + "BDCDADABCCDCADCCDDDC" + "CDABDAADACCBDBCDAACDBCBBBCCBCBCDACBBABBB",
-  "জাহাঙ্গীরনগর বিশ্ববিদ্যালয়|ইউনিট-গ|4": "BCACBAABABAACACBBBBB" + "DBACDBCBCAABAAACBCDC" + "CCDBCBCAAABBCDABABBCACCABCADCACBBDCAACBA",
+  "জাহাঙ্গীরনগর বিশ্ববিদ্যালয়|ইউনিট-গ|4": "BCACBAABABAACACBBBBB" + "DBACDBCBCAABAAACBCDC" + "CCDBCBCAAABBCDABABBCACCABCADCACBBABAACBA",
   "জাহাঙ্গীরনগর বিশ্ববিদ্যালয়|ইউনিট-গ|5": "DCBBCAADDBCDCACCCCCD" + "DBCBBBBAABABBCADDBCD" + "AABAACABABCCBAACACABADBCCACCCAAABCBBDAAB",
   "রাজশাহী বিশ্ববিদ্যালয়|ইউনিট-ক|1": "BCBABCCCDCCAADACDAACDBDCCBAB" + "CBCACCABCDCBBDADABADBDDBCDAB" + "DAADCCDABACCBADBDDACACCB",
   "রাজশাহী বিশ্ববিদ্যালয়|ইউনিট-ক|2": "BACDADDCDCCDDCACACABCCDBBBAC" + "DCCDDABCADABBBDCCCABCDCACBDA" + "BBCBCDDBCCBBDAAADACBCCBB",
@@ -2042,7 +2042,7 @@ function mergeCatalogue(saved, addMissing){
   saved.tests.forEach(function(t){
     have[t.id] = true;
     var sd = seedById[t.id];
-    if(sd && sd.answers.length && !t.answers.length){
+    if(sd && sd.answers.length){ /* বইয়ের উত্তরমালাই চূড়ান্ত — সংশোধন সংরক্ষিত তথ্যেও পৌঁছাবে */
       t.answers = sd.answers;
       if(!t.sections || !t.sections.length) t.sections = sd.sections;
     }
@@ -2460,8 +2460,15 @@ function totalAnswered(){
   }, 0);
 }
 /* ================= home ================= */
+/* হোমে সবার উপরে: জগন্নাথ, জাহাঙ্গীরনগর, BUP — বাকিরা আগের সিরিয়ালেই।
+   CATALOGUE-এর ক্রম/ID অপরিবর্তিত, যাতে সংরক্ষিত রেজাল্ট ভুল টেস্টে না যায়। */
+var UNI_PRIORITY = {"জগন্নাথ বিশ্ববিদ্যালয়":0, "জাহাঙ্গীরনগর বিশ্ববিদ্যালয়":1,
+  "বাংলাদেশ ইউনিভার্সিটি অফ প্রফেশনালস (BUP)":2};
+function uniRank(u){ return UNI_PRIORITY.hasOwnProperty(u) ? UNI_PRIORITY[u] : 3; }
 function sortedTests(){
   return state.tests.slice().sort(function(a,b){
+    var ra = uniRank(a.university), rb = uniRank(b.university);
+    if(ra !== rb) return ra - rb;
     var oa = (typeof a.order==="number" ? a.order : 10000);
     var ob = (typeof b.order==="number" ? b.order : 10000);
     if(oa !== ob) return oa - ob;
