@@ -1303,6 +1303,7 @@
 [data-action="voice-mic"] .mic-slash{display:none}
 [data-action="voice-mic"].voice-on{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-dark);animation:micPulse 1.6s ease-out infinite}
 [data-action="voice-mic"].voice-denied{opacity:.65;color:var(--muted)}
+[data-action="voice-mic"].voice-hearing{background:var(--teal);color:#fff;transform:scale(1.12)}
 [data-action="voice-mic"].voice-denied .mic-slash{display:block}
 @keyframes micPulse{0%{box-shadow:0 0 0 0 var(--teal-soft)}70%{box-shadow:0 0 0 .45rem transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion: reduce){[data-action="voice-mic"].voice-on{animation:none}}
@@ -1444,7 +1445,7 @@
                aria-label="Gemini model name" data-bn-aria="Gemini মডেলের নাম" />
       </div>
       <p class="muted small ai-help" style="margin:.4rem 0 .6rem"
-         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above.</p>
+         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে শুধু তোমার বলা কথার লেখাটা Gemini-তে যাবে বোঝার জন্য; অ্যাপ কোনো অডিও পাঠায় না।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the text of what you said is sent to Gemini to understand it; the app sends no audio.</p>
       <div class="data-btns">
         <button type="button" class="btn ghost" id="ai-clear-key" data-bn="key মুছে ফেলো">Remove key</button>
       </div>
@@ -3474,9 +3475,8 @@ $("#navigator").addEventListener("click", function(e){
 function pauseExam(){
   if(!exam || exam.paused) return;
   exam.paused = true; exam.pausedAt = Date.now();
-  voiceUserPaused = true;
-  if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
-  stopRecognition(); updateVoiceButtons();
+  /* Voice stays ON while paused so "আবার শুরু করো" is heard;
+     handleVoiceCommand ignores everything except resume. */
   $("#pause-overlay").hidden = false;
 }
 function resumeExam(){
@@ -3485,7 +3485,6 @@ function resumeExam(){
   exam.pausedMs += pausedFor;
   if(exam.endAt) exam.endAt += pausedFor;
   exam.paused = false;
-  voiceUserPaused = false;
   $("#pause-overlay").hidden = true;
   tickTimer(); ensureVoiceAuto();
 }
@@ -4923,15 +4922,19 @@ function executeAiAction(act){
   else voiceStatus(L("Did not understand","বুঝতে পারিনি"));
   return "unknown";
 }
+var aiQueue = null;
 function aiHandleAlternatives(alts){
-  if(aiBusy) return Promise.resolve("busy");
+  if(aiBusy){ aiQueue = alts; return Promise.resolve("queued"); }
   aiBusy = true;
   voiceStatus(L("Understanding…","বুঝছি…"));
   return aiInterpret(alts).then(function(act){
     aiBusy = false;
-    return executeAiAction(act);
+    var r = executeAiAction(act);
+    if(aiQueue){ var q = aiQueue; aiQueue = null; aiHandleAlternatives(q); }
+    return r;
   }).catch(function(err){
     aiBusy = false;
+    if(aiQueue){ var q2 = aiQueue; aiQueue = null; aiHandleAlternatives(q2); }
     var msg = String(err && err.message || err);
     if(/http 400|http 401|http 403/.test(msg))
       voiceStatus(L("AI key not accepted — check Settings → AI Assistant",
@@ -5039,29 +5042,51 @@ function voiceStatus(text){
   if(text) voiceStatusTimer=setTimeout(function(){ el.style.display="none"; },2600);
 }
 window.onVoiceReady=function(){ /* silent */ };
-var voicePartialTimer=null, voicePartialText="", voicePartialActed="";
+var voicePartialTimer=null, voicePartialText="", voicePartialActed="",
+    voicePartialActedAt=0, voicePartialKey="";
+/* Event-driven, instant: the moment a partial result contains a
+   complete clear mark command ("একের তিন" = Q1 option 3), act on it
+   in the same tick — no stability timer, no waiting for the final
+   result, no periodic checking. If a later partial/final corrects
+   the option, the mark is overwritten; an identical repeat within
+   the same utterance is deduped. Only marking is instant: submit /
+   section / other commands still wait for the final result, so a
+   half-heard phrase can never submit his paper. */
+function voicePartialMarkKey(text){
+  var toks=voiceNorm(text).split(" ").filter(function(x){
+    return x && ["নম্বর","নাম্বার","এর","টা","টি","দে","দাও","হবে","করো"].indexOf(x)<0;
+  });
+  var nums=toks.map(parseNumToken).filter(function(n){return n!==null&&n!==undefined;});
+  if(nums.length===2 && nums[0]>=1 && nums[1]>=1 && nums[1]<=4)
+    return nums[0]+":"+nums[1];
+  return "";
+}
+window.onVoiceSpeechStart=function(){
+  /* Instant feedback the moment he starts speaking: mic pulses. */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
+    b.classList.add("voice-hearing");
+    setTimeout(function(){ b.classList.remove("voice-hearing"); },1200);
+  });
+};
 window.onVoicePartial=function(t){
-  if(!t) return;
+  if(!t || (exam && exam.paused)) return;
   voicePartialText=t;
-  if(voicePartialTimer) clearTimeout(voicePartialTimer);
-  /* If a complete answer command ("একের তিন") sits stable in partial
-     results, act on it even if the final result is lost in a restart.
-     Answer-marking only — never submit/section from a partial. */
-  voicePartialTimer=setTimeout(function(){
-    voicePartialTimer=null;
-    var text=voiceNorm(voicePartialText);
-    var toks=text.split(" ").filter(function(x){return x && ["নম্বর","নাম্বার","এর","টা","টি"].indexOf(x)<0;});
-    var nums=toks.map(parseNumToken).filter(function(n){return n!==null&&n!==undefined;});
-    if(nums.length>=2 && nums[1]>=1 && nums[1]<=4 && voicePartialText!==voicePartialActed){
-      voicePartialActed=voicePartialText;
-      setTimeout(function(){ if(voicePartialActed===voicePartialText) voicePartialActed=""; },5000);
-      /* Act directly: the native session is still live and must not be
-         restarted/torn down by the partial path. */
-      var pr=handleVoiceCommand(voicePartialText, true);
-      if(!pr || pr==="unknown" || pr==="ambiguous") voicePartialActed="";
-      else voiceErrorStreak=0;
-    }
-  },800);
+  var key=voicePartialMarkKey(t);
+  if(!key) return;
+  var now=Date.now();
+  if(key===voicePartialKey && now-voicePartialActedAt<4000) return;
+  var pr=handleVoiceCommand(t, true);
+  if(pr && pr!=="unknown" && pr!=="ambiguous"){
+    voicePartialKey=key; voicePartialActed=t; voicePartialActedAt=now;
+    voiceErrorStreak=0;
+  }
+};
+window.onVoicePartialAlts=function(alts){
+  if(!alts || !alts.length) return;
+  for(var i=0;i<alts.length;i++){
+    if(voicePartialMarkKey(alts[i])){ window.onVoicePartial(alts[i]); return; }
+  }
+  window.onVoicePartial(alts[0]);
 };
 function updateVoiceButtons(){
   if(!voiceAuto || voiceUserPaused) voiceStatus("");
@@ -5232,12 +5257,18 @@ function handleVoiceAlternatives(alts){
   voiceListening=false;
   voiceErrorStreak=0;
   /* Re-arm immediately: parsing/AI must never leave the mic off. */
-  scheduleVoiceRestart(120);
-  if(alts && alts[0] && alts[0]===voicePartialActed && voicePartialTimer===null && handleVoiceAlternatives._lastPartial===alts[0]){
-    voicePartialActed=""; handleVoiceAlternatives._lastPartial="";
-    scheduleVoiceRestart(250); return "answer";
+  scheduleVoiceRestart(0);
+  /* Already acted instantly on the partial of this same utterance:
+     identical final = dedupe (no double action). A different final
+     mark falls through and overwrites = correction. */
+  if(alts && voicePartialKey && Date.now()-voicePartialActedAt<4000){
+    for(var pi=0;pi<alts.length;pi++){
+      if(voicePartialMarkKey(alts[pi])===voicePartialKey){
+        voicePartialKey=""; voicePartialActed="";
+        scheduleVoiceRestart(0); return "answer";
+      }
+    }
   }
-  if(alts && alts[0]===voicePartialActed) handleVoiceAlternatives._lastPartial=alts[0];
   if(alts && alts[0]) voiceStatus(alts[0]);
   if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   /* try each alternative; first that parses to a clear action wins */
@@ -5245,12 +5276,12 @@ function handleVoiceAlternatives(alts){
   for(var i=0;i<alts.length;i++){
     var r=handleVoiceCommand(alts[i], true);
     if(r==="ambiguous"){ sawAmbiguous=true; continue; }
-    if(r && r!=="unknown"){ scheduleVoiceRestart(250); return r; }
+    if(r && r!=="unknown"){ scheduleVoiceRestart(0); return r; }
   }
   /* Rule parser did not confidently match: the AI assistant reads the
      intent however he phrased it. Without a key, say so once, quietly. */
   if(aiReady()){
-    aiHandleAlternatives(alts).then(function(){ scheduleVoiceRestart(120); });
+    aiHandleAlternatives(alts).then(function(){ scheduleVoiceRestart(0); });
     return "ai";
   }
   if(sawAmbiguous){ scheduleVoiceRestart(300); return "ambiguous"; }
