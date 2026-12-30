@@ -4866,8 +4866,8 @@ function handleVoiceAlternatives(alts){
 }
 function voiceSectionIndex(t, text){
   var secs=examSections(t);
-  var aliases=[["বাংলা"],["ইংরেজি","ইংলিশ","english"],["জিকে","সাধারণ জ্ঞান","সাধারণ","gk"],
-    ["আইকিউ","যৌক্তিক","লজিক"],["বিষয়ভিত্তিক","সাবজেক্টিভ","বিষয়"]];
+  var aliases=[["বাংলা","bangla"],["ইংরেজি","ইংলিশ","english"],["জিকে","সাধারণ জ্ঞান","সাধারণ","gk","general knowledge"],
+    ["আইকিউ","যৌক্তিক","লজিক","iq","logic"],["বিষয়ভিত্তিক","সাবজেক্টিভ","বিষয়","subjective"]];
   for(var i=0;i<secs.length;i++){
     var name=secs[i].name;
     if(text.indexOf(name)>=0) return i;
@@ -4885,7 +4885,7 @@ function handleVoiceCommand(raw, quietUnknown){
   var t=exam?getTest(exam.testId):null;
   /* result questions */
   var att=state.attempts.filter(function(a){return a.id===lastAttemptId;})[0];
-  if(currentScreen==="result" && /কোনগুল|কোন গুল|কোনটা.*ভুল|ভুলগুল/.test(text) && att){
+  if(currentScreen==="result" && /কোনগুল|কোন গুল|কোনটা.*ভুল|ভুলগুল|which.*wrong|wrong.*which/.test(text) && att){
     var wrongs=[];
     att.indices.forEach(function(qi,i){
       if(!isNoKey(att.keyAnswers[i]) && att.userAnswers[i] && !keyAccepts(att.keyAnswers[i],att.userAnswers[i]))
@@ -4900,7 +4900,7 @@ function handleVoiceCommand(raw, quietUnknown){
     });
     return "wrong-list";
   }
-  if(currentScreen==="result" && /কয়টা ভুল|কতটা ভুল|ভুল কয়টা|ভুল কত|কয়টা সঠিক|কত পাইছ|কত পেয়েছ/.test(text) && att){
+  if(currentScreen==="result" && /কয়টা ভুল|কতটা ভুল|ভুল কয়টা|ভুল কত|কয়টা সঠিক|কত পাইছ|কত পেয়েছ|how many wrong|how many.*correct|my score/.test(text) && att){
     speakBn(bnWordFor(att.wrong)+"টা ভুল হয়েছে, "+bnWordFor(att.correct)+"টা সঠিক, "+bnWordFor(att.blank)+"টা ফাঁকা");
     toast(L("Wrong ","ভুল ")+bn(att.wrong)+L(" · Correct "," · সঠিক ")+bn(att.correct));
     return "wrong-count";
@@ -4909,24 +4909,24 @@ function handleVoiceCommand(raw, quietUnknown){
     if(!quietUnknown) toast(L("Open a test first","আগে একটা টেস্ট খোলো"));
     return "unknown";
   }
-  if(exam.paused && !/আবার শুরু|চালু করো|রিজিউম/.test(text)) return "unknown";
+  if(exam.paused && !/আবার শুরু|চালু করো|রিজিউম|resume|start again/.test(text)) return "unknown";
   /* submit choice when sheet open */
   if(!$("#submit-overlay").hidden){
-    if(/না|থাক|আরো|আরও|বাতিল/.test(text)){ $("#submit-overlay").hidden=true; return "submit-cancel"; }
-    if(/ফুল|সবগুল|পুরো/.test(text)){ finishExam(false,"full"); return "submit-full"; }
-    if(/দাগানো|শুধু/.test(text)){ finishExam(false,"marked"); return "submit-marked"; }
+    if(/না|থাক|আরো|আরও|বাতিল|cancel|\bno\b|wait/.test(text)){ $("#submit-overlay").hidden=true; return "submit-cancel"; }
+    if(/ফুল|সবগুল|পুরো|full|\ball\b/.test(text)){ finishExam(false,"full"); return "submit-full"; }
+    if(/দাগানো|শুধু|marked|only/.test(text)){ finishExam(false,"marked"); return "submit-marked"; }
     return "unknown";
   }
-  if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল/.test(text)){ submitExam(); voiceStatus(L("Full test result, or only marked sections?","ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?")); return "submit"; }
-  if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি|বাকি কয়টা|কোনগুলো বাকি|কোনগুলা বাকি/.test(text)){
+  if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল|final|submit/.test(text)){ submitExam(); voiceStatus(L("Full test result, or only marked sections?","ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?")); return "submit"; }
+  if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি|বাকি কয়টা|কোনগুলো বাকি|remaining|unanswered|\bleft\b/.test(text)){
     if(currentScreen==="sections"){ /* enter first section then menu */ enterSection(0); }
     renderNavigator(); openNavigator(); return "remaining";
   }
-  if(/ফ্ল্যাগগুল|ফ্ল্যাগ করা|পতাকা.*দেখ|ফ্ল্যাগ.*দেখ/.test(text)){
+  if(/ফ্ল্যাগগুল|ফ্ল্যাগ করা|পতাকা.*দেখ|ফ্ল্যাগ.*দেখ|flagged|show.*flag/.test(text)){
     if(currentScreen==="sections") enterSection(0);
     renderNavigator(); openNavigator(); return "flagged-list";
   }
-  if(/ফ্ল্যাগ|পতাকা দাও|পতাকা রাখ/.test(text)){
+  if(/ফ্ল্যাগ|পতাকা দাও|পতাকা রাখ|flag/.test(text)){
     if(exam.lastQi===undefined||exam.lastQi===null){
       toast(L("Mark one first, then say flag","আগে একটা দাগাও, তারপর ফ্ল্যাগ বলো"));
       return "flag-none";
@@ -4936,12 +4936,12 @@ function handleVoiceCommand(raw, quietUnknown){
     if(currentScreen==="exam") enterSection(exam.viewSection==="all"?0:exam.viewSection);
     voiceStatus("⚑ "+qLabel(t.sections,fq)); return "flag";
   }
-  if(/বিরতি|পজ/.test(text) || (/থামো/.test(text) && !/থামো না/.test(text))){ pauseExam(); return "pause"; }
-  if(/আবার শুরু|চালু করো|রিজিউম/.test(text)){ resumeExam(); return "resume"; }
-  if(/সেকশনগুল|সেকশনে ফির|বাইরে যাও/.test(text) && exam.type==="main"){ saveDraft(); renderSectionPage(); return "sections"; }
-  if(/হোমে যাও|হোমে ফির|বাড়ি যাও/.test(text)){ quitExam(); return "home"; }
+  if(/বিরতি|পজ|pause/.test(text) || (/থামো/.test(text) && !/থামো না/.test(text))){ pauseExam(); return "pause"; }
+  if(/আবার শুরু|চালু করো|রিজিউম|resume|start again/.test(text)){ resumeExam(); return "resume"; }
+  if(/সেকশনগুল|সেকশনে ফির|বাইরে যাও|sections|section list/.test(text) && exam.type==="main"){ saveDraft(); renderSectionPage(); return "sections"; }
+  if(/হোমে যাও|হোমে ফির|বাড়ি যাও|go home|\bhome\b/.test(text)){ quitExam(); return "home"; }
   /* section switch */
-  if(t && exam.type==="main" && (/যাও|সেকশন|খোলো|ঢুকো|নাও/.test(text) || /^(বাংলা|ইংরেজি|ইংলিশ|জিকে|সাধারণ জ্ঞান|আইকিউ)$/.test(text))){
+  if(t && exam.type==="main" && (/যাও|সেকশন|খোলো|ঢুকো|নাও|go to|section|open/.test(text) || /^(বাংলা|ইংরেজি|ইংলিশ|জিকে|সাধারণ জ্ঞান|আইকিউ|bangla|english|gk|general knowledge|iq)$/.test(text))){
     var si=voiceSectionIndex(t,text);
     if(si>=0){ enterSection(si); voiceStatus(subjDisplay(examSections(t)[si].name)); return "section"; }
   }
