@@ -1307,6 +1307,22 @@
 [data-action="voice-mic"].voice-denied .mic-slash{display:block}
 @keyframes micPulse{0%{box-shadow:0 0 0 0 var(--teal-soft)}70%{box-shadow:0 0 0 .45rem transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion: reduce){[data-action="voice-mic"].voice-on{animation:none}}
+/* Voice popup (tap-to-talk): separate interface, big mic target */
+.voice-popup{position:fixed;inset:0;z-index:90;background:rgba(10,18,16,.55);display:flex;align-items:flex-end;justify-content:center}
+.voice-popup[hidden]{display:none}
+.voice-popup-card{background:var(--card);color:var(--text);width:100%;max-width:30rem;border-radius:1.4rem 1.4rem 0 0;padding:1.1rem 1.2rem 1.6rem;box-shadow:0 -8px 40px rgba(0,0,0,.35);text-align:center;position:relative}
+.voice-popup-close{position:absolute;top:.7rem;right:.7rem;width:2.6rem;height:2.6rem;border-radius:50%;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:1.15rem;cursor:pointer}
+.voice-popup-title{font-weight:700;font-size:1.05rem;margin:.1rem 0 .8rem}
+.voice-transcript{min-height:3.2rem;display:flex;align-items:center;justify-content:center;font-size:1.25rem;font-weight:600;line-height:1.45;padding:.6rem .8rem;border-radius:1rem;background:var(--teal-soft);word-break:break-word}
+.voice-result{min-height:2.6rem;display:flex;align-items:center;justify-content:center;font-size:1.05rem;font-weight:600;color:var(--teal-dark);padding:.45rem .6rem;line-height:1.45}
+.voice-state{color:var(--muted);font-size:.9rem;margin:.2rem 0 .9rem}
+.voice-big-mic{width:6.5rem;height:6.5rem;border-radius:50%;border:none;background:var(--teal);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 10px 28px rgba(0,0,0,.28);-webkit-tap-highlight-color:transparent}
+.voice-big-mic .mic-ico{width:3rem;height:3rem}
+.voice-big-mic.voice-on{animation:micPulse 1.4s ease-out infinite;background:var(--teal-dark)}
+.voice-big-mic.voice-hearing{transform:scale(1.08)}
+.voice-big-mic .mic-slash{display:none}
+.voice-big-mic.voice-denied{opacity:.6}
+.voice-big-mic.voice-denied .mic-slash{display:block}
 .menu-btn-top{flex:none;width:2.9rem;height:2.9rem;border-radius:.9rem;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1.35rem;font-weight:800}
 .menu-sec{margin-top:1rem}.menu-sec h3{margin:.2rem 0 .5rem}
 .menu-item{display:flex;width:100%;justify-content:space-between;align-items:center;gap:.6rem;background:var(--card2);border:1px solid var(--line);border-radius:.85rem;padding:.75rem .9rem;margin:.4rem 0;color:var(--ink);font-weight:700;text-align:left}
@@ -1424,7 +1440,7 @@
 
     <div class="card set-group">
       <div class="set-group-head"><span class="set-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.7 4.6L18 9l-4.3 1.4L12 15l-1.7-4.6L6 9l4.3-1.4z"/><path d="M18.5 15l.8 2.2L21.5 18l-2.2.8-.8 2.2-.8-2.2L15.5 18l2.2-.8z"/></svg></span><div><h2 data-bn="AI অ্যাসিস্ট্যান্ট">AI Assistant</h2>
-        <p data-bn="যেভাবেই বলো, AI বুঝে কাজ করবে — নির্দিষ্ট কমান্ড মুখস্থ লাগবে না।">Say it however you like — the AI understands and does the task, no fixed commands to memorise.</p></div></div>
+        <p data-bn="মাইকে চাপ দিয়ে বলো, যেভাবেই বলো AI বুঝে কাজ করবে — নির্দিষ্ট কমান্ড মুখস্থ লাগবে না। কাজ শেষে ভয়েস নিজে বন্ধ হয়ে যাবে।">Tap the mic and say it however you like — the AI understands and does the task, no fixed commands to memorise. Voice stops by itself after each command.</p></div></div>
       <div class="set-row">
         <div class="grow"><div class="t" data-bn="AI চালু">AI on</div>
           <div class="d" data-bn="চালু থাকলে ভয়েসে যেকোনোভাবে বললেই বুঝবে। বন্ধ থাকলে শুধু নির্দিষ্ট কমান্ড চলবে।">When on, free-form voice works. When off, only fixed voice commands work.</div></div>
@@ -1445,7 +1461,7 @@
                aria-label="Gemini model name" data-bn-aria="Gemini মডেলের নাম" />
       </div>
       <p class="muted small ai-help" style="margin:.4rem 0 .6rem"
-         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে টেস্টের সময় তুমি যা বলবে, শুধু সেই কথার অডিওটুকু Gemini-তে যাবে বোঝার জন্য; key না থাকলে কোনো অডিও কোথাও যায় না।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, while you are in a test, the audio of what you say is sent to Gemini to understand it; without a key no audio leaves the phone.</p>
+         data-bn-html="ফ্রি key পেতে: <a href=&quot;https://aistudio.google.com/apikey&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>aistudio.google.com/apikey</a> — Google অ্যাকাউন্টে ঢুকে “Create API key” চাপো, key-টা কপি করে উপরে বসাও। key থাকলে মাইকে চাপ দিয়ে যা বলবে, শুধু সেই কথার লেখাটুকু Gemini-তে যাবে বোঝার জন্য; key না থাকলে কিছুই কোথাও যায় না। ভয়েস সবসময় অন থাকে না — মাইকে চাপ দিলেই শুধু শুনবে।">Get a free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> — sign in with Google, tap “Create API key”, copy the key and paste it above. With a key, only the text of what you say after tapping the mic is sent to Gemini to understand it; without a key nothing leaves the phone. Voice is never always on — it listens only after you tap the mic.</p>
       <div class="data-btns">
         <button type="button" class="btn ghost" id="ai-clear-key" data-bn="key মুছে ফেলো">Remove key</button>
       </div>
@@ -1536,6 +1552,7 @@
   <span class="big-ico pause-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7M14 8.5v7"/></svg></span>
   <h2 style="margin:0" data-bn="পরীক্ষা বিরতিতে আছে">Exam paused</h2>
   <p class="muted" style="margin:0" data-bn-html="সময় থেমে আছে, উত্তরগুলো লুকানো।<br>প্রস্তুত হলে আবার শুরু করো।">The clock is stopped and your answers are hidden.<br>Resume when you're ready.</p>
+  <button type="button" class="btn ghost" data-action="voice-mic" style="max-width:21.25rem"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg> <span data-bn="ভয়েসে বলো — আবার শুরু করো">Say by voice — resume</span></button>
   <button type="button" class="btn big" data-action="exam-resume" style="max-width:21.25rem" data-bn="আবার শুরু করো">Resume</button>
 </div>
   <section id="screen-sections" hidden>
@@ -1602,6 +1619,16 @@
   </section>
 </div>
 
+<div class="voice-popup" id="voice-popup" hidden>
+  <div class="voice-popup-card" role="dialog" aria-modal="true" aria-label="Voice">
+    <button type="button" class="voice-popup-close" data-action="voice-popup-close" aria-label="Close">✕</button>
+    <div class="voice-popup-title" data-bn="ভয়েস">Voice</div>
+    <div class="voice-transcript" id="voice-transcript"></div>
+    <div class="voice-result" id="voice-result"></div>
+    <div class="voice-state" id="voice-state"></div>
+    <button type="button" class="voice-big-mic" data-action="voice-mic" aria-label="Voice"><svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.8" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.6"/><path d="M8.6 20.8h6.8"/><path class="mic-slash" d="M4.5 4.5l15 15"/></svg></button>
+  </div>
+</div>
 <div class="sheet-overlay" id="submit-overlay" hidden>
   <div class="sheet" role="dialog" aria-modal="true">
     <div class="grab" aria-hidden="true"></div>
@@ -4476,6 +4503,7 @@ document.addEventListener("click", function(e){
     closeNavigator(); enterSection(sectionIndexOfQi(tt,qi), qi);
   }
   else if(action==="voice-mic"){ toggleVoice(); }
+    else if(action==="voice-popup-close"){ closeVoicePopup(); }
   else if(action==="submit-cancel"){ $("#submit-overlay").hidden=true; }
   else if(action==="submit-scope"){ finishExam(false, el.getAttribute("data-scope")); }
   else if(action==="preexam-cancel"){ closePreExam(); }
@@ -4823,11 +4851,11 @@ function aiInterpretAudio(wavB64){
 var aiAudioFailed = false, audioBusy = false, audioQueue = [],
     audioSeenIds = {}, lastAudioActionKey = "", lastAudioActionAt = 0;
 function syncVoiceMode(resetFailed){
-  if(resetFailed) aiAudioFailed = false;
+  /* Tap-to-talk (his choice): continuous AudioRecord capture is OFF.
+     One mic tap = one recognizer session, then listening stops. */
   try{
-    if(window.AndroidBridge && AndroidBridge.setAiAudio &&
-       AndroidBridge.voiceVersion && AndroidBridge.voiceVersion() >= 22)
-      AndroidBridge.setAiAudio(!!(aiReady() && !aiAudioFailed));
+    if(window.AndroidBridge && AndroidBridge.setAiAudio)
+      AndroidBridge.setAiAudio(false);
   }catch(e){}
 }
 window.syncVoiceMode = syncVoiceMode;
@@ -4836,6 +4864,7 @@ window.onVoiceAudioFallback = function(){
   voiceStatus(L("Voice service reconnecting…","ভয়েস সার্ভিস আবার যোগ হচ্ছে…"));
 };
 window.onVoiceAudioUtterance = function(id, wavB64){
+  return; /* tap-to-talk: continuous capture disabled, ignore audio */
   if(audioSeenIds[id]) return;               /* one utterance, one action */
   audioSeenIds[id] = true;
   if(!aiReady()) return;
@@ -4926,7 +4955,7 @@ function aiMark(t, act){
     updateExamProgress(); renderNavigator();
   } else enterSection(si);
   autoScrollAfterMark(qi);
-  voiceStatus(qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]);
+  voiceStatus(L("Marked "+qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]+" ✓", qLabel(t.sections,qi)+" নম্বরে "+bn(opt)+" দাগানো হয়েছে ✓"));
   return true;
 }
 function executeAiAction(act){
@@ -4947,7 +4976,7 @@ function executeAiAction(act){
       if(!exam || !t) break;
       var si = aiResolveSection(t, act);
       if(si >= 0){ enterSection(si);
-        voiceStatus(subjDisplay(examSections(t)[si].name)); return "section"; }
+        voiceStatus(L("Switched to "+subjDisplay(examSections(t)[si].name)+" section ✓", subjDisplay(examSections(t)[si].name)+" সেকশনে যাওয়া হয়েছে ✓")); return "section"; }
       break;
     }
     case "remaining":
@@ -4976,7 +5005,7 @@ function executeAiAction(act){
         speakBn("আগে একটা দাগাও, তারপর ফ্ল্যাগ বলো"); return "flag-none";
       }
       exam.flags[fq] = true; saveDraft(); renderNavigator();
-      voiceStatus("⚑ "+qLabel(t.sections,fq));
+      voiceStatus(L("Flagged "+qLabel(t.sections,fq)+" ✓", qLabel(t.sections,fq)+" নম্বরে ফ্ল্যাগ দেওয়া হয়েছে ✓"));
       return "flag";
     }
     case "submit":
@@ -5086,13 +5115,14 @@ function parseNumToken(tok){
 }
 var voiceSpeakSeq=0;
 function speakBn(text){
+  if(voicePopupOpen) voicePopupResult(text);
   voiceSpeaking++;
   var seq=++voiceSpeakSeq;
   /* watchdog: if the native TTS callback never arrives, do not let
      voiceSpeaking block listening forever */
   setTimeout(function(){
     if(seq===voiceSpeakSeq && voiceSpeaking>0){
-      voiceSpeaking=0; scheduleVoiceRestart(150);
+      voiceSpeaking=0;
     }
   },Math.min(40000,5000+String(text||"").length*220));
   pauseRecognitionForSpeech();
@@ -5109,14 +5139,40 @@ function speakBn(text){
     }
   }catch(e){}
   voiceSpeaking=Math.max(0,voiceSpeaking-1);
-  toast(text); scheduleVoiceRestart(300); return false;
+  toast(text); return false;
 }
 var voiceListening=false, voiceAuto=false, voiceUserPaused=false,
     voiceSpeaking=0, voiceRestartTimer=null, voiceDenied=false,
     voiceErrorStreak=0, voiceRec=null, voiceToastShown=false,
     voiceWatchdog=null, voiceOldApkToastShown=false;
 var voiceStatusTimer=null;
+var voicePopupOpen=false;
+function voicePopupTranscript(text){
+  var el=document.getElementById("voice-transcript");
+  if(el) el.textContent=text||"";
+}
+function voicePopupResult(text){
+  var el=document.getElementById("voice-result");
+  if(el) el.textContent=text||"";
+}
+function openVoicePopup(){
+  voicePopupOpen=true;
+  var p=document.getElementById("voice-popup");
+  if(p) p.hidden=false;
+  voicePopupTranscript(L("Say it…","বলো…"));
+  voicePopupResult("");
+  updateVoiceButtons();
+}
+function closeVoicePopup(){
+  voicePopupOpen=false;
+  var p=document.getElementById("voice-popup");
+  if(p) p.hidden=true;
+  if(voiceListening){ stopRecognition(); }
+  updateVoiceButtons();
+}
+window.closeVoicePopup=closeVoicePopup;
 function voiceStatus(text){
+  if(voicePopupOpen && text) voicePopupResult(text);
   /* Unobtrusive only: small line, auto-hides. Never a recurring
      "listening" notification — he must not be disturbed. */
   var el=document.getElementById("voice-status");
@@ -5162,6 +5218,7 @@ window.onVoiceSpeechEnd=function(){
   });
 };
 window.onVoicePartial=function(t){
+  if(t && voicePopupOpen) voicePopupTranscript(t);
   if(!t || (exam && exam.paused)) return;
   voicePartialText=t;
   var key=voicePartialMarkKey(t);
@@ -5172,6 +5229,7 @@ window.onVoicePartial=function(t){
   if(pr && pr!=="unknown" && pr!=="ambiguous"){
     voicePartialKey=key; voicePartialActed=t; voicePartialActedAt=now;
     voiceErrorStreak=0;
+    stopRecognition(); updateVoiceButtons(); /* tap-to-talk: done, stop */
   }
 };
 window.onVoicePartialAlts=function(alts){
@@ -5182,14 +5240,18 @@ window.onVoicePartialAlts=function(alts){
   window.onVoicePartial(alts[0]);
 };
 function updateVoiceButtons(){
-  if(!voiceAuto || voiceUserPaused) voiceStatus("");
   Array.prototype.forEach.call(document.querySelectorAll('[data-action="voice-mic"]'),function(b){
-    b.classList.toggle("voice-on", !!(voiceAuto && !voiceUserPaused && !voiceDenied));
-    b.classList.toggle("voice-denied", !!voiceDenied || voiceUserPaused);
-    b.setAttribute("aria-pressed", (voiceAuto&&!voiceUserPaused)?"true":"false");
+    b.classList.toggle("voice-on", !!voiceListening);
+    if(!voiceListening) b.classList.remove("voice-hearing");
+    b.classList.toggle("voice-denied", !!voiceDenied);
+    b.setAttribute("aria-pressed", voiceListening?"true":"false");
     b.title=voiceDenied?L("Tap to enable mic","মাইক চালু করতে চাপো"):
-      (voiceAuto&&!voiceUserPaused?L("Listening — tap to pause","শুনছি — থামাতে চাপো"):L("Tap to listen","শুনতে চাপো"));
+      (voiceListening?L("Listening — tap to stop","শুনছি — থামাতে চাপো"):L("Tap and speak","চাপ দিয়ে বলো"));
   });
+  var st=document.getElementById("voice-state");
+  if(st) st.textContent=voiceListening
+    ? L("Listening… speak now","শুনছি… এখন বলো")
+    : L("Tap the big mic and speak","বড় মাইকে চাপ দিয়ে বলো");
 }
 function voiceContextActive(){
   return currentScreen==="sections"||currentScreen==="exam"||currentScreen==="result"||
@@ -5197,32 +5259,39 @@ function voiceContextActive(){
 }
 var voiceWatchdogTimer=null;
 function ensureVoiceAuto(){
-  if(voiceUserPaused || voiceDenied){ updateVoiceButtons(); return; }
-  voiceAuto=true; updateVoiceButtons();
-  if(voiceSpeaking===0) startVoice();
-  if(!voiceWatchdogTimer){
-    voiceWatchdogTimer=setInterval(function(){
-      if(voiceAuto && !voiceUserPaused && !voiceDenied &&
-         voiceSpeaking===0 && voiceContextActive()) startVoice();
-    },4000);
-  }
+  /* Tap-to-talk: entering a test/section/result never starts the mic.
+     He taps the mic, speaks one command, listening stops. */
+  voiceAuto=false; voiceUserPaused=false;
+  if(voiceWatchdogTimer){ clearInterval(voiceWatchdogTimer); voiceWatchdogTimer=null; }
+  updateVoiceButtons();
 }
 function stopVoiceAuto(){
+  if(voicePopupOpen) closeVoicePopup();
   voiceAuto=false; voiceUserPaused=false;
   if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
   if(voiceWatchdogTimer){ clearInterval(voiceWatchdogTimer); voiceWatchdogTimer=null; }
   stopRecognition(); updateVoiceButtons();
 }
 function toggleVoice(){
-  if(voiceAuto && !voiceUserPaused && !voiceDenied){
-    voiceUserPaused=true;
-    if(voiceRestartTimer){ clearTimeout(voiceRestartTimer); voiceRestartTimer=null; }
-    stopRecognition(); updateVoiceButtons();
-    voiceStatus(L("Voice paused","ভয়েস থামানো"));
+  if(!voicePopupOpen){
+    openVoicePopup();
+    voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
+    voicePartialKey=""; voicePartialActed="";
+    startVoice(true);
     return;
   }
+  if(voiceListening){
+    /* Tap while listening = stop/cancel this command. */
+    stopRecognition(); updateVoiceButtons();
+    voicePopupResult(L("Stopped. Tap the mic to speak again.","থামানো হয়েছে। আবার বলতে মাইকে চাপ দাও।"));
+    return;
+  }
+  /* Next command: clear, listen again. */
   voiceUserPaused=false; voiceDenied=false; voiceErrorStreak=0;
-  voiceAuto=true; updateVoiceButtons(); startVoice(true);
+  voicePartialKey=""; voicePartialActed="";
+  voicePopupTranscript(L("Say it…","বলো…"));
+  voicePopupResult("");
+  startVoice(true);
 }
 function stopRecognition(){
   voiceListening=false;
@@ -5235,43 +5304,23 @@ function pauseRecognitionForSpeech(){
   stopRecognition();
 }
 function scheduleVoiceRestart(delay){
-  if(!voiceAuto || voiceUserPaused || voiceDenied || voiceSpeaking>0) return;
-  if(!voiceContextActive()) return;
-  /* Native engine re-arms itself in ~120ms; this call is a deduped
-     nudge, never a delayed backoff that leaves the mic off. */
-  if(window.AndroidBridge && AndroidBridge.startVoice){ startVoice(); return; }
-  if(voiceRestartTimer) clearTimeout(voiceRestartTimer);
-  voiceRestartTimer=setTimeout(function(){
-    voiceRestartTimer=null;
-    if(voiceAuto && !voiceUserPaused && !voiceDenied && voiceSpeaking===0 && !voiceListening)
-      startVoice();
-  }, Math.min(delay||200,300));
+  /* Tap-to-talk: NEVER auto-restart listening. Next command = next tap. */
 }
 function onVoiceSpeakingDone(){
   voiceSpeaking=Math.max(0,voiceSpeaking-1);
-  if(voiceSpeaking===0) scheduleVoiceRestart(150);
+  /* Tap-to-talk: after speaking, stay off until he taps again. */
 }
 window.onVoiceSpeakingDone=onVoiceSpeakingDone;
 window.onVoiceEnded=function(err){
   voiceListening=false;
   if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
+  stopRecognition(); /* also kills any old-APK native re-arm loop */
+  updateVoiceButtons();
   if(err===9 || err==="denied"){ handleVoiceDenied(); return; }
-  if(err===-1 || err===-2){
-    /* Transient recognizer-service hiccup: native keeps retrying
-       silently; voice must NOT turn itself off for this. */
-    voiceErrorStreak++;
-    if(voiceErrorStreak===3)
-      voiceStatus(L("Voice service reconnecting…","ভয়েস সার্ভিস আবার যোগ হচ্ছে…"));
-    scheduleVoiceRestart(300);
-    return;
-  }
-  if(err) voiceErrorStreak++; else voiceErrorStreak=0;
-  /* Silent re-arm: no-speech/timeout/no-match are normal while waiting;
-     never flash a notification for them. Only a network error is worth
-     one quiet line, and only occasionally. */
-  if(err===2 && voiceErrorStreak%6===1)
-    voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
-  scheduleVoiceRestart(150);
+  if(err===2) voiceStatus(L("Network problem — check internet","নেটওয়ার্ক সমস্যা — ইন্টারনেট দেখো"));
+  else if(voicePopupOpen && err && err!==9)
+    voicePopupResult(L("Could not hear — tap the mic and say it again","শুনতে পারিনি — মাইকে চাপ দিয়ে আবার বলো"));
+  /* Tap-to-talk: session over. No restart, no notification. */
 };
 window.onVoicePermissionDenied=function(){ handleVoiceDenied(); };
 function handleVoiceDenied(){
@@ -5282,10 +5331,10 @@ function handleVoiceDenied(){
           "মাইকের অনুমতি লাগবে — ভয়েস চালু করতে মাইকে চাপো"));
 }
 function startVoice(manual){
+  if(!manual) return; /* tap-to-talk: only his tap starts listening */
   if(voiceSpeaking>0) return;
-  if(voiceListening && !(window.AndroidBridge && AndroidBridge.startVoice)) return;
-  if(voiceDenied && !manual){ updateVoiceButtons(); return; }
-  voiceAuto=true;
+  if(voiceListening) return;
+  voiceAuto=false;
   try{
     if(window.AndroidBridge && AndroidBridge.startVoice){
       var vv=0;
@@ -5307,8 +5356,8 @@ function startVoice(manual){
       if(voiceWatchdog) clearTimeout(voiceWatchdog);
       voiceWatchdog=setTimeout(function(){
         voiceWatchdog=null;
-        if(voiceListening){ voiceListening=false; scheduleVoiceRestart(400); }
-      },60000);
+        if(voiceListening){ stopRecognition(); updateVoiceButtons(); }
+      },30000);
       AndroidBridge.startVoice(); return;
     }
   }catch(e){ voiceListening=false; }
@@ -5320,7 +5369,7 @@ function startVoice(manual){
     return;
   }
   var rec=new SR(); voiceRec=rec;
-  rec.lang="bn-BD"; rec.interimResults=true; rec.maxAlternatives=5; rec.continuous=true;
+  rec.lang="bn-BD"; rec.interimResults=true; rec.maxAlternatives=5; rec.continuous=false;
   voiceListening=true; updateVoiceButtons();
   rec.onresult=function(ev){
     voiceErrorStreak=0;
@@ -5336,22 +5385,19 @@ function startVoice(manual){
       handleVoiceDenied(); return;
     }
     voiceErrorStreak++;
-    scheduleVoiceRestart(200);
+    voiceListening=false; voiceRec=null; updateVoiceButtons();
   };
   rec.onend=function(){
-    voiceListening=false; voiceRec=null;
-    scheduleVoiceRestart(300);
+    voiceListening=false; voiceRec=null; updateVoiceButtons();
   };
   try{ rec.start(); }catch(e){
-    voiceListening=false; voiceRec=null;
-    scheduleVoiceRestart(300);
+    voiceListening=false; voiceRec=null; updateVoiceButtons();
   }
 }
 function handleVoiceAlternatives(alts){
   voiceListening=false;
   voiceErrorStreak=0;
-  /* Re-arm immediately: parsing/AI must never leave the mic off. */
-  scheduleVoiceRestart(0);
+  stopRecognition(); updateVoiceButtons(); /* one tap, one command, stop */
   /* Already acted instantly on the partial of this same utterance:
      identical final = dedupe (no double action). A different final
      mark falls through and overwrites = correction. */
@@ -5359,26 +5405,26 @@ function handleVoiceAlternatives(alts){
     for(var pi=0;pi<alts.length;pi++){
       if(voicePartialMarkKey(alts[pi])===voicePartialKey){
         voicePartialKey=""; voicePartialActed="";
-        scheduleVoiceRestart(0); return "answer";
+        return "answer";
       }
     }
   }
-  if(alts && alts[0]) voiceStatus(alts[0]);
+  if(alts && alts[0] && voicePopupOpen) voicePopupTranscript(alts[0]);
   if(voiceWatchdog){ clearTimeout(voiceWatchdog); voiceWatchdog=null; }
   /* try each alternative; first that parses to a clear action wins */
   var sawAmbiguous=false;
   for(var i=0;i<alts.length;i++){
     var r=handleVoiceCommand(alts[i], true);
     if(r==="ambiguous"){ sawAmbiguous=true; continue; }
-    if(r && r!=="unknown"){ scheduleVoiceRestart(0); return r; }
+    if(r && r!=="unknown"){ return r; }
   }
   /* Rule parser did not confidently match: the AI assistant reads the
      intent however he phrased it. Without a key, say so once, quietly. */
   if(aiReady()){
-    aiHandleAlternatives(alts).then(function(){ scheduleVoiceRestart(0); });
+    aiHandleAlternatives(alts);
     return "ai";
   }
-  if(sawAmbiguous){ scheduleVoiceRestart(300); return "ambiguous"; }
+  if(sawAmbiguous){ return "ambiguous"; }
   if(!aiHintShown){
     aiHintShown = true;
     voiceStatus(L("Settings → AI Assistant: paste a free Gemini key, then say it however you like",
@@ -5386,7 +5432,6 @@ function handleVoiceAlternatives(alts){
   } else {
     voiceStatus(L("Did not understand: ","বুঝতে পারিনি: ")+(alts[0]||""));
   }
-  scheduleVoiceRestart(300);
   return "unknown";
 }
 function voiceSectionIndex(t, text){
@@ -5445,7 +5490,10 @@ function handleVoiceCommand(raw, quietUnknown){
   if(/সাবমিট|জমা দাও|জমা করো|শেষ করো|ফাইনাল|final|submit/.test(text)){ submitExam(); voiceStatus(L("Full test result, or only marked sections?","ফুল টেস্টের রেজাল্ট, নাকি শুধু দাগানো সেকশনের?")); return "submit"; }
   if(/বাকিগুল|বাকি আছে|বাকি কোন|কোনগুলা বাকি|বাকি কয়টা|কোনগুলো বাকি|remaining|unanswered|\bleft\b/.test(text)){
     if(currentScreen==="sections"){ /* enter first section then menu */ enterSection(0); }
-    renderNavigator(); openNavigator(); return "remaining";
+    renderNavigator(); openNavigator();
+    var remN=exam.indices.filter(function(qi){return !exam.answers[qi];}).length;
+    voiceStatus(L(bn(remN)+" questions remaining", bn(remN)+"টা বাকি আছে"));
+    return "remaining";
   }
   if(/ফ্ল্যাগগুল|ফ্ল্যাগ করা|পতাকা.*দেখ|ফ্ল্যাগ.*দেখ|flagged|show.*flag/.test(text)){
     if(currentScreen==="sections") enterSection(0);
@@ -5459,16 +5507,16 @@ function handleVoiceCommand(raw, quietUnknown){
     var fq=exam.lastQi;
     exam.flags[fq]=true; saveDraft(); renderNavigator();
     if(currentScreen==="exam") enterSection(exam.viewSection==="all"?0:exam.viewSection);
-    voiceStatus("⚑ "+qLabel(t.sections,fq)); return "flag";
+    voiceStatus(L("Flagged "+qLabel(t.sections,fq)+" ✓", qLabel(t.sections,fq)+" নম্বরে ফ্ল্যাগ দেওয়া হয়েছে ✓")); return "flag";
   }
-  if(/বিরতি|পজ|pause/.test(text) || (/থামো/.test(text) && !/থামো না/.test(text))){ pauseExam(); return "pause"; }
-  if(/আবার শুরু|চালু করো|রিজিউম|resume|start again/.test(text)){ resumeExam(); return "resume"; }
+  if(/বিরতি|পজ|pause/.test(text) || (/থামো/.test(text) && !/থামো না/.test(text))){ pauseExam(); voiceStatus(L("Paused ✓","বিরতি দেওয়া হয়েছে ✓")); return "pause"; }
+  if(/আবার শুরু|চালু করো|রিজিউম|resume|start again/.test(text)){ resumeExam(); voiceStatus(L("Resumed ✓","আবার শুরু হয়েছে ✓")); return "resume"; }
   if(/সেকশনগুল|সেকশনে ফির|বাইরে যাও|sections|section list/.test(text) && exam.type==="main"){ saveDraft(); renderSectionPage(); return "sections"; }
   if(/হোমে যাও|হোমে ফির|বাড়ি যাও|go home|\bhome\b/.test(text)){ quitExam(); return "home"; }
   /* section switch */
   if(t && exam.type==="main" && (/যাও|সেকশন|খোলো|ঢুকো|নাও|go to|section|open/.test(text) || /^(বাংলা|ইংরেজি|ইংলিশ|জিকে|সাধারণ জ্ঞান|আইকিউ|bangla|english|gk|general knowledge|iq)$/.test(text))){
     var si=voiceSectionIndex(t,text);
-    if(si>=0){ enterSection(si); voiceStatus(subjDisplay(examSections(t)[si].name)); return "section"; }
+    if(si>=0){ enterSection(si); voiceStatus(L("Switched to "+subjDisplay(examSections(t)[si].name)+" section ✓", subjDisplay(examSections(t)[si].name)+" সেকশনে যাওয়া হয়েছে ✓")); return "section"; }
   }
   /* answer: সাতের চার / 7 এর 4 / সাত নম্বর চার */
   var toks=text.split(" ").filter(function(x){return x && ["নম্বর","নাম্বার","এর","টা","টি"].indexOf(x)<0;});
@@ -5519,7 +5567,7 @@ function handleVoiceCommand(raw, quietUnknown){
         } else if(currentScreen==="exam" && exam.viewSection!=="all") enterSection(exam.viewSection);
         else { renderExamRows(exam.indices); updateExamProgress(); renderNavigator(); }
         autoScrollAfterMark(qi);
-        voiceStatus(qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]);
+        voiceStatus(L("Marked "+qLabel(t.sections,qi)+" → "+"ABCD"[opt-1]+" ✓", qLabel(t.sections,qi)+" নম্বরে "+bn(opt)+" দাগানো হয়েছে ✓"));
         return "answer";
       }
       if(!aiReady()) toast(L("Question "+bn(qnum)+" is not in this section","এই সেকশনে "+bn(qnum)+" নম্বর প্রশ্ন নেই"));
@@ -5530,8 +5578,8 @@ function handleVoiceCommand(raw, quietUnknown){
   return "unknown";
 }
 document.addEventListener("visibilitychange",function(){
-  if(!document.hidden && voiceAuto && !voiceUserPaused && !voiceDenied &&
-     voiceSpeaking===0 && voiceContextActive()) startVoice();
+  /* Tap-to-talk: returning to the app never starts the mic. */
+  if(document.hidden && voiceListening){ stopRecognition(); updateVoiceButtons(); }
 });
 window.handleVoiceCommand=handleVoiceCommand;
 window.executeAiAction=executeAiAction;
@@ -5571,7 +5619,12 @@ showScreen("home");
 checkAppUpdate();
 
 /* Android back button/gesture (APK only) */
+document.addEventListener("click",function(ev){
+  var p=document.getElementById("voice-popup");
+  if(p && !p.hidden && ev.target===p) closeVoicePopup();
+});
 window.handleSystemBack = function(){
+  if(voicePopupOpen){ closeVoicePopup(); return true; }
   if(!$("#submit-overlay").hidden){ $("#submit-overlay").hidden=true; return true; }
   if(!$("#preexam-overlay").hidden){ closePreExam(); return true; }
   if(!$("#overlay").hidden){ hideModal(); return true; }
